@@ -1,6 +1,6 @@
 #include <iostream>
 #include <chrono>
-#include "common.h"
+#include <common.h>
 
 using namespace std;
 
@@ -17,12 +17,15 @@ throughput is ~85 Gfmas/s.
 */
 
 int main(i32 argc, char** argv) {
-	u64 nfmas = (1 << 30) + (1 << 29);
+	u64 nfmas = (1 << 30);
     u32 nreps = 1 << 5;
-	if (argc >= 2)
-		nfmas = 1 << atoi(argv[1]);
+	if (argc >= 2) 
+		nfmas = ((u64)1) << ((u64)atoi(argv[1]));
     if (argc >= 3)
         nreps = 1 << atoi(argv[2]);
+	
+	std::cout << "Estimating floating point throughput.\n" << nfmas << " fused multiply-add operations will be performed.";
+	std::cout << "\n"; // Trying to trigget the kernel as much as possible
 
 	auto start = chrono::high_resolution_clock::now();
 	for (u32 r=0; r<nreps; r++) crunchaway(nfmas);

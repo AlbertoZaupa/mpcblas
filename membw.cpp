@@ -1,6 +1,6 @@
 #include <iostream>
 #include <chrono>
-#include "common.h"
+#include <common.h>
 
 using namespace std;
 
@@ -16,6 +16,14 @@ int main(i32 argc, char** argv) {
 	f32* data = new f32[(nbytes >> 2) + 16];
 	data = (f32*) ((((u64) data) >> 6) << 6);
 	for (u32 i=0; i<(nbytes >> 2); i++) data[i] = i / nbytes;
+
+	std::cout << "Estimating membory bandwidth.\n";
+	if (nbytes < (1 << 15)) 
+		std::cout << "Data fits in L1 cache.\n";
+	else if (nbytes < (1 << 21))
+		std::cout << "Data fits in L2 cache.\n";
+	else
+		std::cout << "Data neither fits in L1 or L2 cache.\n";
 
 	auto start = chrono::high_resolution_clock::now();
 	for (u32 r=0; r < nruns; r++)
