@@ -186,42 +186,33 @@ fma_mv_rpm:
     vmovhlps %xmm7, %xmm7, %xmm15
     vaddps %xmm15, %xmm7, %xmm7
 
-    # Final 32 bit red (pipelined loads)
+    # Final 32 bit red
     vshufps $0x55, %xmm0, %xmm0, %xmm8
     vaddss %xmm8, %xmm0, %xmm0
-    vmovss (%rdi), %xmm8
+    vaddss (%rdi), %xmm0, %xmm0
     vshufps $0x55, %xmm1, %xmm1, %xmm9
     vaddss %xmm9, %xmm1, %xmm1
-    vmovss 4(%rdi), %xmm9
+    vaddss 4(%rdi), %xmm1, %xmm1
     vshufps $0x55, %xmm2, %xmm2, %xmm10
     vaddss %xmm10, %xmm2, %xmm2
-    vmovss 8(%rdi), %xmm10
+    vaddss 8(%rdi), %xmm2, %xmm2
     vshufps $0x55, %xmm3, %xmm3, %xmm11
     vaddss %xmm11, %xmm3, %xmm3
-    vmovss 12(%rdi), %xmm11
+    vaddss 12(%rdi), %xmm3, %xmm3
     vshufps $0x55, %xmm4, %xmm4, %xmm12
     vaddss %xmm12, %xmm4, %xmm4
-    vmovss 16(%rdi), %xmm12
+    vaddss 16(%rdi), %xmm4, %xmm4
     vshufps $0x55, %xmm5, %xmm5, %xmm13
     vaddss %xmm13, %xmm5, %xmm5
-    vmovss 20(%rdi), %xmm13
+    vaddss 20(%rdi), %xmm5, %xmm5
     vshufps $0x55, %xmm6, %xmm6, %xmm14
     vaddss %xmm14, %xmm6, %xmm6
-    vmovss 24(%rdi), %xmm14
+    vaddss 24(%rdi), %xmm6, %xmm6
     vshufps $0x55, %xmm7, %xmm7, %xmm15
     vaddss %xmm15, %xmm7, %xmm7
-    vmovss 28(%rdi), %xmm15
+    vaddss 28(%rdi), %xmm7, %xmm7
  
     # Add and store in y 
-    vaddss %xmm8, %xmm0, %xmm0
-    vaddss %xmm9, %xmm1, %xmm1
-    vaddss %xmm10, %xmm2, %xmm2
-    vaddss %xmm11, %xmm3, %xmm3
-    vaddss %xmm12, %xmm4, %xmm4
-    vaddss %xmm13, %xmm5, %xmm5
-    vaddss %xmm14, %xmm6, %xmm6
-    vaddss %xmm15, %xmm7, %xmm7
-
     vmovss %xmm0, (%rdi)
     vmovss %xmm1, 4(%rdi)
     vmovss %xmm2, 8(%rdi)

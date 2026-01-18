@@ -12,7 +12,7 @@ const char* fma_mv_names[] = {
 void printUsage(const char* progName) {
     std::cout << "Usage: " << progName << " [options]\n"
               << "Options:\n"
-              << "  --id <uint>     Set fma_mv ID\n"
+              << "  --id <uint>     Set fma_mv ID\n" // 0 is 'row-panel major', 1 is 'column-panel major'
               << "  --check <0/1>   Enable correctness check (0=off, 1=on)\n"
               << "  --n <uint>      (log2 of) number of rows and columns\n"
               << "  --nreps <uint>  (log2 of) number of repetitions for timing\n"
@@ -28,15 +28,13 @@ i32 main(i32 argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
 
-        // 3. Check for specific flags
         if (arg == "--help") {
             printUsage(argv[0]);
             return 0;
         } 
         else if (arg == "--id") {
-            // Ensure there is a subsequent argument (the value)
             if (i + 1 < argc) { 
-                fma_mv_id = std::stoi(argv[++i]); // Increment 'i' to consume the value
+                fma_mv_id = std::stoi(argv[++i]);
             } else {
                 std::cerr << "--id requires a value argument.\n";
                 return 1;
@@ -44,7 +42,6 @@ i32 main(i32 argc, char** argv) {
         } 
         else if (arg == "--check") {
             if (i + 1 < argc) {
-                // Parse 0 or 1 as boolean
                 check_correctenss = std::stoi(argv[++i]) != 0; 
             } else {
                 std::cerr << "--check requires a value (0 or 1).\n";
@@ -103,7 +100,6 @@ i32 main(i32 argc, char** argv) {
         f32* y_cmp = new f32[n];
         for (u32 i=0; i<n; i++) y_cmp[i] = y[i];
 
-        // Correctness check
         std::cout << "Checking correctness ... ";
         fma_mv(y, A, x, n);
         fma_mv_baseline(y_cmp, A, x, n);
