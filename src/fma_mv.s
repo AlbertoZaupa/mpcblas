@@ -53,7 +53,7 @@ fma_mv_rpm:
 .Cloop0:
     # Load x and tile of A, peform fmas
     # (lightly pipelined due to lack of registers)
-    vmovups (%r11), %ymm8
+    vmovaps (%r11), %ymm8
     vfmadd231ps   (%r9), %ymm8, %ymm0
     vfmadd231ps  32(%r9), %ymm8, %ymm1
     vfmadd231ps  64(%r9), %ymm8, %ymm2
@@ -64,7 +64,7 @@ fma_mv_rpm:
     vfmadd231ps 224(%r9), %ymm8, %ymm7
     addq %r8, %r9 # A_Cloop +=  n * (8*8 * sizeof(f32))
 
-    vmovups 32(%r11), %ymm8
+    vmovaps 32(%r11), %ymm8
     vfmadd231ps   (%r9), %ymm8, %ymm0
     vfmadd231ps  32(%r9), %ymm8, %ymm1
     vfmadd231ps  64(%r9), %ymm8, %ymm2
@@ -75,7 +75,7 @@ fma_mv_rpm:
     vfmadd231ps 224(%r9), %ymm8, %ymm7
     addq %r8, %r9 # A_Cloop +=  n * (8*8 * sizeof(f32))
 
-    vmovups 64(%r11), %ymm8
+    vmovaps 64(%r11), %ymm8
     vfmadd231ps   (%r9), %ymm8, %ymm0
     vfmadd231ps  32(%r9), %ymm8, %ymm1
     vfmadd231ps  64(%r9), %ymm8, %ymm2
@@ -86,7 +86,7 @@ fma_mv_rpm:
     vfmadd231ps 224(%r9), %ymm8, %ymm7
     addq %r8, %r9 # A_Cloop +=  n * (8*8 * sizeof(f32))
 
-    vmovups 96(%r11), %ymm8
+    vmovaps 96(%r11), %ymm8
     vfmadd231ps   (%r9), %ymm8, %ymm0
     vfmadd231ps  32(%r9), %ymm8, %ymm1
     vfmadd231ps  64(%r9), %ymm8, %ymm2
@@ -97,7 +97,7 @@ fma_mv_rpm:
     vfmadd231ps 224(%r9), %ymm8, %ymm7
     addq %r8, %r9 # A_Cloop +=  n * (8*8 * sizeof(f32))
 
-    vmovups 128(%r11), %ymm8
+    vmovaps 128(%r11), %ymm8
     vfmadd231ps   (%r9), %ymm8, %ymm0
     vfmadd231ps  32(%r9), %ymm8, %ymm1
     vfmadd231ps  64(%r9), %ymm8, %ymm2
@@ -108,7 +108,7 @@ fma_mv_rpm:
     vfmadd231ps 224(%r9), %ymm8, %ymm7
     addq %r8, %r9 # A_Cloop +=  n * (8*8 * sizeof(f32))
 
-    vmovups 160(%r11), %ymm8
+    vmovaps 160(%r11), %ymm8
     vfmadd231ps   (%r9), %ymm8, %ymm0
     vfmadd231ps  32(%r9), %ymm8, %ymm1
     vfmadd231ps  64(%r9), %ymm8, %ymm2
@@ -119,7 +119,7 @@ fma_mv_rpm:
     vfmadd231ps 224(%r9), %ymm8, %ymm7
     addq %r8, %r9 # A_Cloop +=  n * (8*8 * sizeof(f32))
 
-    vmovups 192(%r11), %ymm8
+    vmovaps 192(%r11), %ymm8
     vfmadd231ps   (%r9), %ymm8, %ymm0
     vfmadd231ps  32(%r9), %ymm8, %ymm1
     vfmadd231ps  64(%r9), %ymm8, %ymm2
@@ -130,7 +130,7 @@ fma_mv_rpm:
     vfmadd231ps 224(%r9), %ymm8, %ymm7
     addq %r8, %r9 # A_Cloop +=  n * (8*8 * sizeof(f32))
 
-    vmovups 224(%r11), %ymm8
+    vmovaps 224(%r11), %ymm8
     vfmadd231ps   (%r9), %ymm8, %ymm0
     vfmadd231ps  32(%r9), %ymm8, %ymm1
     vfmadd231ps  64(%r9), %ymm8, %ymm2
@@ -249,14 +249,14 @@ fma_mv_cpm:
     movq $0, %r10
 
     # load y into the accumulators
-    vmovups (%rdi), %ymm0
-    vmovups 32(%rdi), %ymm1
-    vmovups 64(%rdi), %ymm2
-    vmovups 96(%rdi), %ymm3
-    vmovups 128(%rdi), %ymm4
-    vmovups 160(%rdi), %ymm5
-    vmovups 192(%rdi), %ymm6
-    vmovups 224(%rdi), %ymm7
+    vmovaps (%rdi), %ymm0
+    vmovaps 32(%rdi), %ymm1
+    vmovaps 64(%rdi), %ymm2
+    vmovaps 96(%rdi), %ymm3
+    vmovaps 128(%rdi), %ymm4
+    vmovaps 160(%rdi), %ymm5
+    vmovaps 192(%rdi), %ymm6
+    vmovaps 224(%rdi), %ymm7
 
     # Loop over columns
     .p2align 4
@@ -365,14 +365,14 @@ fma_mv_cpm:
     jne .Cloop1
 
     # Column loop epilogue starts here. 
-    vmovups %ymm0, (%rdi)
-    vmovups %ymm1, 32(%rdi)
-    vmovups %ymm2, 64(%rdi)
-    vmovups %ymm3, 96(%rdi)
-    vmovups %ymm4, 128(%rdi)
-    vmovups %ymm5, 160(%rdi)
-    vmovups %ymm6, 192(%rdi)
-    vmovups %ymm7, 224(%rdi)
+    vmovaps %ymm0, (%rdi)
+    vmovaps %ymm1, 32(%rdi)
+    vmovaps %ymm2, 64(%rdi)
+    vmovaps %ymm3, 96(%rdi)
+    vmovaps %ymm4, 128(%rdi)
+    vmovaps %ymm5, 160(%rdi)
+    vmovaps %ymm6, 192(%rdi)
+    vmovaps %ymm7, 224(%rdi)
 
     # Increment row counters/pointer
     addq $256, %rdi # y += 64 * sizeof(f32)

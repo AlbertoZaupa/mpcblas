@@ -21,7 +21,7 @@ CXXFLAGS := -std=c++17 -I$(INC_DIR)
 # ==========================================
 
 # The default target when you just run 'make'
-all: membw fptp fma_mv
+all: membw fptp fma_mv fma_mm
 
 # Rule 1: membw (Depends on membw.cpp and membw.o from src)
 membw: membw.cpp $(BUILD_DIR)/membw.o
@@ -35,6 +35,11 @@ fptp: fptp.cpp $(BUILD_DIR)/fma.o
 
 # Rule 3: fma_mv (Depends on fma_mv.cpp and fma_mv.o from src)
 fma_mv: fma_mv.cpp $(BUILD_DIR)/fma_mv.o $(BUILD_DIR)/baselines.o
+	@mkdir -p $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
+
+# Rule 4: fma_mm (Depends on fma_mm.cpp and fma_mm.o from src)
+fma_mm: fma_mm.cpp $(BUILD_DIR)/fma_mm.o $(BUILD_DIR)/baselines.o
 	@mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
 

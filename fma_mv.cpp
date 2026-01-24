@@ -104,14 +104,7 @@ i32 main(i32 argc, char** argv) {
         fma_mv(y, A, x, n);
         fma_mv_baseline(y_cmp, A, x, n);
 
-        u32 correct = 1;
-        for (u32 i=0; i<n; i++) {
-            if (myabs(y_cmp[i] - y[i]) > tol) {
-                correct = 0;
-                break;
-            }
-        }
-        if (!correct) {
+        if (!equal_within_tol(y_cmp, y, n)) {
             std::cerr << "\nCorrectness check failed for " << fma_mv_names[fma_mv_id] << "\n";
             exit(1);
         }
