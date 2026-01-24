@@ -71,8 +71,8 @@ i32 main(i32 argc, char** argv) {
         }
     }
 
-    void (*fma_mv)(f32*, f32*, f32*, u32);
-    void (*fma_mv_baseline)(f32*, f32*, f32*, u32);
+    void (*fma_mv)(f32*, f32*, f32*, u64);
+    void (*fma_mv_baseline)(f32*, f32*, f32*, u64);
     switch (fma_mv_id) {
         case 0:
             fma_mv = fma_mv_rpm;
@@ -91,13 +91,13 @@ i32 main(i32 argc, char** argv) {
     std::cout << "n = " << n << ", nreps = " << nreps << "\n";
 
     u32 nfloats = 2*n + n*n;
-    f32* y = new f32[nfloats];
+    f32* y = aligned64B_alloc(nfloats);
     f32* A = y + n;
     f32* x = A + n*n;
     for (u32 i=0; i<nfloats; i++) y[i] = (f32) i / nfloats;
 
     if (check_correctenss) {
-        f32* y_cmp = new f32[n];
+        f32* y_cmp = aligned64B_alloc(n);
         for (u32 i=0; i<n; i++) y_cmp[i] = y[i];
 
         std::cout << "Checking correctness ... ";

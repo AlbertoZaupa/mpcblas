@@ -128,7 +128,7 @@ fma_mm_nt:
     # Increment pointers to A and B, as well as k
     addq $128, %r10
     addq $128, %r11
-    addq $16, %rax
+    addq $16, %rax # rax = 4 (unroll stride) * 4 (to comply with k rescaling)
     cmpq %rax, %r9
     jne .Kloop_unrolled_4 
 

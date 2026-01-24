@@ -13,14 +13,13 @@ int main(i32 argc, char** argv) {
 		nbytes = 1 << atoi(argv[1]);	
 	if (argc >= 3)
 		nruns = 1 << atoi(argv[2]);
-	f32* data = new f32[(nbytes >> 2) + 16];
-	data = (f32*) ((((u64) data) >> 6) << 6);
+	f32* data = aligned64B_alloc((nbytes >> 2));
 	for (u32 i=0; i<(nbytes >> 2); i++) data[i] = i / nbytes;
 
 	std::cout << "Estimating membory bandwidth.\n";
-	if (nbytes < (1 << 15)) 
+	if (nbytes <= (1 << 15)) 
 		std::cout << "Data fits in L1 cache.\n";
-	else if (nbytes < (1 << 21))
+	else if (nbytes <= (1 << 21))
 		std::cout << "Data fits in L2 cache.\n";
 	else
 		std::cout << "Data neither fits in L1 or L2 cache.\n";

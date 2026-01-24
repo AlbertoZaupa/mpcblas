@@ -90,8 +90,8 @@ i32 main(i32 argc, char** argv) {
         }
     }
 
-    void (*fma_mm)(f32*, f32*, f32*, u32, u32, u32);
-    void (*fma_mm_baseline)(f32*, f32*, f32*, u32, u32, u32);
+    void (*fma_mm)(f32*, f32*, f32*, u64, u64, u64);
+    void (*fma_mm_baseline)(f32*, f32*, f32*, u64, u64, u64);
     switch (fma_mm_id) {
         case 0:
             fma_mm = fma_mm_nt;
@@ -105,21 +105,21 @@ i32 main(i32 argc, char** argv) {
     std::cout << "Running benchmark on " << fma_mm_names[fma_mm_id] << "\n";
     std::cout << "n = " << n << ", m = " << m << ", k = " << k << ", nreps = " << nreps << "\n";
 
-    u32 nfloats = 3 * n * n;
-    f32* C = new f32[nfloats];
-    f32* A = C + n*n;
-    f32* B = A + n*n;
+    u32 nfloats = n*m + n*k + k*m;
+    f32* C = aligned64B_alloc(nfloats);
+    f32* A = C + n*m;
+    f32* B = A + n*k;
     for (u32 i=0; i<nfloats; i++) C[i] = (f32) i / nfloats;
 
     if (check_correctenss) {
-        f32* C_cmp = new f32[n*n];
-        for (u32 i=0; i<n*n; i++) C_cmp[i] = C[i];
+        f32* C_cmp = aligned64B_alloc(n*m);
+        for (u32 i=0; i<n*m; i++) C_cmp[i] = C[i];
 
         std::cout << "Checking correctness ... ";
         fma_mm(C, A, B, n, m, k);
         fma_mm_baseline(C_cmp, A, B, n, m, k);
 
-        if (!equal_within_tol(C_cmp, C, n*n)) {
+        if (!equal_within_tol(C_cmp, C, n*m)) {
             std::cerr << "\nCorrectness check failed for " << fma_mm_names[fma_mm_id] << "\n";
             exit(1);
         }
@@ -132,6 +132,6 @@ i32 main(i32 argc, char** argv) {
     auto end = chrono::high_resolution_clock::now();
 
     f64 avg_time_ns = chrono::duration<f64, std::nano>(end - start).count() / nreps;
-    u32 nfmas = n*n*n;
+    u32 nfmas = n*m*k;
     std::cout << "Estimated Gfma/s of " << fma_mm_names[fma_mm_id] <<": " << nfmas / avg_time_ns << "\n";
 }
