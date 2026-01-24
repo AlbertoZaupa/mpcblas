@@ -24,6 +24,7 @@ crunchaway:
     addq    $64, %rsi
     cmpq    %rsi, %rdi
     jne     .Lloop
+    vzeroupper
     ret
     .size crunchaway, .-crunchaway
     .section .note.GNU-stack,"",@progbits

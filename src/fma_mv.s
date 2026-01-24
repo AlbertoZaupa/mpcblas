@@ -228,6 +228,7 @@ fma_mv_rpm:
     # Continue iterating if y < y_end
     cmpq %rdi, %rax
     jne .Rloop0
+    vzeroupper
     ret
 
 fma_mv_cpm:
@@ -379,6 +380,7 @@ fma_mv_cpm:
     # Continue iterating if y < y_end
     cmpq %rdi, %rax
     jne .Rloop1
+    vzeroupper
     ret
 
     .size fma_mv_rpm, .-fma_mv_rpm

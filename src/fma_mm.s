@@ -154,6 +154,7 @@ fma_mm_nt:
     leaq (%rsi, %r9, 8), %rsi
     cmpq %rdi, %rcx
     jne .RowloopA
+    vzeroupper
     ret
 
     .size fma_mm_nt, .-fma_mm_nt

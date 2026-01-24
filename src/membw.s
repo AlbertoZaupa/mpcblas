@@ -17,6 +17,7 @@ memread:
     addq    $256, %rdi
     cmpq    %rsi, %rdi
     jne     .Lloop
+    vzeroupper
     ret
     .size memread, .-memread
     .section .note.GNU-stack,"",@progbits
