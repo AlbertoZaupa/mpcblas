@@ -3,12 +3,12 @@
 # ==========================================
 
 # Target architecture and compiler
-TARGET   := avx2
-COMPILER := gcc
+TARGET    := avx2
+TOOLCHAIN := gcc_linux
 
 # Directories
 C_SRC_DIR   := src
-ASM_SRC_DIR := src/asm/$(TARGET)/$(COMPILER)
+ASM_SRC_DIR := src/asm/$(TARGET)/$(TOOLCHAIN)
 INC_DIR     := include
 BUILD_DIR   := build
 
