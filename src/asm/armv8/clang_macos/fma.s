@@ -1,17 +1,13 @@
-.section .text
-    .global crunchaway 
-    .type crunchaway, %function
+.text
+    .globl _crunchaway
+    .p2align 2
 
 // ==========================================
-// crunchaway
-// Tests max FP32 throughput.
-// x0 = number of FLOPs to process (roughly)
+// _crunchaway
 // ==========================================
-crunchaway:
-    mov x1, xzr         // loop counter = 0
+_crunchaway:
+    mov x1, xzr
 
-    // Initialize 16 vector registers (v0-v15) to 0.0f
-    // (We use a harmless value so FMAs don't overflow/NaN)
     movi v0.4s, #0
     movi v1.4s, #0
     movi v2.4s, #0
@@ -30,9 +26,7 @@ crunchaway:
     movi v15.4s, #0
 
     .p2align 4
-.Lloop:
-    // 16 independent FMA operations to saturate the execution units.
-    // v_i = v_i + v_i * v_i
+L_Lloop:
     fmla v0.4s, v0.4s, v0.4s
     fmla v1.4s, v1.4s, v1.4s
     fmla v2.4s, v2.4s, v2.4s
@@ -50,11 +44,8 @@ crunchaway:
     fmla v14.4s, v14.4s, v14.4s
     fmla v15.4s, v15.4s, v15.4s
 
-    // Increment by 64 (representing 16 vectors * 4 floats)
     add x1, x1, #64
     cmp x1, x0
-    b.ne .Lloop
+    b.ne L_Lloop
 
     ret
-    .size crunchaway, .-crunchaway
-    .section .note.GNU-stack,"",@progbits
