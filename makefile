@@ -2,8 +2,13 @@
 # Variables and Settings
 # ==========================================
 
+# Target architecture and compiler
+TARGET   := avx2
+COMPILER := gcc
+
 # Directories
-SRC_DIR     := src
+C_SRC_DIR   := src
+ASM_SRC_DIR := src/asm/$(TARGET)/$(COMPILER)
 INC_DIR     := include
 BUILD_DIR   := build
 
@@ -48,17 +53,17 @@ fma_mm: fma_mm.cpp $(BUILD_DIR)/fma_mm.o $(BUILD_DIR)/baselines.o
 # ==========================================
 
 # Compile Assembly (.s) files from src/ to build/
-$(BUILD_DIR)/%.o: $(SRC_DIR)/%.s
+$(BUILD_DIR)/%.o: $(ASM_SRC_DIR)/%.s
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 # Compile C (.c) files from src/ to build/
-$(BUILD_DIR)/%.o: $(SRC_DIR)/%.c
+$(BUILD_DIR)/%.o: $(C_SRC_DIR)/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 # Compile C++ (.cpp) files from src/ to build/
-$(BUILD_DIR)/%.o: $(SRC_DIR)/%.cpp
+$(BUILD_DIR)/%.o: $(C_SRC_DIR)/%.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
