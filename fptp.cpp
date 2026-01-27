@@ -1,28 +1,51 @@
 #include <iostream>
 #include <chrono>
 #include <common.h>
+#include <utils.h>
 
 using namespace std;
 
 extern "C" void crunchaway(u64 nfmas);
 
-/*
-NOTE: on Intel Core Ultra 7 265U, if nfmas ~ 1 << 31, the kernel 
-starts swapping out aggressively the process, corrupting the 
-estimate of floating point throughput. This is most likely because
-the process is not reading from / writing to memory.
-It' however pretty clear that the processor has 2 fp ports. Given
-the maximum CPU frequency ~5.3 clocks/ns, the peak floating point 
-throughput is ~85 Gfmas/s.
-*/
+void printUsage(const char* progName) {
+    std::cout << "Usage: " << progName << " [options]\n"
+              << "Options:\n"
+              << "  --nfmas <uint>  (log2 of) Total number of fmas to perform."   
+              << "  --nruns <uint>  (log2 of) Number of repetitions\n";
+}
 
 int main(i32 argc, char** argv) {
 	u64 nfmas = (1 << 30);
     u32 nreps = 1 << 5;
-	if (argc >= 2) 
-		nfmas = ((u64)1) << ((u64)atoi(argv[1]));
-    if (argc >= 3)
-        nreps = 1 << atoi(argv[2]);
+	for (int i = 1; i < argc; ++i) {
+        std::string arg = argv[i];
+
+        if (arg == "--help") {
+            printUsage(argv[0]);
+            return 0;
+        } 
+        else if (arg == "--nfmas") {
+            if (i + 1 < argc) { 
+                nfmas = ((u64) 1) << ((u64) std::stoi(argv[++i]));
+            } else {
+                std::cerr << "--nfmas requires a value argument.\n";
+                return 1;
+            }
+        } 
+        else if (arg == "--nreps") {
+            if (i + 1 < argc) {
+                nreps = ((u64) 1) << ((u64) std::stoi(argv[++i]));
+            } else {
+                std::cerr << "--nreps requires a value (0 or 1).\n";
+                return 1;
+            }
+        } 
+        else {
+            std::cerr << "Unknown argument: " << arg << "\n";
+            printUsage(argv[0]);
+            return 1;
+        }
+    }
 	
 	std::cout << "Estimating floating point throughput.\n" << nfmas << " fused multiply-add operations will be performed.";
 	std::cout << "\n"; // Trying to trigget the kernel as much as possible

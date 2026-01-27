@@ -3,8 +3,8 @@
 # ==========================================
 
 # Target architecture and compiler
-TARGET    := avx2
-TOOLCHAIN := gcc_linux
+TARGET    := armv8
+TOOLCHAIN := clang_macos
 
 # Directories
 C_SRC_DIR   := src
@@ -13,8 +13,8 @@ INC_DIR     := include
 BUILD_DIR   := build
 
 # Compiler settings
-CC       := gcc
-CXX      := g++
+CC       := clang
+CXX      := clang++
 
 # Compiler Flags
 # -I$(INC_DIR) tells the compiler to look in the 'include' folder for header files
@@ -52,17 +52,17 @@ fma_mm: fma_mm.cpp $(BUILD_DIR)/fma_mm.o $(BUILD_DIR)/baselines.o
 # Pattern Rules (Compiling Objects)
 # ==========================================
 
-# Compile Assembly (.s) files from src/ to build/
+# Compile Assembly (.s) files
 $(BUILD_DIR)/%.o: $(ASM_SRC_DIR)/%.s
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-# Compile C (.c) files from src/ to build/
+# Compile C (.c) files
 $(BUILD_DIR)/%.o: $(C_SRC_DIR)/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-# Compile C++ (.cpp) files from src/ to build/
+# Compile C++ (.cpp) files
 $(BUILD_DIR)/%.o: $(C_SRC_DIR)/%.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -c $< -o $@

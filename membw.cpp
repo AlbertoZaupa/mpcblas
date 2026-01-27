@@ -1,19 +1,56 @@
 #include <iostream>
 #include <chrono>
 #include <common.h>
+#include <utils.h>
+#include <mempool.h>
 
 using namespace std;
 
 extern "C" void memread(void* p, u64 nbytes);
 
+void printUsage(const char* progName) {
+    std::cout << "Usage: " << progName << " [options]\n"
+              << "Options:\n"
+              << "  --nbytes <uint>  (log2 of) Number of bytes to read."   
+              << "  --nruns  <uint>  (log2 of) Number of repetitions\n";
+}
+
 int main(i32 argc, char** argv) {
 	u64 nbytes = 1 << 16;
 	u32 nruns = 1 << 20;
-	if (argc >= 2)
-		nbytes = 1 << atoi(argv[1]);	
-	if (argc >= 3)
-		nruns = 1 << atoi(argv[2]);
-	f32* data = aligned64B_alloc((nbytes >> 2));
+	for (int i = 1; i < argc; ++i) {
+        std::string arg = argv[i];
+
+        if (arg == "--help") {
+            printUsage(argv[0]);
+            return 0;
+        } 
+        else if (arg == "--nbytes") {
+            if (i + 1 < argc) { 
+                nbytes = ((u64) 1) << ((u64) std::stoi(argv[++i]));
+            } else {
+                std::cerr << "--nbytes requires a value argument.\n";
+                return 1;
+            }
+        } 
+        else if (arg == "--nreps") {
+            if (i + 1 < argc) {
+                nruns = ((u64) 1) << ((u64) std::stoi(argv[++i]));
+            } else {
+                std::cerr << "--nreps requires a value (0 or 1).\n";
+                return 1;
+            }
+        } 
+        else {
+            std::cerr << "Unknown argument: " << arg << "\n";
+            printUsage(argv[0]);
+            return 1;
+        }
+    }
+	
+	mempool pool;
+	mempool_init(&pool, nbytes);
+	f32* data = (f32* ) mempool_alloc_64B_aligned(&pool, nbytes);
 	for (u32 i=0; i<(nbytes >> 2); i++) data[i] = i / nbytes;
 
 	std::cout << "Estimating membory bandwidth.\n";

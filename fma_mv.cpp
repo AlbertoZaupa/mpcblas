@@ -1,6 +1,8 @@
 #include <chrono>
 #include <iostream>
 #include <common.h>
+#include <utils.h>
+#include <mempool.h>
 
 using namespace std;
 const char* fma_mv_names[] = {
@@ -91,13 +93,15 @@ i32 main(i32 argc, char** argv) {
     std::cout << "n = " << n << ", nreps = " << nreps << "\n";
 
     u32 nfloats = 2*n + n*n;
-    f32* y = aligned64B_alloc(nfloats);
-    f32* A = y + n;
-    f32* x = A + n*n;
+    mempool pool;
+    mempool_init(&pool, nfloats << 2);
+    f32* y = (f32*) mempool_alloc_64B_aligned(&pool, n*4);
+    f32* A = (f32*) mempool_alloc_64B_aligned(&pool, n*n*4);
+    f32* x = (f32*) mempool_alloc_64B_aligned(&pool, n*4);
     for (u32 i=0; i<nfloats; i++) y[i] = (f32) i / nfloats;
 
     if (check_correctenss) {
-        f32* y_cmp = aligned64B_alloc(n);
+        f32* y_cmp = (f32*) mempool_alloc_64B_aligned(&pool, n*4);
         for (u32 i=0; i<n; i++) y_cmp[i] = y[i];
 
         std::cout << "Checking correctness ... ";
