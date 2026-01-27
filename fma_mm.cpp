@@ -107,7 +107,7 @@ i32 main(i32 argc, char** argv) {
     std::cout << "Running benchmark on " << fma_mm_names[fma_mm_id] << "\n";
     std::cout << "n = " << n << ", m = " << m << ", k = " << k << ", nreps = " << nreps << "\n";
 
-    u32 nfloats = n*m + n*k + k*m;
+    u32 nfloats = 2*n*m + n*k + k*m;
     mempool pool;
     mempool_init(&pool, nfloats << 2);
     f32* C = (f32*) mempool_alloc_64B_aligned(&pool, n*m*4);

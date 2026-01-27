@@ -54,9 +54,9 @@ int main(i32 argc, char** argv) {
 	for (u32 i=0; i<(nbytes >> 2); i++) data[i] = i / nbytes;
 
 	std::cout << "Estimating membory bandwidth.\n";
-	if (nbytes <= (1 << 15)) 
+	if (nbytes <= L1_size) 
 		std::cout << "Data fits in L1 cache.\n";
-	else if (nbytes <= (1 << 21))
+	else if (nbytes <= L2_size)
 		std::cout << "Data fits in L2 cache.\n";
 	else
 		std::cout << "Data neither fits in L1 or L2 cache.\n";

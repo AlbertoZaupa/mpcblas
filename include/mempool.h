@@ -20,34 +20,17 @@ void mempool_init(mempool* pool, u64 nbytes) {
     pool->data = (u8*) malloc(nbytes);
     pool->size = nbytes;
     pool->curr = pool->data;
-} 
-
-/*
-Reallocate the memory pool, with increased size.
-(we must have nbytes > pool->size)
-*/
-void mempool_realloc(mempool* pool, u64 new_size) {
-    u8* tmp = pool->data;
-    u64 occupied = (u64) (pool->curr - pool->data);
-
-    pool->data = (u8*) malloc(new_size);
-    // Copy data into new memory
-    for (u64 i=0; i<occupied; ++i) pool->data[i] = tmp[i];
-    
-    pool->curr = pool->data + occupied;
-    pool->size = new_size;
-    free(tmp);
 }
 
 /*
-Reallocate memory if queried amount of data does not
-fit in the current pool.
+Kill the program if allocation cannot be carried out.
 */
-void conditional_realloc(mempool* pool, u64 nbytes) {
-    if (pool->curr + nbytes > pool->data + pool->size) {
-        u64 new_size = pool->size;
-        while (new_size < (u64) (pool->curr - pool->data + nbytes)) new_size <<= 1;
-        mempool_realloc(pool, new_size);
+void kill_if_allocation_exceeds_size(mempool* pool, u64 nbytes) {
+    if ((u64)pool->curr + nbytes > (u64)(pool->data + pool->size)) {
+        printf("Memory pool is not large enough to host required allocation.\n");
+        printf("Remaining size: %llu B\n", (u64)(pool->data + pool->size - pool->curr));
+        printf("Requested: %llu B\n", nbytes);
+        exit(1);
     }
 }
 
@@ -55,7 +38,7 @@ void conditional_realloc(mempool* pool, u64 nbytes) {
 Query an amount of memory to be provided by the pool.
 */
 u8* mempool_alloc(mempool* pool, u64 nbytes) {
-    conditional_realloc(pool, nbytes);
+    kill_if_allocation_exceeds_size(pool, nbytes);
     u8* tmp = pool->curr;
     pool->curr += nbytes;
     return tmp;
@@ -69,8 +52,7 @@ u8* mempool_alloc_64B_aligned(mempool* pool, u64 nbytes) {
     if (((u64)pool->curr) & 63) {
         padding = 64 - (((u64)pool->curr) & 63);
     }
-    
-    conditional_realloc(pool, nbytes + padding);
+    kill_if_allocation_exceeds_size(pool, nbytes + padding);
     
     pool->curr += padding;
     u8* tmp = pool->curr;

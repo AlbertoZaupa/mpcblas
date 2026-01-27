@@ -146,7 +146,7 @@ i32 main(i32 argc, char** argv) {
     // Allocate max possible needed. 
     // y max size: rows (for n) or cols (for t).
     u64 max_dim = (rows > cols) ? rows : cols;
-    u64 nfloats = max_dim + max_dim + rows*cols;
+    u64 nfloats = 3*max_dim + rows*cols;
     
     mempool pool;
     mempool_init(&pool, nfloats << 2);
