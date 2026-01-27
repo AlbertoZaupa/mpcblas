@@ -128,7 +128,7 @@ L_Rloop1:
 
     .p2align 4
 L_Cloop1:
-    ldp q24, q25, [x11]
+    ldr q24, [x11]
 
     // --- x[0] updates ALL 64 rows of y ---
     ldp q16, q17, [x1]
@@ -164,8 +164,110 @@ L_Cloop1:
     fmla v15.4s, v17.4s, v24.s[0]
     add x1, x1, #256
 
-    add x12, x12, #1
-    add x11, x11, #4
+    // --- x[1] updates ALL 64 rows of y ---
+    ldp q16, q17, [x1]
+    fmla v0.4s, v16.4s, v24.s[1]
+    fmla v1.4s, v17.4s, v24.s[1]
+
+    ldp q16, q17, [x1, #32]
+    fmla v2.4s, v16.4s, v24.s[1]
+    fmla v3.4s, v17.4s, v24.s[1]
+
+    ldp q16, q17, [x1, #64]
+    fmla v4.4s, v16.4s, v24.s[1]
+    fmla v5.4s, v17.4s, v24.s[1]
+
+    ldp q16, q17, [x1, #96]
+    fmla v6.4s, v16.4s, v24.s[1]
+    fmla v7.4s, v17.4s, v24.s[1]
+
+    ldp q16, q17, [x1, #128]
+    fmla v8.4s, v16.4s, v24.s[1]
+    fmla v9.4s, v17.4s, v24.s[1]
+
+    ldp q16, q17, [x1, #160]
+    fmla v10.4s, v16.4s, v24.s[1]
+    fmla v11.4s, v17.4s, v24.s[1]
+
+    ldp q16, q17, [x1, #192]
+    fmla v12.4s, v16.4s, v24.s[1]
+    fmla v13.4s, v17.4s, v24.s[1]
+
+    ldp q16, q17, [x1, #224]
+    fmla v14.4s, v16.4s, v24.s[1]
+    fmla v15.4s, v17.4s, v24.s[1]
+    add x1, x1, #256
+
+    // --- x[2] updates ALL 64 rows of y ---
+    ldp q16, q17, [x1]
+    fmla v0.4s, v16.4s, v24.s[2]
+    fmla v1.4s, v17.4s, v24.s[2]
+
+    ldp q16, q17, [x1, #32]
+    fmla v2.4s, v16.4s, v24.s[2]
+    fmla v3.4s, v17.4s, v24.s[2]
+
+    ldp q16, q17, [x1, #64]
+    fmla v4.4s, v16.4s, v24.s[2]
+    fmla v5.4s, v17.4s, v24.s[2]
+
+    ldp q16, q17, [x1, #96]
+    fmla v6.4s, v16.4s, v24.s[2]
+    fmla v7.4s, v17.4s, v24.s[2]
+
+    ldp q16, q17, [x1, #128]
+    fmla v8.4s, v16.4s, v24.s[2]
+    fmla v9.4s, v17.4s, v24.s[2]
+
+    ldp q16, q17, [x1, #160]
+    fmla v10.4s, v16.4s, v24.s[2]
+    fmla v11.4s, v17.4s, v24.s[2]
+
+    ldp q16, q17, [x1, #192]
+    fmla v12.4s, v16.4s, v24.s[2]
+    fmla v13.4s, v17.4s, v24.s[2]
+
+    ldp q16, q17, [x1, #224]
+    fmla v14.4s, v16.4s, v24.s[2]
+    fmla v15.4s, v17.4s, v24.s[2]
+    add x1, x1, #256
+
+    // --- x[3] updates ALL 64 rows of y ---
+    ldp q16, q17, [x1]
+    fmla v0.4s, v16.4s, v24.s[3]
+    fmla v1.4s, v17.4s, v24.s[3]
+
+    ldp q16, q17, [x1, #32]
+    fmla v2.4s, v16.4s, v24.s[3]
+    fmla v3.4s, v17.4s, v24.s[3]
+
+    ldp q16, q17, [x1, #64]
+    fmla v4.4s, v16.4s, v24.s[3]
+    fmla v5.4s, v17.4s, v24.s[3]
+
+    ldp q16, q17, [x1, #96]
+    fmla v6.4s, v16.4s, v24.s[3]
+    fmla v7.4s, v17.4s, v24.s[3]
+
+    ldp q16, q17, [x1, #128]
+    fmla v8.4s, v16.4s, v24.s[3]
+    fmla v9.4s, v17.4s, v24.s[3]
+
+    ldp q16, q17, [x1, #160]
+    fmla v10.4s, v16.4s, v24.s[3]
+    fmla v11.4s, v17.4s, v24.s[3]
+
+    ldp q16, q17, [x1, #192]
+    fmla v12.4s, v16.4s, v24.s[3]
+    fmla v13.4s, v17.4s, v24.s[3]
+
+    ldp q16, q17, [x1, #224]
+    fmla v14.4s, v16.4s, v24.s[3]
+    fmla v15.4s, v17.4s, v24.s[3]
+    add x1, x1, #256
+
+    add x12, x12, #4
+    add x11, x11, #16
     cmp x12, x3
     b.ne L_Cloop1
 
