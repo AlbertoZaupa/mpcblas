@@ -151,7 +151,7 @@ i32 main(i32 argc, char** argv) {
     u64 nfloats = 3*max_dim + rows*cols;
     
     mempool pool;
-    mempool_init(&pool, nfloats << 2);
+    mempool_init(&pool, nfloats << 2 + 64);
     f32* y = (f32*) mempool_alloc_64B_aligned(&pool, max_dim*4);
     f32* A = (f32*) mempool_alloc_64B_aligned(&pool, rows*cols*4);
     f32* x = (f32*) mempool_alloc_64B_aligned(&pool, max_dim*4);

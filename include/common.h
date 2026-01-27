@@ -11,6 +11,7 @@ extern "C" {
 #include <target.h>
 #include <fma_mv.h>
 #include <fma_mm.h>
+#include <cholesky.h>
 
 #ifdef __cplusplus
 }

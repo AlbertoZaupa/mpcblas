@@ -109,7 +109,7 @@ i32 main(i32 argc, char** argv) {
 
     u32 nfloats = 2*n*m + n*k + k*m;
     mempool pool;
-    mempool_init(&pool, nfloats << 2);
+    mempool_init(&pool, nfloats << 2 + 64);
     f32* C = (f32*) mempool_alloc_64B_aligned(&pool, n*m*4);
     f32* A = (f32*) mempool_alloc_64B_aligned(&pool, n*k*4);
     f32* B = (f32*) mempool_alloc_64B_aligned(&pool, m*k*4);

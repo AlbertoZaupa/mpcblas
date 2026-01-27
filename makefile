@@ -19,7 +19,7 @@ CXX      := g++
 
 # Compiler Flags
 # -I$(INC_DIR) tells the compiler to look in the 'include' folder for header files
-CFLAGS   := -I$(INC_DIR)
+CFLAGS   := -I$(INC_DIR) -O3 -funroll-loops -ffast-math
 CXXFLAGS := -std=c++17 -I$(INC_DIR)
 
 # ==========================================
@@ -27,25 +27,30 @@ CXXFLAGS := -std=c++17 -I$(INC_DIR)
 # ==========================================
 
 # The default target when you just run 'make'
-all: membw fptp fma_mv fma_mm
+all: membw fptp fma_mv fma_mm cholesky
 
 # Rule 1: membw (Depends on membw.cpp and membw.o from src)
-membw: membw.cpp $(BUILD_DIR)/membw.o
+membw: membw.cpp $(BUILD_DIR)/asm_membw.o $(BUILD_DIR)/utils.o
 	@mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
 
 # Rule 2: fptp (Depends on fptp.cpp and fma.o from src)
-fptp: fptp.cpp $(BUILD_DIR)/fma.o
+fptp: fptp.cpp $(BUILD_DIR)/asm_fma.o $(BUILD_DIR)/utils.o
 	@mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
 
 # Rule 3: fma_mv (Depends on fma_mv.cpp and fma_mv.o from src)
-fma_mv: fma_mv.cpp $(BUILD_DIR)/fma_mv.o $(BUILD_DIR)/baselines.o
+fma_mv: fma_mv.cpp $(BUILD_DIR)/asm_fma_mv.o $(BUILD_DIR)/baselines.o $(BUILD_DIR)/utils.o
 	@mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
 
 # Rule 4: fma_mm (Depends on fma_mm.cpp and fma_mm.o from src)
-fma_mm: fma_mm.cpp $(BUILD_DIR)/fma_mm.o $(BUILD_DIR)/baselines.o
+fma_mm: fma_mm.cpp $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/baselines.o $(BUILD_DIR)/utils.o
+	@mkdir -p $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
+
+# Rule 5: cholesky (Depends on cholesky_test.cpp and util objects)
+cholesky: cholesky.cpp $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/baselines.o
 	@mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
 
@@ -54,7 +59,7 @@ fma_mm: fma_mm.cpp $(BUILD_DIR)/fma_mm.o $(BUILD_DIR)/baselines.o
 # ==========================================
 
 # Compile Assembly (.s) files
-$(BUILD_DIR)/%.o: $(ASM_SRC_DIR)/%.s
+$(BUILD_DIR)/asm_%.o: $(ASM_SRC_DIR)/%.s
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 

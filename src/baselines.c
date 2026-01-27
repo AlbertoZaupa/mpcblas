@@ -1,4 +1,6 @@
 #include <defs.h>
+#include <utils.h>
+#include <math.h>
 
 // y += A * x
 // A: rows x cols. Tiled (tile_height).
@@ -46,4 +48,42 @@ void fma_mm_nt_baseline(f32* C, f32* A, f32* B, u32 n, u32 m, u32 k) {
                 for (u32 iB=0; iB<8; iB++)
                     for (u32 iA=0; iA<8; iA++) 
                         C[i*m + j*8 + iB*8 + iA] += A[i*k + l*8 + iA] * B[j*k + l*8 + iB];
+}
+
+void add_identity(f32* P, u32 n, u32 TH) {
+    for (u32 i=0; i < n; i+=TH) {
+        for (u32 j=0; j<TH; j++) P[i*n + i*TH*TH + j*TH + j] += 1.0f;
+    }
+}
+
+// Reference Triple Loop Cholesky for Tiled Format with TH = 8
+// Computes L such that L * L^T = P.
+void cholesky_reference_th8(f32* L, f32* P, u32 n) {
+    // Initialize L to 0
+    for (u32 i = 0; i < n * n; ++i) L[i] = 0.0f;
+
+    for (u32 i = 0; i < n; ++i) {
+        for (u32 j = 0; j <= i; ++j) {
+            f32 sum = 0.0f;
+            for (u32 k = 0; k < j; ++k) {
+                f32 Lik = L[idx_tiled8(n, i, k)];
+                f32 Ljk = L[idx_tiled8(n, j, k)];
+                sum += Lik * Ljk;
+            }
+
+            if (i == j) {
+                f32 val = P[idx_tiled8(n, i, i)] - sum;
+                if (val <= 0.0f) {
+                    // Force positive to avoid NaN in case of numerical noise on random PD
+                   val = 1e-6; 
+                }
+                // Implementation stores 1/sqrt(val) on diagonal
+                L[idx_tiled8(n, i, i)] = 1.0f / sqrt(val);
+            } else {
+                f32 val = P[idx_tiled8(n, i, j)] - sum;
+                // L[j,j] is already inverted: L[i,j] = val * L[j,j]
+                L[idx_tiled8(n, i, j)] = val * L[idx_tiled8(n, j, j)];
+            }
+        }
+    }
 }

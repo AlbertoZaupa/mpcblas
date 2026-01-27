@@ -3,19 +3,17 @@
 
 #include <defs.h>
 
-f32 tol = 1e-4;
+extern f32 tol;
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-f32 myabs(f32 a) {return a > 0 ? a : -a;}
-u64 equal_within_tol(f32* x, f32* y, u64 size) {
-    for (u64 i=0; i<size; i++) {
-        if (myabs(x[i] - y[i]) > tol) return 0;
-    }
-    return 1;
-}
+// Helper macro for tiled access
+// idx_tiled8 = (i // 8) * 8 * ncols  + 8 * j + rem(i / 8)
+#define idx_tiled8(ncols, row, col) (((row >> 3) << 3) * ncols + (col << 3) + (row & 0x7))
+f32 myabs(f32 a);
+u64 equal_within_tol(f32* x, f32* y, u64 size);
 
 #ifdef __cplusplus
 }
