@@ -1,18 +1,41 @@
 #include <defs.h>
 
-void fma_mv_rpm_baseline(f32* y, f32* A, f32* x, u32 n) {
-    for (u32 ix=0; ix<n; ix+=8) {
-        for (u32 i=0; i<n; i++) 
-            for (u32 j=0; j<8; j++)
-                y[i] += A[ix*n + 8*i + j] * x[ix + j];
+// y += A * x
+// A: rows x cols. Tiled (tile_height).
+// y: rows. x: cols.
+void fma_mv_n_baseline(f32* y, f32* A, f32* x, u64 rows, u64 cols, u64 tile_height) {
+    // Iterate over vertical tiles
+    for (u64 r = 0; r < rows; r += tile_height) {
+        u64 tile_offset = r * cols; // (r / TH) * (TH * cols)
+        
+        for (u64 c = 0; c < cols; c++) {
+            for (u64 tr = 0; tr < tile_height; tr++) {
+                u64 i = r + tr;
+                // check bounds if rows not multiple of tile_height (implied multiple however)
+                if (i < rows) {
+                    y[i] += A[tile_offset + c * tile_height + tr] * x[c];
+                }
+            }
+        }
     }
 }
 
-void fma_mv_cpm_baseline(f32* y, f32* A, f32* x, u32 n) {
-    for (u32 iy=0; iy<n; iy+=64) {
-        for (u32 j=0; j<n; j++)
-            for (u32 i=0; i<64; i++)
-                y[i] += A[iy*n + j*64 + i] * x[j];
+// y += A^T * x
+// A: rows x cols. Tiled (tile_height).
+// y: cols. x: rows.
+void fma_mv_t_baseline(f32* y, f32* A, f32* x, u64 rows, u64 cols, u64 tile_height) {
+    // Iterate over vertical tiles
+    for (u64 r = 0; r < rows; r += tile_height) {
+        u64 tile_offset = r * cols;
+        
+        for (u64 c = 0; c < cols; c++) {
+            for (u64 tr = 0; tr < tile_height; tr++) {
+                u64 i = r + tr;
+                if (i < rows) {
+                    y[c] += A[tile_offset + c * tile_height + tr] * x[i];
+                }
+            }
+        }
     }
 }
 

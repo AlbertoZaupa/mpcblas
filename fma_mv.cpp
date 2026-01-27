@@ -6,15 +6,19 @@
 
 using namespace std;
 const char* fma_mv_names[] = {
-    "row-panel major",
-    "column-panel major"
+    "fma_mv_t_th8_r64",
+    "fma_mv_n_th64",
+    "fma_mv_n_th8",
+    "fma_mv_t_th8",
+    "fma_mv_n_th8_r32",
+    "fma_mv_n_th8_r24",
+    "fma_mv_n_th8_r16"
 };
-
 
 void printUsage(const char* progName) {
     std::cout << "Usage: " << progName << " [options]\n"
               << "Options:\n"
-              << "  --id <uint>     Set fma_mv ID\n" // 0 is 'row-panel major', 1 is 'column-panel major'
+              << "  --id <uint>     Set fma_mv ID\n" 
               << "  --check <0/1>   Enable correctness check (0=off, 1=on)\n"
               << "  --n <uint>      (log2 of) number of rows and columns\n"
               << "  --nreps <uint>  (log2 of) number of repetitions for timing\n"
@@ -22,8 +26,9 @@ void printUsage(const char* progName) {
 }
 
 i32 main(i32 argc, char** argv) {
-    u32 n = 64;
-    u64 nreps = 1 << 23;
+    u64 rows = 64;
+    u64 cols = 64;
+    u64 nreps = 1 << 24;
     u32 fma_mv_id = 0;
     bool check_correctenss = true;
 
@@ -52,9 +57,27 @@ i32 main(i32 argc, char** argv) {
         } 
         else if (arg == "--n") {
             if (i + 1 < argc) {
-                n = 1 << std::stoi(argv[++i]);
+                u32 val = 1 << std::stoi(argv[++i]);
+                rows = val;
+                cols = val;
             } else {
                 std::cerr << "--n requires a value argument.\n";
+                return 1;
+            }
+        } 
+        else if (arg == "--rows") {
+            if (i + 1 < argc) {
+                rows = std::stoi(argv[++i]);
+            } else {
+                std::cerr << "--rows requires a value argument.\n";
+                return 1;
+            }
+        }
+        else if (arg == "--cols") {
+            if (i + 1 < argc) {
+                cols = std::stoi(argv[++i]);
+            } else {
+                std::cerr << "--cols requires a value argument.\n";
                 return 1;
             }
         } 
@@ -73,16 +96,44 @@ i32 main(i32 argc, char** argv) {
         }
     }
 
-    void (*fma_mv)(f32*, f32*, f32*, u64);
-    void (*fma_mv_baseline)(f32*, f32*, f32*, u64);
+    void (*fma_mv)(f32*, f32*, f32*, u64, u64);
+    void (*fma_mv_baseline)(f32*, f32*, f32*, u64, u64, u64);
+    u64 tile_height = 8;
+    
+    // Default assignments
+    fma_mv = fma_mv_n_th64; 
+    fma_mv_baseline = fma_mv_n_baseline;
+    tile_height = 8;
+
     switch (fma_mv_id) {
         case 0:
-            fma_mv = fma_mv_rpm;
-            fma_mv_baseline = fma_mv_rpm_baseline;
+            fma_mv = fma_mv_t_th8_r64;
+            fma_mv_baseline = fma_mv_t_baseline;
             break;
         case 1:
-            fma_mv = fma_mv_cpm;
-            fma_mv_baseline = fma_mv_cpm_baseline;
+            fma_mv = fma_mv_n_th64;
+            fma_mv_baseline = fma_mv_n_baseline;
+            tile_height = 64;
+            break;
+        case 2:
+            fma_mv = fma_mv_n_th8;
+            fma_mv_baseline = fma_mv_n_baseline;
+            break;
+        case 3:
+            fma_mv = fma_mv_t_th8;
+            fma_mv_baseline = fma_mv_t_baseline;
+            break;
+        case 4:
+            fma_mv = fma_mv_n_th8_r32;
+            fma_mv_baseline = fma_mv_n_baseline;
+            break;
+        case 5:
+            fma_mv = fma_mv_n_th8_r24;
+            fma_mv_baseline = fma_mv_n_baseline;
+            break;
+        case 6:
+            fma_mv = fma_mv_n_th8_r16;
+            fma_mv_baseline = fma_mv_n_baseline;
             break;
         default:
             std::cerr << "Unknown fma_mv ID: " << fma_mv_id << "\n";
@@ -90,26 +141,46 @@ i32 main(i32 argc, char** argv) {
             break;
     }
     std::cout << "Running benchmark on " << fma_mv_names[fma_mv_id] << "\n";
-    std::cout << "n = " << n << ", nreps = " << nreps << "\n";
+    std::cout << "rows = " << rows << ", cols = " << cols << ", nreps = " << nreps << "\n";
 
-    u32 nfloats = 2*n + n*n;
+    // Allocate max possible needed. 
+    // y max size: rows (for n) or cols (for t).
+    u64 max_dim = (rows > cols) ? rows : cols;
+    u64 nfloats = max_dim + max_dim + rows*cols;
+    
     mempool pool;
     mempool_init(&pool, nfloats << 2);
-    f32* y = (f32*) mempool_alloc_64B_aligned(&pool, n*4);
-    f32* A = (f32*) mempool_alloc_64B_aligned(&pool, n*n*4);
-    f32* x = (f32*) mempool_alloc_64B_aligned(&pool, n*4);
-    for (u32 i=0; i<nfloats; i++) y[i] = (f32) i / nfloats;
+    f32* y = (f32*) mempool_alloc_64B_aligned(&pool, max_dim*4);
+    f32* A = (f32*) mempool_alloc_64B_aligned(&pool, rows*cols*4);
+    f32* x = (f32*) mempool_alloc_64B_aligned(&pool, max_dim*4);
+    for (u32 i=0; i<nfloats; i++) ((f32*)pool.data)[i] = (f32) i / nfloats; // Init all memory in pool roughly
 
     if (check_correctenss) {
-        f32* y_cmp = (f32*) mempool_alloc_64B_aligned(&pool, n*4);
-        for (u32 i=0; i<n; i++) y_cmp[i] = y[i];
+        f32* y_cmp = (f32*) mempool_alloc_64B_aligned(&pool, max_dim*4);
+        // Init y and y_cmp
+        for (u32 i=0; i<max_dim; i++) {
+             y[i] = 1.0f; 
+             y_cmp[i] = 1.0f;
+        }
 
         std::cout << "Checking correctness ... ";
-        fma_mv(y, A, x, n);
-        fma_mv_baseline(y_cmp, A, x, n);
+        fma_mv(y, A, x, rows, cols);
+        fma_mv_baseline(y_cmp, A, x, rows, cols, tile_height);
 
-        if (!equal_within_tol(y_cmp, y, n)) {
+        // Result dimension depends on routine. 
+        // n routines -> rows. t routines -> cols.
+        u64 res_dim = (fma_mv_id == 0 || fma_mv_id == 3) ? cols : rows;
+
+        if (!equal_within_tol(y_cmp, y, res_dim)) {
             std::cerr << "\nCorrectness check failed for " << fma_mv_names[fma_mv_id] << "\n";
+             // Debug info
+            std::cerr << "First mismatch at:\n";
+            for(int k=0; k<res_dim; k++) {
+                if (abs(y[k] - y_cmp[k]) > 0.001) { 
+                    std::cerr << "Index " << k << " got " << y[k] << " expected " << y_cmp[k] << "\n";
+                    break;
+                }
+            }
             exit(1);
         }
         std::cout << "OK!\n";
@@ -117,10 +188,11 @@ i32 main(i32 argc, char** argv) {
     else std::cout << "Skipping correctness check.\n";
 
     auto start = chrono::high_resolution_clock::now();
-    for (u32 r=0; r<nreps; r++) fma_mv(y, A, x, n);
+    for (u32 r=0; r<nreps; r++) fma_mv(y, A, x, rows, cols);
     auto end = chrono::high_resolution_clock::now();
 
     f64 avg_time_ns = chrono::duration<f64, std::nano>(end - start).count() / nreps;
-    u32 nfmas = n*n;
+    u64 nfmas = rows*cols;
     std::cout << "Estimated Gfma/s of " << fma_mv_names[fma_mv_id] <<": " << nfmas / avg_time_ns << "\n";
+
 }

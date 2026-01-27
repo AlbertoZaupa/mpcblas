@@ -44,10 +44,10 @@ Reallocate memory if queried amount of data does not
 fit in the current pool.
 */
 void conditional_realloc(mempool* pool, u64 nbytes) {
-    if (pool->curr + nbytes >= pool->data + pool->size) {
+    if (pool->curr + nbytes > pool->data + pool->size) {
         u64 new_size = pool->size;
         while (new_size < (u64) (pool->curr - pool->data + nbytes)) new_size <<= 1;
-        mempool_realloc(pool, nbytes);
+        mempool_realloc(pool, new_size);
     }
 }
 
@@ -65,12 +65,15 @@ u8* mempool_alloc(mempool* pool, u64 nbytes) {
 Same as above, but returns 64B aligned pointer.
 */
 u8* mempool_alloc_64B_aligned(mempool* pool, u64 nbytes) {
-    u8* tmp = pool->curr;
-    if ((nbytes & 63) != 0) {
-        tmp = (u8*) (((((u64) pool->curr) >> 6) + 1) << 6);
-        nbytes += (u64) (tmp - pool->curr);
+    u64 padding = 0;
+    if (((u64)pool->curr) & 63) {
+        padding = 64 - (((u64)pool->curr) & 63);
     }
-    conditional_realloc(pool, nbytes);
+    
+    conditional_realloc(pool, nbytes + padding);
+    
+    pool->curr += padding;
+    u8* tmp = pool->curr;
     pool->curr += nbytes;
     return tmp;
 }
