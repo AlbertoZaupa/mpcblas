@@ -21,6 +21,8 @@ void printUsage(const char* progName) {
               << "  --id <uint>     Set fma_mv ID\n" 
               << "  --check <0/1>   Enable correctness check (0=off, 1=on)\n"
               << "  --n <uint>      (log2 of) number of rows and columns\n"
+              << "  --rows <uint>   Number of rows (can be passed together with cols instead of n)\n"
+              << "  --cols <uint>   Number of columns (can be passed together with rows instead of n)\n" 
               << "  --nreps <uint>  (log2 of) number of repetitions for timing\n"
               << "  --help          Show this message\n";
 }

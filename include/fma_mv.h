@@ -18,8 +18,8 @@ void fma_mv_t_baseline(f32* y, f32* A, f32* x, u64 rows, u64 cols, u64 tile_heig
 void fma_mv_n_th64(f32* y, f32* A, f32* x, u64 rows, u64 cols);
 
 // y += A^T * x. A is rows x cols.
-// Requires rows (of A.T) % 64 == 0
-// So cols % 64 == 0.
+// Requires columns (of A.T) % 64 == 0
+// So rows % 64 == 0.
 void fma_mv_t_th8_r64(f32* y, f32* A, f32* x, u64 rows, u64 cols);
 
 void fma_mv_n_th8(f32* y, f32* A, f32* x, u64 rows, u64 cols);
