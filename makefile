@@ -4,8 +4,8 @@
 
 # Target architecture and compiler
 # Target architecture and compiler
-TARGET    := avx2
-TOOLCHAIN := gcc_linux
+TARGET    := armv8
+TOOLCHAIN := clang_macos
 
 # Directories
 C_SRC_DIR   := src
@@ -15,8 +15,8 @@ BUILD_DIR   := build
 LIB_DIR     := lib
 
 # Compiler settings
-CC       := gcc
-CXX      := g++
+CC       := clang
+CXX      := clang++
 
 # Compiler Flags
 # -I$(INC_DIR) tells the compiler to look in the 'include' folder for header files

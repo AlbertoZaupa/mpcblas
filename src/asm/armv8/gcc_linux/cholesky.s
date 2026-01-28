@@ -84,7 +84,7 @@ cholesky_asm_8x8:
     mov x3, x0
     add x3, x3, #32
     st1 {v2.4s, v3.4s}, [x3]
-    st1 {v17.s}[0], [x3, #4] // L[1,1] is at offset 4 in Col 1
+    str s17, [x3, #4] // L[1,1] is at offset 4 in Col 1
 
     // Update Col 2..7: Col j -= Col 1 * L[j, 1]
     // L[j, 1] is in v2/v3
@@ -123,7 +123,7 @@ cholesky_asm_8x8:
     mov x3, x0
     add x3, x3, #64
     st1 {v4.4s, v5.4s}, [x3]
-    st1 {v17.s}[0], [x3, #8] // Offset 8
+    str s17, [x3, #8] // Offset 8
 
     // Update Col 3..7
     // L[3,2] is v4.s[3]
@@ -158,7 +158,7 @@ cholesky_asm_8x8:
     mov x3, x0
     add x3, x3, #96
     st1 {v6.4s, v7.4s}, [x3]
-    st1 {v17.s}[0], [x3, #12]
+    str s17, [x3, #12]
 
     // Update Col 4..7
     // L[4,3] is v7.s[0]
@@ -190,7 +190,7 @@ cholesky_asm_8x8:
     mov x3, x0
     add x3, x3, #128
     st1 {v8.4s, v9.4s}, [x3]
-    st1 {v17.s}[0], [x3, #16]
+    str s17, [x3, #16]
 
     // Update Col 5..7
     // L[5,4] is v9.s[1]
@@ -219,7 +219,7 @@ cholesky_asm_8x8:
     mov x3, x0
     add x3, x3, #160
     st1 {v10.4s, v11.4s}, [x3]
-    st1 {v17.s}[0], [x3, #20]
+    str s17, [x3, #20]
 
     // Update Col 6..7
     // L[6,5] is v11.s[2]
@@ -245,7 +245,7 @@ cholesky_asm_8x8:
     mov x3, x0
     add x3, x3, #192
     st1 {v12.4s, v13.4s}, [x3]
-    st1 {v17.s}[0], [x3, #24]
+    str s17, [x3, #24]
 
     // Update Col 7
     // L[7,6] is v13.s[3]
@@ -268,7 +268,7 @@ cholesky_asm_8x8:
     mov x3, x0
     add x3, x3, #224
     st1 {v14.4s, v15.4s}, [x3]
-    st1 {v17.s}[0], [x3, #28]
+    str s17, [x3, #28]
 
     ret
     .cfi_endproc
