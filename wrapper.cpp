@@ -31,7 +31,7 @@ py::array_t<f32> cholesky_wrapper(py::array_t<f32, py::array::c_style | py::arra
 
     // Call C routine
     //cholesky_th8(c_output, c_input, n);
-    cholesky_reference_th8(c_output, c_input, n);
+    cholesky_th8(c_output, c_input, n);
 
     // Create a numpy array to return to Python.
     auto result = py::array_t<f32>({n, n});
