@@ -25,11 +25,17 @@ void tiled8_to_row_major(f32* src, f32* dst, u32 n, u32 m) {
 }
 
 f32 myabs(f32 a) {return a > 0 ? a : -a;}
-u64 equal_within_tol(f32* x, f32* y, u64 size) {
+i32 equal_within_tol(f32* x, f32* y, u64 size) {
     for (u64 i=0; i<size; i++) {
-        if (myabs(x[i] - y[i]) > tol) return 0;
+        if (myabs(x[i] - y[i]) > tol) return i;
     }
-    return 1;
+    return -1;
 }
 
+void linear_tiled8_idx_to_row_major(u32 ncols, u32 idx, u32* row, u32* col) {
+    u32 tile_idx = idx / (ncols << 3); // = idx / (8*ncols)
+    u32 tile_rem = idx % (ncols << 3); 
+    *col = tile_rem >> 3; // = tile_rem / 8
+    *row = (tile_idx << 3) + (tile_rem & 7); // tile_idx * 8 + tile_rem % 8
+}
 

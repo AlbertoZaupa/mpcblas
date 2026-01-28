@@ -109,7 +109,7 @@ i32 main(i32 argc, char** argv) {
 
     u32 nfloats = 2*n*m + n*k + k*m;
     mempool pool;
-    mempool_init(&pool, nfloats << 2 + 64);
+    mempool_init(&pool, (nfloats << 2) + 64);
     f32* C = (f32*) mempool_alloc_64B_aligned(&pool, n*m*4);
     f32* A = (f32*) mempool_alloc_64B_aligned(&pool, n*k*4);
     f32* B = (f32*) mempool_alloc_64B_aligned(&pool, m*k*4);
@@ -123,8 +123,13 @@ i32 main(i32 argc, char** argv) {
         fma_mm(C, A, B, n, m, k);
         fma_mm_baseline(C_cmp, A, B, n, m, k);
 
-        if (!equal_within_tol(C_cmp, C, n*m)) {
+        i32 mismatch_idx;
+        if ((mismatch_idx = equal_within_tol(C_cmp, C, n*m)) >= 0) {
             std::cerr << "\nCorrectness check failed for " << fma_mm_names[fma_mm_id] << "\n";
+            u32 row, col;
+            linear_tiled8_idx_to_row_major(m, mismatch_idx, &row, &col);
+            std::cerr << "First mismatch at row = " << row << " col = " << col << "\n";
+            std::cerr << "got " << C[mismatch_idx] << " expected " << C_cmp[mismatch_idx] << "\n";
             exit(1);
         }
         std::cout << "OK!\n";

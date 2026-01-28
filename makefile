@@ -12,6 +12,7 @@ C_SRC_DIR   := src
 ASM_SRC_DIR := src/asm/$(TARGET)/$(TOOLCHAIN)
 INC_DIR     := include
 BUILD_DIR   := build
+LIB_DIR     := lib
 
 # Compiler settings
 CC       := gcc
@@ -19,7 +20,7 @@ CXX      := g++
 
 # Compiler Flags
 # -I$(INC_DIR) tells the compiler to look in the 'include' folder for header files
-CFLAGS   := -I$(INC_DIR) -O3 -funroll-loops -ffast-math
+CFLAGS   := -I$(INC_DIR) -O3 -funroll-loops -ffast-math -fPIC
 CXXFLAGS := -std=c++17 -I$(INC_DIR)
 
 # ==========================================
@@ -27,7 +28,7 @@ CXXFLAGS := -std=c++17 -I$(INC_DIR)
 # ==========================================
 
 # The default target when you just run 'make'
-all: membw fptp fma_mv fma_mm cholesky
+all: membw fptp fma_mv fma_mm cholesky libcholesky
 
 # Rule 1: membw (Depends on membw.cpp and membw.o from src)
 membw: membw.cpp $(BUILD_DIR)/asm_membw.o $(BUILD_DIR)/utils.o
@@ -53,6 +54,11 @@ fma_mm: fma_mm.cpp $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/baselines.o $(BUILD_DI
 cholesky: cholesky.cpp $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/baselines.o
 	@mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
+
+# Rule 6: cholesky shared object file
+libcholesky: $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/baselines.o
+	@mkdir -p $(LIB_DIR)
+	$(CC) -shared -o $(LIB_DIR)/libcholesky.so $^
 
 # ==========================================
 # Pattern Rules (Compiling Objects)

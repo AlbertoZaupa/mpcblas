@@ -73,11 +73,17 @@ int main(int argc, char** argv) {
 
         // Run reference cholesky on original P (P_copy)
         f32* L_ref = (f32*) mempool_alloc_64B_aligned(&pool, n*n*sizeof(f32));
+        memset(L_ref, 0, n*n*sizeof(f32));
         cholesky_reference_th8(L_ref, P_copy, n);
 
         // Compare L and L_ref
-        if (!equal_within_tol(L_ref, L, n*n)) {
+        i32 mismatch_idx;
+        if ((mismatch_idx = equal_within_tol(L_ref, L, n*n)) >= 0) {
             std::cerr << "FAILED!\n";
+            u32 row, col;
+            linear_tiled8_idx_to_row_major(n, mismatch_idx, &row, &col);
+            std::cerr << "First mismatch at row = " << row << " col = " << col << "\n";
+            std::cerr << "got " << L[mismatch_idx] << " expected " << L_ref[mismatch_idx] << "\n";
             exit(1);
         }
         std::cout << "OK!\n";

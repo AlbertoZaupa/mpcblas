@@ -151,7 +151,7 @@ i32 main(i32 argc, char** argv) {
     u64 nfloats = 3*max_dim + rows*cols;
     
     mempool pool;
-    mempool_init(&pool, nfloats << 2 + 64);
+    mempool_init(&pool, (nfloats << 2) + 64);
     f32* y = (f32*) mempool_alloc_64B_aligned(&pool, max_dim*4);
     f32* A = (f32*) mempool_alloc_64B_aligned(&pool, rows*cols*4);
     f32* x = (f32*) mempool_alloc_64B_aligned(&pool, max_dim*4);
@@ -172,17 +172,12 @@ i32 main(i32 argc, char** argv) {
         // Result dimension depends on routine. 
         // n routines -> rows. t routines -> cols.
         u64 res_dim = (fma_mv_id == 0 || fma_mv_id == 3) ? cols : rows;
-
-        if (!equal_within_tol(y_cmp, y, res_dim)) {
+        i32 mismatch_idx;
+        if ((mismatch_idx = equal_within_tol(y_cmp, y, res_dim)) >= 0) {
             std::cerr << "\nCorrectness check failed for " << fma_mv_names[fma_mv_id] << "\n";
-             // Debug info
+            // Debug info
             std::cerr << "First mismatch at:\n";
-            for(int k=0; k<res_dim; k++) {
-                if (abs(y[k] - y_cmp[k]) > 0.001) { 
-                    std::cerr << "Index " << k << " got " << y[k] << " expected " << y_cmp[k] << "\n";
-                    break;
-                }
-            }
+            std::cerr << "Index " << mismatch_idx << " got " << y[mismatch_idx] << " expected " << y_cmp[mismatch_idx] << "\n";
             exit(1);
         }
         std::cout << "OK!\n";
