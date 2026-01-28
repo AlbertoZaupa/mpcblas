@@ -15,6 +15,7 @@ In particular, the executbles/scripts currently provided are:
 - membw: Estimates memory bandwidth by repeatedly reading an array of specified size.
 - fma_mm: Measures performance of matrix fused-multiply-add routines.
 - fma_mv: Measures performance of matrix-vector fused-multiply-add routines.
+- test.py: checks correctness of the cholesky factorization and times it on matrices of different sizes.
 
 In the corresponding source files one can find a description of the parameters that the utilities listed above may accept.
 

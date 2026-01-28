@@ -4,7 +4,7 @@
 
 extern void trsm_cholesky_th8(f32* Li, f32* Pi, u32 nb, u32 TS);
 extern void cholesky_rank8_update(f32* Li, f32* Pi, u32 nb, u32 TS);
-void cholesky_looped_8x8(f32* L, f32* P);
+extern void cholesky_asm_8x8(f32* L, f32* P);
 
 void cholesky_th8(f32* L, f32* P, u32 n) {
     u32 TS = n << 3; // Tile size = n * 8
@@ -15,7 +15,7 @@ void cholesky_th8(f32* L, f32* P, u32 n) {
     // factor.
     for (u32 i=0; i < n_bar - 1; ++i) {
         // Compute diagonal 8x8 factor
-        cholesky_looped_8x8(L, P);
+        cholesky_asm_8x8(L, P);
         
         P += TS; // Move P pointer vertically of one block.
         u32 nb = n_bar - i - 1; // Number of blocks beneath the diag.
@@ -30,7 +30,7 @@ void cholesky_th8(f32* L, f32* P, u32 n) {
     }
 
     // Compute the last diagonal 8x8 factor.
-    cholesky_looped_8x8(L, P);
+    cholesky_asm_8x8(L, P);
 }
 
 void cholesky_looped_8x8(f32* L, f32* P) {

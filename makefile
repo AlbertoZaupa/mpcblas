@@ -20,7 +20,7 @@ CXX      := g++
 
 # Compiler Flags
 # -I$(INC_DIR) tells the compiler to look in the 'include' folder for header files
-CFLAGS   := -I$(INC_DIR) -O3 -funroll-loops -ffast-math -fPIC
+CFLAGS   := -I$(INC_DIR) -O3 -funroll-loops -ffast-math -fPIC -mavx2 -mfma
 CXXFLAGS := -std=c++17 -I$(INC_DIR)
 
 # ==========================================
