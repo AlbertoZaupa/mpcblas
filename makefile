@@ -2,10 +2,13 @@
 # Variables and Settings
 # ==========================================
 
+# Include local configuration if it exists
+-include config.mk
+
 # Target architecture and compiler
 # Target architecture and compiler
-TARGET    := armv8
-TOOLCHAIN := clang_macos
+TARGET    ?= armv8
+TOOLCHAIN ?= clang_macos
 
 # Directories
 C_SRC_DIR   := src
@@ -15,8 +18,8 @@ BUILD_DIR   := build
 LIB_DIR     := lib
 
 # Compiler settings
-CC       := clang
-CXX      := clang++
+CC       ?= clang
+CXX      ?= clang++
 
 # Compiler Flags
 # -I$(INC_DIR) tells the compiler to look in the 'include' folder for header files
