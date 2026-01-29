@@ -42,14 +42,14 @@ void fma_mv_t_baseline(f32* y, f32* A, f32* x, u64 rows, u64 cols, u64 tile_heig
 }
 
 // C+= A @ B.T
-// A, B, C tiled with tile height = 8
-void fma_mm_nt_baseline(f32* C, f32* A, f32* B, u32 n, u32 m, u32 k) {
-    for (u32 i=0; i<n; i+= 8)
-        for (u32 j=0; j<m; j+=8)
+// A, B, C tiled with configurable tile height
+void fma_mm_nt_baseline(f32* C, f32* A, f32* B, u32 n, u32 m, u32 k, u32 TH) {
+    for (u32 i=0; i<n; i+= TH)
+        for (u32 j=0; j<m; j+=TH)
             for (u32 l=0; l<k; l++)
-                for (u32 iB=0; iB<8; iB++)
-                    for (u32 iA=0; iA<8; iA++) 
-                        C[i*m + j*8 + iB*8 + iA] += A[i*k + l*8 + iA] * B[j*k + l*8 + iB];
+                for (u32 iB=0; iB<TH; iB++)
+                    for (u32 iA=0; iA<TH; iA++) 
+                        C[i*m + j*TH + iB*TH + iA] += A[i*k + l*TH + iA] * B[j*k + l*TH + iB];
 }
 
 void add_identity(f32* P, u32 n, u32 TH) {
