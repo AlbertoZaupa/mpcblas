@@ -1,6 +1,10 @@
 .section .text
     .global fma_mm_nt
+    .global fma_mm_nt_16x4_th16
     .type fma_mm_nt, %function
+
+fma_mm_nt_16x4_th16:
+    ret
 
 // C += A * B'
 // Dimensions are multiples of 8. A is tiled (8xm, col-major).
@@ -169,3 +173,4 @@ fma_mm_nt:
 
     ret
     .size fma_mm_nt, .-fma_mm_nt
+    .size fma_mm_nt_16x4_th16, .-fma_mm_nt_16x4_th16

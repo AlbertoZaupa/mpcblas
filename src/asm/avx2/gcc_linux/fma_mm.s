@@ -207,7 +207,11 @@ fma_mm_nt_16x4_th16:
     movq %rdi, %r11         # C pointer for this row block
     xorq %r8, %r8           # Column counter
 
-.ColLoop_16x4_th16:
+.TileLoop_16x4_th16:
+    # ---------------------------------------------------------------------
+    # Subtile 0 (rows 0-3 of B tile)
+    # ---------------------------------------------------------------------
+    leaq 0(%r10), %rcx
     # Load 16×4 C block (in TH=16 layout: each column is 64 bytes contiguous)
     vmovaps (%r11), %ymm0           # C[0:8, col+0]
     vmovaps 32(%r11), %ymm4         # C[8:16, col+0]
@@ -218,37 +222,78 @@ fma_mm_nt_16x4_th16:
     vmovaps 192(%r11), %ymm3        # C[0:8, col+3]
     vmovaps 224(%r11), %ymm7        # C[8:16, col+3]
 
-    xorq %rax, %rax                  # k*64 counter
-    movq %rsi, %r13                  # r13 = A pointer (using r13 instead of rcx)
+    leaq (%rcx, %r15, 1), %rax       # rax = B end pointer for this subtile
+    movq %rsi, %r13                  # r13 = A pointer
 
-.Kloop_16x4_th16:
-    # Load A[0:16, k] - TH=16: 16 contiguous floats = 64 bytes
-    vmovaps (%r13), %ymm8           # A[0:8, k]
-    vmovaps 32(%r13), %ymm9         # A[8:16, k]
-    
-    # B layout for TH=16: B[j, k] = B_base + k*64 + j*4
-    # r10 points to current 4-col B block (updated by +16 bytes per iteration)
-    # rax = k*64
-    vbroadcastss (%r10, %rax, 1), %ymm10    # B[col+0, k]
+.Kloop_16x4_th16_s0:
+    # k + 0
+    vmovaps (%r13), %ymm8
+    vmovaps 32(%r13), %ymm9
+    vbroadcastss (%rcx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm4
-    
-    vbroadcastss 4(%r10, %rax, 1), %ymm10   # B[col+1, k]
+    vbroadcastss 4(%rcx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm1
     vfmadd231ps %ymm9, %ymm10, %ymm5
-    
-    vbroadcastss 8(%r10, %rax, 1), %ymm10   # B[col+2, k]
+    vbroadcastss 8(%rcx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm2
     vfmadd231ps %ymm9, %ymm10, %ymm6
-    
-    vbroadcastss 12(%r10, %rax, 1), %ymm10  # B[col+3, k]
+    vbroadcastss 12(%rcx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm3
     vfmadd231ps %ymm9, %ymm10, %ymm7
 
-    addq $64, %r13                  # A += 64
-    addq $64, %rax                  # k counter += 64
-    cmpq %r15, %rax                 # Compare with k*64
-    jb .Kloop_16x4_th16
+    # k + 1
+    vmovaps 64(%r13), %ymm8
+    vmovaps 96(%r13), %ymm9
+    vbroadcastss 64(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm0
+    vfmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 68(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm1
+    vfmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 72(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm2
+    vfmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 76(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm3
+    vfmadd231ps %ymm9, %ymm10, %ymm7
+
+    # k + 2
+    vmovaps 128(%r13), %ymm8
+    vmovaps 160(%r13), %ymm9
+    vbroadcastss 128(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm0
+    vfmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 132(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm1
+    vfmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 136(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm2
+    vfmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 140(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm3
+    vfmadd231ps %ymm9, %ymm10, %ymm7
+
+    # k + 3
+    vmovaps 192(%r13), %ymm8
+    vmovaps 224(%r13), %ymm9
+    vbroadcastss 192(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm0
+    vfmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 196(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm1
+    vfmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 200(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm2
+    vfmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 204(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm3
+    vfmadd231ps %ymm9, %ymm10, %ymm7
+
+    addq $256, %r13                  # A += 4 * 64
+    addq $256, %rcx                  # B += 4 * 64
+    cmpq %rax, %rcx                  # Compare with B end
+    jb .Kloop_16x4_th16_s0
 
     # Store C
     vmovaps %ymm0, (%r11)
@@ -259,26 +304,293 @@ fma_mm_nt_16x4_th16:
     vmovaps %ymm6, 160(%r11)
     vmovaps %ymm3, 192(%r11)
     vmovaps %ymm7, 224(%r11)
-    
+
     addq $256, %r11                 # C += 4 cols * 64 bytes
-    
-    # Advance B by 4 columns with TH=16 tile boundary handling
-    # B tile has 16 columns, so after 64 bytes within-tile offset, cross to next tile
-    addq $16, %r10                  # B += 4 cols * 4 bytes
-    
-    # Check if we need to advance to next B tile (every 16 columns = 64 bytes offset)
-    # r8 tracks current column (0, 4, 8, 12, 16, ...)
-    # After processing cols 12-15 (r8=12 before increment, r8=16 after), reset offset
-    addq $4, %r8
-    testq $15, %r8                  # Check if col % 16 == 0
-    jnz .NoBTileCross_16x4_th16
-    # Cross to next B tile: add (k*64 - 64) to r10
-    addq %r12, %r10                 # Add k*64
-    subq $64, %r10                  # Remove the 64 bytes we accumulated within the tile
-.NoBTileCross_16x4_th16:
-    
+
+    # ---------------------------------------------------------------------
+    # Subtile 1 (rows 4-7 of B tile)
+    # ---------------------------------------------------------------------
+    leaq 16(%r10), %rcx
+    vmovaps (%r11), %ymm0
+    vmovaps 32(%r11), %ymm4
+    vmovaps 64(%r11), %ymm1
+    vmovaps 96(%r11), %ymm5
+    vmovaps 128(%r11), %ymm2
+    vmovaps 160(%r11), %ymm6
+    vmovaps 192(%r11), %ymm3
+    vmovaps 224(%r11), %ymm7
+
+    leaq (%rcx, %r15, 1), %rax
+    movq %rsi, %r13
+
+.Kloop_16x4_th16_s1:
+    vmovaps (%r13), %ymm8
+    vmovaps 32(%r13), %ymm9
+    vbroadcastss (%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm0
+    vfmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 4(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm1
+    vfmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 8(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm2
+    vfmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 12(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm3
+    vfmadd231ps %ymm9, %ymm10, %ymm7
+
+    vmovaps 64(%r13), %ymm8
+    vmovaps 96(%r13), %ymm9
+    vbroadcastss 64(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm0
+    vfmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 68(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm1
+    vfmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 72(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm2
+    vfmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 76(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm3
+    vfmadd231ps %ymm9, %ymm10, %ymm7
+
+    vmovaps 128(%r13), %ymm8
+    vmovaps 160(%r13), %ymm9
+    vbroadcastss 128(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm0
+    vfmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 132(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm1
+    vfmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 136(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm2
+    vfmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 140(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm3
+    vfmadd231ps %ymm9, %ymm10, %ymm7
+
+    vmovaps 192(%r13), %ymm8
+    vmovaps 224(%r13), %ymm9
+    vbroadcastss 192(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm0
+    vfmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 196(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm1
+    vfmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 200(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm2
+    vfmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 204(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm3
+    vfmadd231ps %ymm9, %ymm10, %ymm7
+
+    addq $256, %r13
+    addq $256, %rcx
+    cmpq %rax, %rcx
+    jb .Kloop_16x4_th16_s1
+
+    vmovaps %ymm0, (%r11)
+    vmovaps %ymm4, 32(%r11)
+    vmovaps %ymm1, 64(%r11)
+    vmovaps %ymm5, 96(%r11)
+    vmovaps %ymm2, 128(%r11)
+    vmovaps %ymm6, 160(%r11)
+    vmovaps %ymm3, 192(%r11)
+    vmovaps %ymm7, 224(%r11)
+
+    addq $256, %r11
+
+    # ---------------------------------------------------------------------
+    # Subtile 2 (rows 8-11 of B tile)
+    # ---------------------------------------------------------------------
+    leaq 32(%r10), %rcx
+    vmovaps (%r11), %ymm0
+    vmovaps 32(%r11), %ymm4
+    vmovaps 64(%r11), %ymm1
+    vmovaps 96(%r11), %ymm5
+    vmovaps 128(%r11), %ymm2
+    vmovaps 160(%r11), %ymm6
+    vmovaps 192(%r11), %ymm3
+    vmovaps 224(%r11), %ymm7
+
+    leaq (%rcx, %r15, 1), %rax
+    movq %rsi, %r13
+
+.Kloop_16x4_th16_s2:
+    vmovaps (%r13), %ymm8
+    vmovaps 32(%r13), %ymm9
+    vbroadcastss (%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm0
+    vfmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 4(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm1
+    vfmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 8(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm2
+    vfmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 12(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm3
+    vfmadd231ps %ymm9, %ymm10, %ymm7
+
+    vmovaps 64(%r13), %ymm8
+    vmovaps 96(%r13), %ymm9
+    vbroadcastss 64(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm0
+    vfmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 68(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm1
+    vfmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 72(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm2
+    vfmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 76(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm3
+    vfmadd231ps %ymm9, %ymm10, %ymm7
+
+    vmovaps 128(%r13), %ymm8
+    vmovaps 160(%r13), %ymm9
+    vbroadcastss 128(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm0
+    vfmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 132(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm1
+    vfmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 136(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm2
+    vfmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 140(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm3
+    vfmadd231ps %ymm9, %ymm10, %ymm7
+
+    vmovaps 192(%r13), %ymm8
+    vmovaps 224(%r13), %ymm9
+    vbroadcastss 192(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm0
+    vfmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 196(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm1
+    vfmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 200(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm2
+    vfmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 204(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm3
+    vfmadd231ps %ymm9, %ymm10, %ymm7
+
+    addq $256, %r13
+    addq $256, %rcx
+    cmpq %rax, %rcx
+    jb .Kloop_16x4_th16_s2
+
+    vmovaps %ymm0, (%r11)
+    vmovaps %ymm4, 32(%r11)
+    vmovaps %ymm1, 64(%r11)
+    vmovaps %ymm5, 96(%r11)
+    vmovaps %ymm2, 128(%r11)
+    vmovaps %ymm6, 160(%r11)
+    vmovaps %ymm3, 192(%r11)
+    vmovaps %ymm7, 224(%r11)
+
+    addq $256, %r11
+
+    # ---------------------------------------------------------------------
+    # Subtile 3 (rows 12-15 of B tile)
+    # ---------------------------------------------------------------------
+    leaq 48(%r10), %rcx
+    vmovaps (%r11), %ymm0
+    vmovaps 32(%r11), %ymm4
+    vmovaps 64(%r11), %ymm1
+    vmovaps 96(%r11), %ymm5
+    vmovaps 128(%r11), %ymm2
+    vmovaps 160(%r11), %ymm6
+    vmovaps 192(%r11), %ymm3
+    vmovaps 224(%r11), %ymm7
+
+    leaq (%rcx, %r15, 1), %rax
+    movq %rsi, %r13
+
+.Kloop_16x4_th16_s3:
+    vmovaps (%r13), %ymm8
+    vmovaps 32(%r13), %ymm9
+    vbroadcastss (%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm0
+    vfmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 4(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm1
+    vfmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 8(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm2
+    vfmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 12(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm3
+    vfmadd231ps %ymm9, %ymm10, %ymm7
+
+    vmovaps 64(%r13), %ymm8
+    vmovaps 96(%r13), %ymm9
+    vbroadcastss 64(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm0
+    vfmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 68(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm1
+    vfmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 72(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm2
+    vfmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 76(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm3
+    vfmadd231ps %ymm9, %ymm10, %ymm7
+
+    vmovaps 128(%r13), %ymm8
+    vmovaps 160(%r13), %ymm9
+    vbroadcastss 128(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm0
+    vfmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 132(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm1
+    vfmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 136(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm2
+    vfmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 140(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm3
+    vfmadd231ps %ymm9, %ymm10, %ymm7
+
+    vmovaps 192(%r13), %ymm8
+    vmovaps 224(%r13), %ymm9
+    vbroadcastss 192(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm0
+    vfmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 196(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm1
+    vfmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 200(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm2
+    vfmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 204(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm3
+    vfmadd231ps %ymm9, %ymm10, %ymm7
+
+    addq $256, %r13
+    addq $256, %rcx
+    cmpq %rax, %rcx
+    jb .Kloop_16x4_th16_s3
+
+    vmovaps %ymm0, (%r11)
+    vmovaps %ymm4, 32(%r11)
+    vmovaps %ymm1, 64(%r11)
+    vmovaps %ymm5, 96(%r11)
+    vmovaps %ymm2, 128(%r11)
+    vmovaps %ymm6, 160(%r11)
+    vmovaps %ymm3, 192(%r11)
+    vmovaps %ymm7, 224(%r11)
+
+    addq $256, %r11
+
+    # Advance to next B tile (16 columns) and C block group
+    addq %r12, %r10                 # B += k*64
+    addq $16, %r8                   # columns += 16
     cmpq %r14, %r8
-    jb .ColLoop_16x4_th16
+    jb .TileLoop_16x4_th16
 
     # Move to next 16-row block
     addq %r12, %rsi                 # A += k*64 (one TH=16 tile)

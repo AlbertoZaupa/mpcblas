@@ -1,6 +1,10 @@
 .text
     .globl _fma_mm_nt
+    .globl _fma_mm_nt_16x4_th16
     .p2align 2
+
+_fma_mm_nt_16x4_th16:
+    ret
 
 _fma_mm_nt:
     // C += A * B'
