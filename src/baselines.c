@@ -58,33 +58,27 @@ void add_identity(f32* P, u32 n, u32 TH) {
     }
 }
 
-// Reference Triple Loop Cholesky for Tiled Format with TH = 8
+// Reference Triple Loop Cholesky for Tiled Format with TH = 8 or 16
 // Computes L such that L * L^T = P.
-void cholesky_reference_th8(f32* L, f32* P, u32 n) {
-    // Initialize L to 0
-    for (u32 i = 0; i < n * n; ++i) L[i] = 0.0f;
-
+void cholesky_reference(f32* L, f32* P, u32 n, u32 th) {
     for (u32 i = 0; i < n; ++i) {
         for (u32 j = 0; j <= i; ++j) {
             f32 sum = 0.0f;
             for (u32 k = 0; k < j; ++k) {
-                f32 Lik = L[idx_tiled8(n, i, k)];
-                f32 Ljk = L[idx_tiled8(n, j, k)];
+                f32 Lik = L[to_tiled_idx(th, n, i, k)];
+                f32 Ljk = L[to_tiled_idx(th, n, j, k)];
                 sum += Lik * Ljk;
             }
 
             if (i == j) {
-                f32 val = P[idx_tiled8(n, i, i)] - sum;
+                f32 val = P[to_tiled_idx(th, n, i, i)] - sum;
                 if (val <= 0.0f) {
-                    // Force positive to avoid NaN in case of numerical noise on random PD
                    val = 1e-6; 
                 }
-                // Implementation stores 1/sqrt(val) on diagonal
-                L[idx_tiled8(n, i, i)] = 1.0f / sqrt(val);
+                L[to_tiled_idx(th, n, i, i)] = 1.0f / sqrt(val);
             } else {
-                f32 val = P[idx_tiled8(n, i, j)] - sum;
-                // L[j,j] is already inverted: L[i,j] = val * L[j,j]
-                L[idx_tiled8(n, i, j)] = val * L[idx_tiled8(n, j, j)];
+                f32 val = P[to_tiled_idx(th, n, i, j)] - sum;
+                L[to_tiled_idx(th, n, i, j)] = val * L[to_tiled_idx(th, n, j, j)];
             }
         }
     }

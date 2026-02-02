@@ -7,6 +7,9 @@
 
 namespace py = pybind11;
 
+const u32 TH = 8;
+void (*cholesky)(f32* L, f32* P, u32 n) = cholesky_th8;
+
 
 py::array_t<f32> cholesky_wrapper(py::array_t<f32, py::array::c_style | py::array::forcecast> input_array) {
     py::buffer_info buf = input_array.request();
@@ -27,18 +30,19 @@ py::array_t<f32> cholesky_wrapper(py::array_t<f32, py::array::c_style | py::arra
     f32* c_output = (f32*) mempool_alloc_64B_aligned(&pool, n*n << 2);
     for (u32 i=0; i<n*n; i++) c_output[i] = 0.0f; // C routine requires destination to be zeroed out
     f32* py_data = static_cast<f32*>(buf.ptr);
-    row_major_to_tiled8(py_data, c_input, n, n);
+    row_major_to_tiled(py_data, c_input, n, n, TH);
 
     // Call C routine
     //cholesky_th8(c_output, c_input, n);
-    cholesky_th8(c_output, c_input, n);
+    cholesky(c_output, c_input, n);
+    mask_out_upper_triangular_part(c_output, n, TH);
 
     // Create a numpy array to return to Python.
     auto result = py::array_t<f32>({n, n});
     f32* res_data = static_cast<f32*>(result.request().ptr);
 
     // Convert the result to row-major, and invert diagonal elements.
-    tiled8_to_row_major(c_output, res_data, n, n);
+    tiled_to_row_major(c_output, res_data, n, n, TH);
     for (u32 i=0; i<n; i++) res_data[i*n + i] = 1 / res_data[i*n + i];
 
     mempool_free(&pool);
@@ -66,11 +70,11 @@ f64 time_cholesky(py::array_t<f32, py::array::c_style | py::array::forcecast> in
     f32* c_output = (f32*) mempool_alloc_64B_aligned(&pool, n*n << 2);
     for (u32 i=0; i<n*n; i++) c_output[i] = 0.0f; // C routine requires destination to be zeroed out
     f32* py_data = static_cast<f32*>(buf.ptr);
-    row_major_to_tiled8(py_data, c_input, n, n);
+    row_major_to_tiled(py_data, c_input, n, n, TH);
 
     // Time cholesky
     auto start = std::chrono::high_resolution_clock::now();
-    for (u32 i=0; i<nreps; i++) cholesky_th8(c_output, c_input, n);
+    for (u32 i=0; i<nreps; i++) cholesky(c_output, c_input, n);
     auto end = std::chrono::high_resolution_clock::now();
     // We return the average time in microseconds.
     f64 avg_time_us = std::chrono::duration<f64, std::micro>(end - start).count() / nreps;

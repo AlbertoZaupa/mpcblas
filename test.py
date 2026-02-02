@@ -19,7 +19,7 @@ def time_chol():
         P = P @ P.T
         P += np.eye(n)
 
-        avg_time_us = chol.time_cholesky(P, 100000)
+        avg_time_us = chol.time_cholesky(P, 10000)
         print(f"Avg Cholesky factorization time for n = {n}: {avg_time_us} µs.")
 
 if __name__ == '__main__':

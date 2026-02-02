@@ -13,8 +13,11 @@ extern "C" {
 #include <fma_mm.h>
 #include <cholesky.h>
 
-void row_major_to_tiled8(f32* src, f32* dst, u32 n, u32 m);
-void tiled8_to_row_major(f32* src, f32* dst, u32 n, u32 m);
+void mask_out_upper_triangular_part(f32* L, u32 n, u32 th);
+u32 to_tiled_idx(u32 th, u32 ncols, u32 row, u32 col);
+void linear_tiled_idx_to_row_major(u32 th, u32 ncols, u32 idx, u32* row, u32* col);
+void row_major_to_tiled(f32* src, f32* dst, u32 n, u32 m, u32 th);
+void tiled_to_row_major(f32* src, f32* dst, u32 n, u32 m, u32 th);
 
 #ifdef __cplusplus
 }
