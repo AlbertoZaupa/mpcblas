@@ -64,10 +64,6 @@ int main(int argc, char** argv) {
 
     // Initialize H with random values
     for (u32 i = 0; i < n*n; ++i) H[i] = (f32) rand() / RAND_MAX;
-    f32 max = -1.0;
-    for (u32 i=0; i<n*n; ++i) 
-        if (H[i] > max) max = H[i];
-    std::cout << max << "\n";
 
     // Construct P = H * H^T + I
     // Zero P first
