@@ -11,11 +11,12 @@ TARGET    ?= armv8
 TOOLCHAIN ?= clang_macos
 
 # Directories
-C_SRC_DIR   := src
-ASM_SRC_DIR := src/asm/$(TARGET)/$(TOOLCHAIN)
-INC_DIR     := include
-BUILD_DIR   := build
-LIB_DIR     := lib
+C_SRC_DIR        := src
+ASM_SRC_DIR      := src/asm/$(TARGET)/$(TOOLCHAIN)
+INTRINS_SRC_DIR  := src/intrins/$(TARGET)
+INC_DIR          := include
+BUILD_DIR        := build
+LIB_DIR          := lib
 
 # Compiler settings
 CC       ?= clang
@@ -54,12 +55,12 @@ fma_mm: fma_mm.cpp $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/baselines.o $(BUILD_DI
 	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
 
 # Rule 5: cholesky (Depends on cholesky_test.cpp and util objects)
-cholesky: cholesky.cpp $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/asm_cholesky_16.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/baselines.o $(BUILD_DIR)/intrins_cholesky_16.o
+cholesky: cholesky.cpp $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/baselines.o $(BUILD_DIR)/intrins_cholesky.o
 	@mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
 
 # Rule 6: cholesky shared object file
-libcholesky: $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/asm_cholesky_16.o $(BUILD_DIR)/baselines.o $(BUILD_DIR)/intrins_cholesky_16.o
+libcholesky: $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/baselines.o $(BUILD_DIR)/intrins_cholesky.o
 	@mkdir -p $(LIB_DIR)
 	$(CC) -shared -o $(LIB_DIR)/libcholesky.so $^
 
@@ -81,8 +82,8 @@ $(BUILD_DIR)/%.o: $(C_SRC_DIR)/%.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
 
-# Compile AVX2 Intrinsics
-$(BUILD_DIR)/intrins_%.o: src/intrins/avx2/%.c
+# Compile Intrinsics
+$(BUILD_DIR)/intrins_%.o: $(INTRINS_SRC_DIR)/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 

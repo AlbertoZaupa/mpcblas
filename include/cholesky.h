@@ -7,10 +7,10 @@
 extern "C" {
 #endif
 
-void cholesky_th8(f32* L, f32* P, u32 n);
-void cholesky_th16(f32* L, f32* P, u32 n);
-void cholesky_reference(f32* L, f32* P, u32 n, u32 th);
-void add_identity(f32* P, u32 n, u32 TH);
+void cholesky_th8(f32* L, f32* P, u64 n);
+void cholesky_th16(f32* L, f32* P, u64 n);
+void cholesky_reference(f32* L, f32* P, u64 n, u64 th);
+void add_identity(f32* P, u64 n, u64 TH);
 
 #ifdef __cplusplus
 }

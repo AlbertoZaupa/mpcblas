@@ -2,8 +2,8 @@ import numpy as np
 import chol
 
 def test_chol():
-    print("Testing cholesky_tiled8 ... ", end="")
-    for n in range(8, 129, 8):
+    print("Testing cholesky ... ", end="")
+    for n in range(16, 129, 16):
         for _ in range(10):
             P = np.random.randn(n, n)
             P = P @ P.T
@@ -14,12 +14,12 @@ def test_chol():
     print("passed!")
 
 def time_chol():
-    for n in range(64, 31, -8):
+    for n in range(128, 31, -16):
         P = np.random.randn(n, n)
         P = P @ P.T
         P += np.eye(n)
 
-        avg_time_us = chol.time_cholesky(P, 10000)
+        avg_time_us = chol.time_cholesky(P, 100000)
         print(f"Avg Cholesky factorization time for n = {n}: {avg_time_us} µs.")
 
 if __name__ == '__main__':

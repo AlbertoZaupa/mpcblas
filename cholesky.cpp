@@ -18,9 +18,9 @@ void printUsage(const char* progName) {
 }
 
 int main(int argc, char** argv) {
-    u32 n = 32;
+    u64 n = 32;
     u64 nreps = 1 << 21;
-    u32 th = 8;
+    u64 th = 8;
     bool check_correctness = true;
 
     for (int i = 1; i < argc; ++i) {
@@ -51,7 +51,7 @@ int main(int argc, char** argv) {
     }
 
     // Function pointers for dynamic dispatch
-    void (*cholesky_impl)(f32*, f32*, u32) = (th == 8) ? cholesky_th8 : cholesky_th16;
+    void (*cholesky_impl)(f32*, f32*, u64) = (th == 8) ? cholesky_th8 : cholesky_th16;
 
     mempool pool;
     mempool_init(&pool, (n*n * 5) * 4 + 64); // Allocate enough space
@@ -63,7 +63,7 @@ int main(int argc, char** argv) {
     f32* P_copy = (f32*) mempool_alloc_64B_aligned(&pool, n*n*sizeof(f32));
 
     // Initialize H with random values
-    for (u32 i = 0; i < n*n; ++i) H[i] = (f32) rand() / RAND_MAX;
+    for (u64 i = 0; i < n*n; ++i) H[i] = (f32) rand() / RAND_MAX;
 
     // Construct P = H * H^T + I
     // Zero P first
@@ -91,7 +91,7 @@ int main(int argc, char** argv) {
         i32 mismatch_idx;
         if ((mismatch_idx = equal_within_tol(L_ref, L, n*n)) >= 0) {
             std::cerr << "FAILED!\n";
-            u32 row, col;
+            u64 row, col;
             linear_tiled_idx_to_row_major(th, n, mismatch_idx, &row, &col);
             std::cerr << "First mismatch at row = " << row << " col = " << col << "\n";
             std::cerr << "got " << L[mismatch_idx] << " expected " << L_ref[mismatch_idx] << "\n";

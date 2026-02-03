@@ -2,28 +2,28 @@
 #include <math.h>
 #include <common.h>
 
-extern void trsm_cholesky_th8(f32* Li, f32* Pi, u32 nb, u32 TS);
-extern void cholesky_rank8_update(f32* Li, f32* Pi, u32 nb, u32 TS);
+extern void trsm_cholesky_th8(f32* Li, f32* Pi, u64 nb, u64 TS);
+extern void cholesky_rank8_update(f32* Li, f32* Pi, u64 nb, u64 TS);
 extern void cholesky_asm_8x8(f32* L, f32* P);
 
 // TH=16 Routines (ASM + Intrinsics)
 extern void cholesky_blocked_16x16(f32* L, f32* P);
-extern void trsm_right_16x16_th16(f32* L_diag, f32* P_panel, f32* L_panel, u32 nb, u32 TS);
-extern void cholesky_rank16_update(f32* L, f32* P, u32 nb, u32 TS);
+extern void trsm_right_16x16_th16(f32* L_diag, f32* P_panel, f32* L_panel, u64 nb, u64 TS);
+extern void cholesky_rank16_update(f32* L, f32* P, u64 nb, u64 TS);
 
-void cholesky_th8(f32* L, f32* P, u32 n) {
-    u32 TS = n << 3; // Tile size = n * 8
-    u32 n_bar = n >> 3; // n / 8
+void cholesky_th8(f32* L, f32* P, u64 n) {
+    u64 TS = n << 3; // Tile size = n * 8
+    u64 n_bar = n >> 3; // n / 8
 
     // Loop n_bar - 1 times. The last iteration
     // only involves computing the diagonal cholesky
     // factor.
-    for (u32 i=0; i < n_bar - 1; ++i) {
+    for (u64 i=0; i < n_bar - 1; ++i) {
         // Compute diagonal 8x8 factor
         cholesky_asm_8x8(L, P);
         
         P += TS; // Move P pointer vertically of one block.
-        u32 nb = n_bar - i - 1; // Number of blocks beneath the diag.
+        u64 nb = n_bar - i - 1; // Number of blocks beneath the diag.
         // Compute the remaining part of the block column.
         trsm_cholesky_th8(L, P, nb, TS);
 
@@ -38,18 +38,18 @@ void cholesky_th8(f32* L, f32* P, u32 n) {
     cholesky_asm_8x8(L, P);
 }
 
-void cholesky_th16(f32* L, f32* P, u32 n) {
-    u32 TS = n << 4; // Tile size
-    u32 n_bar = n >> 4; // n / 16
+void cholesky_th16(f32* L, f32* P, u64 n) {
+    u64 TS = n << 4; // Tile size
+    u64 n_bar = n >> 4; // n / 16
 
-    for (u32 i=0; i < n_bar - 1; ++i) {
+    for (u64 i=0; i < n_bar - 1; ++i) {
         // 1. Diagonal Factor
         cholesky_blocked_16x16(L, P);
         
         P += TS; // Move P pointer vertically of one block.
         f32* L_diag = L;
         f32* L_panel = L + TS; // Next tile of L
-        u32 nb = n_bar - i - 1; 
+        u64 nb = n_bar - i - 1; 
         trsm_right_16x16_th16(L_diag, P, L_panel, nb, TS);
 
         // 3. Rank Update
@@ -65,19 +65,19 @@ void cholesky_th16(f32* L, f32* P, u32 n) {
 }
 
 void cholesky_looped_8x8(f32* L, f32* P) {
-    for (u32 i=0; i<8; i++) {
+    for (u64 i=0; i<8; i++) {
         L[i*8+i] = 1 / sqrt(P[i*8+i]);
-        for (u32 j=i+1; j<8; j++) L[i*8+j] = L[i*8+i] * P[i*8+j];
-        for (u32 j=i+1; j<8; j++)
-            for (u32 k=i+1; k<=j; k++) P[k*8+j] -= L[i*8+j] * L[i*8+k];
+        for (u64 j=i+1; j<8; j++) L[i*8+j] = L[i*8+i] * P[i*8+j];
+        for (u64 j=i+1; j<8; j++)
+            for (u64 k=i+1; k<=j; k++) P[k*8+j] -= L[i*8+j] * L[i*8+k];
     }
 }
 
 void ltrs_looped_8x8(f32* L, f32* B) {
-    for (u32 i=0; i<8; i++) {
-        for (u32 j=0; j<8; j++) {
+    for (u64 i=0; i<8; i++) {
+        for (u64 j=0; j<8; j++) {
             B[j*8 + i] *= L[i*8 + i];
-            for (u32 k=i+1; k<8; k++) B[j*8 + k] -= B[j*8 + i] * L[i*8 + k];
+            for (u64 k=i+1; k<8; k++) B[j*8 + k] -= B[j*8 + i] * L[i*8 + k];
         }
     }
 }

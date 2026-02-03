@@ -1,5 +1,4 @@
-#include <defs.h>
-#include <utils.h>
+#include <common.h>
 #include <math.h>
 
 // y += A * x
@@ -43,28 +42,28 @@ void fma_mv_t_baseline(f32* y, f32* A, f32* x, u64 rows, u64 cols, u64 tile_heig
 
 // C+= A @ B.T
 // A, B, C tiled with configurable tile height
-void fma_mm_nt_baseline(f32* C, f32* A, f32* B, u32 n, u32 m, u32 k, u32 TH) {
-    for (u32 i=0; i<n; i+= TH)
-        for (u32 j=0; j<m; j+=TH)
-            for (u32 l=0; l<k; l++)
-                for (u32 iB=0; iB<TH; iB++)
-                    for (u32 iA=0; iA<TH; iA++) 
+void fma_mm_nt_baseline(f32* C, f32* A, f32* B, u64 n, u64 m, u64 k, u64 TH) {
+    for (u64 i=0; i<n; i+= TH)
+        for (u64 j=0; j<m; j+=TH)
+            for (u64 l=0; l<k; l++)
+                for (u64 iB=0; iB<TH; iB++)
+                    for (u64 iA=0; iA<TH; iA++) 
                         C[i*m + j*TH + iB*TH + iA] += A[i*k + l*TH + iA] * B[j*k + l*TH + iB];
 }
 
-void add_identity(f32* P, u32 n, u32 TH) {
-    for (u32 i=0; i < n; i+=TH) {
-        for (u32 j=0; j<TH; j++) P[i*n + i*TH + j*TH + j] += 1.0f;
+void add_identity(f32* P, u64 n, u64 TH) {
+    for (u64 i=0; i < n; i+=TH) {
+        for (u64 j=0; j<TH; j++) P[i*n + i*TH + j*TH + j] += 1.0f;
     }
 }
 
 // Reference Triple Loop Cholesky for Tiled Format with TH = 8 or 16
 // Computes L such that L * L^T = P.
-void cholesky_reference(f32* L, f32* P, u32 n, u32 th) {
-    for (u32 i = 0; i < n; ++i) {
-        for (u32 j = 0; j <= i; ++j) {
+void cholesky_reference(f32* L, f32* P, u64 n, u64 th) {
+    for (u64 i = 0; i < n; ++i) {
+        for (u64 j = 0; j <= i; ++j) {
             f32 sum = 0.0f;
-            for (u32 k = 0; k < j; ++k) {
+            for (u64 k = 0; k < j; ++k) {
                 f32 Lik = L[to_tiled_idx(th, n, i, k)];
                 f32 Ljk = L[to_tiled_idx(th, n, j, k)];
                 sum += Lik * Ljk;

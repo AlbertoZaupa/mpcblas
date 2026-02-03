@@ -339,5 +339,357 @@ cholesky_rank8_update:
     vzeroupper
     ret
 
+.section .text
+    .global cholesky_rank16_update
+    .type cholesky_rank16_update, @function
+
+# cholesky_rank16_update(L_panel, P_trailing, nb, TS)
+# P -= L @ L.T for TH=16 blocks, unrolled k-loop x4
+cholesky_rank16_update:
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
+    pushq %rbx
+    
+    shl $2, %rcx              # TS in bytes
+    movq %rdx, %r14           # nb
+    movq %rdi, %r15           # L_panel base
+    movq %rsi, %rbx           # P_trailing base
+    
+    xorq %r8, %r8             # j = 0
+.Loop_j_16:
+    cmpq %r14, %r8
+    jge .End_16
+    
+    movq %r8, %rax
+    imulq %rcx, %rax
+    leaq (%r15, %rax, 1), %r10    # r10 = L_j
+    
+    movq %r8, %r9             # i = j
+.Loop_i_16:
+    cmpq %r14, %r9
+    jge .End_i_16
+    
+    movq %r9, %rax
+    imulq %rcx, %rax
+    leaq (%r15, %rax, 1), %r11    # r11 = L_i
+    
+    movq %r9, %rax
+    imulq %rcx, %rax
+    movq %r8, %rdi
+    shl $10, %rdi
+    addq %rdi, %rax
+    leaq (%rbx, %rax, 1), %r12    # r12 = P_ij
+    
+    xorq %r13, %r13           # c = 0
+.Loop_c_16:
+    cmpq $16, %r13
+    jge .End_c_16
+    
+    movq %r13, %rax
+    shl $6, %rax
+    leaq (%r12, %rax, 1), %rdi
+    
+    vmovaps (%rdi), %ymm0
+    vmovaps 32(%rdi), %ymm4
+    vmovaps 64(%rdi), %ymm1
+    vmovaps 96(%rdi), %ymm5
+    vmovaps 128(%rdi), %ymm2
+    vmovaps 160(%rdi), %ymm6
+    vmovaps 192(%rdi), %ymm3
+    vmovaps 224(%rdi), %ymm7
+    
+    # Precompute c*4 for broadcast offsets
+    movq %r13, %rsi
+    shl $2, %rsi              # c * 4 bytes
+    
+    # k=0: A at 0, B at rsi
+    vmovaps (%r11), %ymm8
+    vmovaps 32(%r11), %ymm9
+    vbroadcastss (%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm0
+    vfnmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 4(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm1
+    vfnmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 8(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm2
+    vfnmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 12(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm3
+    vfnmadd231ps %ymm9, %ymm10, %ymm7
+    
+    # k=1: A at 64, B at rsi+64
+    vmovaps 64(%r11), %ymm8
+    vmovaps 96(%r11), %ymm9
+    vbroadcastss 64(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm0
+    vfnmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 68(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm1
+    vfnmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 72(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm2
+    vfnmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 76(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm3
+    vfnmadd231ps %ymm9, %ymm10, %ymm7
+    
+    # k=2
+    vmovaps 128(%r11), %ymm8
+    vmovaps 160(%r11), %ymm9
+    vbroadcastss 128(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm0
+    vfnmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 132(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm1
+    vfnmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 136(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm2
+    vfnmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 140(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm3
+    vfnmadd231ps %ymm9, %ymm10, %ymm7
+    
+    # k=3
+    vmovaps 192(%r11), %ymm8
+    vmovaps 224(%r11), %ymm9
+    vbroadcastss 192(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm0
+    vfnmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 196(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm1
+    vfnmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 200(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm2
+    vfnmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 204(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm3
+    vfnmadd231ps %ymm9, %ymm10, %ymm7
+    
+    # k=4
+    vmovaps 256(%r11), %ymm8
+    vmovaps 288(%r11), %ymm9
+    vbroadcastss 256(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm0
+    vfnmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 260(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm1
+    vfnmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 264(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm2
+    vfnmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 268(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm3
+    vfnmadd231ps %ymm9, %ymm10, %ymm7
+    
+    # k=5
+    vmovaps 320(%r11), %ymm8
+    vmovaps 352(%r11), %ymm9
+    vbroadcastss 320(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm0
+    vfnmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 324(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm1
+    vfnmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 328(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm2
+    vfnmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 332(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm3
+    vfnmadd231ps %ymm9, %ymm10, %ymm7
+    
+    # k=6
+    vmovaps 384(%r11), %ymm8
+    vmovaps 416(%r11), %ymm9
+    vbroadcastss 384(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm0
+    vfnmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 388(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm1
+    vfnmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 392(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm2
+    vfnmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 396(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm3
+    vfnmadd231ps %ymm9, %ymm10, %ymm7
+    
+    # k=7
+    vmovaps 448(%r11), %ymm8
+    vmovaps 480(%r11), %ymm9
+    vbroadcastss 448(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm0
+    vfnmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 452(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm1
+    vfnmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 456(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm2
+    vfnmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 460(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm3
+    vfnmadd231ps %ymm9, %ymm10, %ymm7
+    
+    # k=8
+    vmovaps 512(%r11), %ymm8
+    vmovaps 544(%r11), %ymm9
+    vbroadcastss 512(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm0
+    vfnmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 516(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm1
+    vfnmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 520(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm2
+    vfnmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 524(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm3
+    vfnmadd231ps %ymm9, %ymm10, %ymm7
+    
+    # k=9
+    vmovaps 576(%r11), %ymm8
+    vmovaps 608(%r11), %ymm9
+    vbroadcastss 576(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm0
+    vfnmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 580(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm1
+    vfnmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 584(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm2
+    vfnmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 588(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm3
+    vfnmadd231ps %ymm9, %ymm10, %ymm7
+    
+    # k=10
+    vmovaps 640(%r11), %ymm8
+    vmovaps 672(%r11), %ymm9
+    vbroadcastss 640(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm0
+    vfnmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 644(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm1
+    vfnmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 648(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm2
+    vfnmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 652(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm3
+    vfnmadd231ps %ymm9, %ymm10, %ymm7
+    
+    # k=11
+    vmovaps 704(%r11), %ymm8
+    vmovaps 736(%r11), %ymm9
+    vbroadcastss 704(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm0
+    vfnmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 708(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm1
+    vfnmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 712(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm2
+    vfnmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 716(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm3
+    vfnmadd231ps %ymm9, %ymm10, %ymm7
+    
+    # k=12
+    vmovaps 768(%r11), %ymm8
+    vmovaps 800(%r11), %ymm9
+    vbroadcastss 768(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm0
+    vfnmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 772(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm1
+    vfnmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 776(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm2
+    vfnmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 780(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm3
+    vfnmadd231ps %ymm9, %ymm10, %ymm7
+    
+    # k=13
+    vmovaps 832(%r11), %ymm8
+    vmovaps 864(%r11), %ymm9
+    vbroadcastss 832(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm0
+    vfnmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 836(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm1
+    vfnmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 840(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm2
+    vfnmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 844(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm3
+    vfnmadd231ps %ymm9, %ymm10, %ymm7
+    
+    # k=14
+    vmovaps 896(%r11), %ymm8
+    vmovaps 928(%r11), %ymm9
+    vbroadcastss 896(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm0
+    vfnmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 900(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm1
+    vfnmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 904(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm2
+    vfnmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 908(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm3
+    vfnmadd231ps %ymm9, %ymm10, %ymm7
+    
+    # k=15
+    vmovaps 960(%r11), %ymm8
+    vmovaps 992(%r11), %ymm9
+    vbroadcastss 960(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm0
+    vfnmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 964(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm1
+    vfnmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 968(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm2
+    vfnmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 972(%r10, %rsi, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm3
+    vfnmadd231ps %ymm9, %ymm10, %ymm7
+    
+    vmovaps %ymm0, (%rdi)
+    vmovaps %ymm4, 32(%rdi)
+    vmovaps %ymm1, 64(%rdi)
+    vmovaps %ymm5, 96(%rdi)
+    vmovaps %ymm2, 128(%rdi)
+    vmovaps %ymm6, 160(%rdi)
+    vmovaps %ymm3, 192(%rdi)
+    vmovaps %ymm7, 224(%rdi)
+    
+    addq $4, %r13
+    jmp .Loop_c_16
+    
+.End_c_16:
+    incq %r9
+    jmp .Loop_i_16
+    
+.End_i_16:
+    incq %r8
+    jmp .Loop_j_16
+    
+.End_16:
+    popq %rbx
+    popq %r15
+    popq %r14
+    popq %r13
+    popq %r12
+    vzeroupper
+    ret
+
+.size cholesky_rank16_update, .-cholesky_rank16_update
+
 .size cholesky_rank8_update, .-cholesky_rank8_update
 .section .note.GNU-stack,"",@progbits

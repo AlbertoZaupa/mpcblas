@@ -1,14 +1,15 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/numpy.h>
 #include <cstdlib>
+#include <iostream>
 #include <stdexcept>
 #include <common.h>
 #include <mempool.h>
 
 namespace py = pybind11;
 
-const u32 TH = 8;
-void (*cholesky)(f32* L, f32* P, u32 n) = cholesky_th8;
+const u64 TH = 16;
+void (*cholesky)(f32* L, f32* P, u64 n) = cholesky_th16;
 
 
 py::array_t<f32> cholesky_wrapper(py::array_t<f32, py::array::c_style | py::array::forcecast> input_array) {
