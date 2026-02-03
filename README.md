@@ -8,6 +8,8 @@ cache dimension.
 # MATRIX DATA LAYOUT
 All routines assume that matrices are stored in a tiled format, where a matrix A nxm is stored as a sequence of tiles A = [a1; a2; ...; ak], with each tile being THxm, and stored in column-major order. TH is the "tile height", and right now most (although not all) code assumes TH=8. It is also assumed that the number of rows and columns are multiples of TH.
 
+We also employ a specific convention for (invertible) triangular matrices. We store the inverse of the diagonal elements, in order to accelerate triangular solve routines by eliminating division. An example are lower-triangular Cholesky factors.
+
 # CORE UTILITIES
 The codebase provides a few simple executables/scripts that can be used to probe CPU capabilities (GFLOPS/GFMAs per sec., memory bandwidth at different levels of cache hierarchy), and to measure performance of the linear algebraic routines.
 In particular, the executbles/scripts currently provided are:
