@@ -414,4 +414,957 @@ L_Walk_down_cols:
     ret
     .cfi_endproc
     .size trsm_cholesky_th8, .-trsm_cholesky_th8
+
+// ============================================================================
+// trsm_right_16x16_th16(Lii, P_panel, L_panel, nb, TS)
+// Solve X @ Lii.T = P, store X in L_panel
+// x0 = Lii (16x16 triangular block with 1/sqrt on diagonal)
+// x1 = P_panel (input)
+// x2 = L_panel (output)
+// x3 = nb (number of blocks)
+// x4 = TS (tile stride in floats)
+// ============================================================================
+    .global trsm_right_16x16_th16
+    .type trsm_right_16x16_th16, %function
+    .p2align 2
+
+trsm_right_16x16_th16:
+    .cfi_startproc
+    // Convert TS to bytes
+    lsl x4, x4, #2
+
+    // x5 = end address = P_panel + nb * TS
+    mul x5, x3, x4
+    add x5, x5, x1
+
+.L_blocks_loop_16:
+    // ===========
+    // Columns 0-3
+    // ===========
+    // Load columns 0-3 of P (each column is 16 floats = 4 registers)
+    mov x6, x1
+    ld1 {v0.4s, v1.4s, v2.4s, v3.4s}, [x6], #64    // col0
+    ld1 {v4.4s, v5.4s, v6.4s, v7.4s}, [x6], #64    // col1
+    ld1 {v8.4s, v9.4s, v10.4s, v11.4s}, [x6], #64  // col2
+    ld1 {v12.4s, v13.4s, v14.4s, v15.4s}, [x6]     // col3
+
+    // Solve column 0: scale by L(0,0)^{-1} at offset 0
+    ldr s31, [x0, #0]
+    fmul v0.4s, v0.4s, v31.s[0]
+    fmul v1.4s, v1.4s, v31.s[0]
+    fmul v2.4s, v2.4s, v31.s[0]
+    fmul v3.4s, v3.4s, v31.s[0]
+
+    // Update cols 1-3 with col 0
+    // L(1,0) at offset 4
+    ldr s31, [x0, #4]
+    fmls v4.4s, v0.4s, v31.s[0]
+    fmls v5.4s, v1.4s, v31.s[0]
+    fmls v6.4s, v2.4s, v31.s[0]
+    fmls v7.4s, v3.4s, v31.s[0]
+    // L(2,0) at offset 8
+    ldr s31, [x0, #8]
+    fmls v8.4s, v0.4s, v31.s[0]
+    fmls v9.4s, v1.4s, v31.s[0]
+    fmls v10.4s, v2.4s, v31.s[0]
+    fmls v11.4s, v3.4s, v31.s[0]
+    // L(3,0) at offset 12
+    ldr s31, [x0, #12]
+    fmls v12.4s, v0.4s, v31.s[0]
+    fmls v13.4s, v1.4s, v31.s[0]
+    fmls v14.4s, v2.4s, v31.s[0]
+    fmls v15.4s, v3.4s, v31.s[0]
+
+    // Solve column 1: L(1,1) at offset 68 (col1 start=64, row1=+4)
+    ldr s31, [x0, #68]
+    fmul v4.4s, v4.4s, v31.s[0]
+    fmul v5.4s, v5.4s, v31.s[0]
+    fmul v6.4s, v6.4s, v31.s[0]
+    fmul v7.4s, v7.4s, v31.s[0]
+
+    // Update cols 2-3 with col 1
+    ldr s31, [x0, #72]   // L(2,1)
+    fmls v8.4s, v4.4s, v31.s[0]
+    fmls v9.4s, v5.4s, v31.s[0]
+    fmls v10.4s, v6.4s, v31.s[0]
+    fmls v11.4s, v7.4s, v31.s[0]
+    ldr s31, [x0, #76]   // L(3,1)
+    fmls v12.4s, v4.4s, v31.s[0]
+    fmls v13.4s, v5.4s, v31.s[0]
+    fmls v14.4s, v6.4s, v31.s[0]
+    fmls v15.4s, v7.4s, v31.s[0]
+
+    // Solve column 2: L(2,2) at offset 136 (col2 start=128, row2=+8)
+    ldr s31, [x0, #136]
+    fmul v8.4s, v8.4s, v31.s[0]
+    fmul v9.4s, v9.4s, v31.s[0]
+    fmul v10.4s, v10.4s, v31.s[0]
+    fmul v11.4s, v11.4s, v31.s[0]
+
+    // Update col 3 with col 2
+    ldr s31, [x0, #140]  // L(3,2)
+    fmls v12.4s, v8.4s, v31.s[0]
+    fmls v13.4s, v9.4s, v31.s[0]
+    fmls v14.4s, v10.4s, v31.s[0]
+    fmls v15.4s, v11.4s, v31.s[0]
+
+    // Solve column 3: L(3,3) at offset 204 (col3 start=192, row3=+12)
+    ldr s31, [x0, #204]
+    fmul v12.4s, v12.4s, v31.s[0]
+    fmul v13.4s, v13.4s, v31.s[0]
+    fmul v14.4s, v14.4s, v31.s[0]
+    fmul v15.4s, v15.4s, v31.s[0]
+
+    // Store cols 0-3 to L_panel
+    mov x6, x2
+    st1 {v0.4s, v1.4s, v2.4s, v3.4s}, [x6], #64
+    st1 {v4.4s, v5.4s, v6.4s, v7.4s}, [x6], #64
+    st1 {v8.4s, v9.4s, v10.4s, v11.4s}, [x6], #64
+    st1 {v12.4s, v13.4s, v14.4s, v15.4s}, [x6]
+
+    // ===========
+    // Columns 4-7
+    // ===========
+    // Load cols 4-7 into v16-v31
+    add x6, x1, #256
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x6], #64  // col4
+    ld1 {v20.4s, v21.4s, v22.4s, v23.4s}, [x6], #64  // col5
+    ld1 {v24.4s, v25.4s, v26.4s, v27.4s}, [x6], #64  // col6
+    ld1 {v28.4s, v29.4s, v30.4s, v31.4s}, [x6]       // col7
+
+    // Update cols 4-7 with cols 0-3
+    // L(4,0) at offset 16
+    ldr s0, [x0, #16]
+    mov x6, x2
+    ld1 {v1.4s, v2.4s, v3.4s, v4.4s}, [x6]  // reload col0
+    fmls v16.4s, v1.4s, v0.s[0]
+    fmls v17.4s, v2.4s, v0.s[0]
+    fmls v18.4s, v3.4s, v0.s[0]
+    fmls v19.4s, v4.4s, v0.s[0]
+    // L(5,0) at offset 20
+    ldr s0, [x0, #20]
+    fmls v20.4s, v1.4s, v0.s[0]
+    fmls v21.4s, v2.4s, v0.s[0]
+    fmls v22.4s, v3.4s, v0.s[0]
+    fmls v23.4s, v4.4s, v0.s[0]
+    // L(6,0) at offset 24
+    ldr s0, [x0, #24]
+    fmls v24.4s, v1.4s, v0.s[0]
+    fmls v25.4s, v2.4s, v0.s[0]
+    fmls v26.4s, v3.4s, v0.s[0]
+    fmls v27.4s, v4.4s, v0.s[0]
+    // L(7,0) at offset 28
+    ldr s0, [x0, #28]
+    fmls v28.4s, v1.4s, v0.s[0]
+    fmls v29.4s, v2.4s, v0.s[0]
+    fmls v30.4s, v3.4s, v0.s[0]
+    fmls v31.4s, v4.4s, v0.s[0]
+
+    // Load col1 and update
+    add x6, x2, #64
+    ld1 {v1.4s, v2.4s, v3.4s, v4.4s}, [x6]  // col1
+    // L(4,1) at offset 80
+    ldr s0, [x0, #80]
+    fmls v16.4s, v1.4s, v0.s[0]
+    fmls v17.4s, v2.4s, v0.s[0]
+    fmls v18.4s, v3.4s, v0.s[0]
+    fmls v19.4s, v4.4s, v0.s[0]
+    // L(5,1) at offset 84
+    ldr s0, [x0, #84]
+    fmls v20.4s, v1.4s, v0.s[0]
+    fmls v21.4s, v2.4s, v0.s[0]
+    fmls v22.4s, v3.4s, v0.s[0]
+    fmls v23.4s, v4.4s, v0.s[0]
+    // L(6,1) at offset 88
+    ldr s0, [x0, #88]
+    fmls v24.4s, v1.4s, v0.s[0]
+    fmls v25.4s, v2.4s, v0.s[0]
+    fmls v26.4s, v3.4s, v0.s[0]
+    fmls v27.4s, v4.4s, v0.s[0]
+    // L(7,1) at offset 92
+    ldr s0, [x0, #92]
+    fmls v28.4s, v1.4s, v0.s[0]
+    fmls v29.4s, v2.4s, v0.s[0]
+    fmls v30.4s, v3.4s, v0.s[0]
+    fmls v31.4s, v4.4s, v0.s[0]
+
+    // Load col2 and update
+    add x6, x2, #128
+    ld1 {v1.4s, v2.4s, v3.4s, v4.4s}, [x6]  // col2
+    // L(4,2) at offset 144
+    ldr s0, [x0, #144]
+    fmls v16.4s, v1.4s, v0.s[0]
+    fmls v17.4s, v2.4s, v0.s[0]
+    fmls v18.4s, v3.4s, v0.s[0]
+    fmls v19.4s, v4.4s, v0.s[0]
+    // L(5,2) at offset 148
+    ldr s0, [x0, #148]
+    fmls v20.4s, v1.4s, v0.s[0]
+    fmls v21.4s, v2.4s, v0.s[0]
+    fmls v22.4s, v3.4s, v0.s[0]
+    fmls v23.4s, v4.4s, v0.s[0]
+    // L(6,2) at offset 152
+    ldr s0, [x0, #152]
+    fmls v24.4s, v1.4s, v0.s[0]
+    fmls v25.4s, v2.4s, v0.s[0]
+    fmls v26.4s, v3.4s, v0.s[0]
+    fmls v27.4s, v4.4s, v0.s[0]
+    // L(7,2) at offset 156
+    ldr s0, [x0, #156]
+    fmls v28.4s, v1.4s, v0.s[0]
+    fmls v29.4s, v2.4s, v0.s[0]
+    fmls v30.4s, v3.4s, v0.s[0]
+    fmls v31.4s, v4.4s, v0.s[0]
+
+    // Load col3 and update
+    add x6, x2, #192
+    ld1 {v1.4s, v2.4s, v3.4s, v4.4s}, [x6]  // col3
+    // L(4,3) at offset 208
+    ldr s0, [x0, #208]
+    fmls v16.4s, v1.4s, v0.s[0]
+    fmls v17.4s, v2.4s, v0.s[0]
+    fmls v18.4s, v3.4s, v0.s[0]
+    fmls v19.4s, v4.4s, v0.s[0]
+    // L(5,3) at offset 212
+    ldr s0, [x0, #212]
+    fmls v20.4s, v1.4s, v0.s[0]
+    fmls v21.4s, v2.4s, v0.s[0]
+    fmls v22.4s, v3.4s, v0.s[0]
+    fmls v23.4s, v4.4s, v0.s[0]
+    // L(6,3) at offset 216
+    ldr s0, [x0, #216]
+    fmls v24.4s, v1.4s, v0.s[0]
+    fmls v25.4s, v2.4s, v0.s[0]
+    fmls v26.4s, v3.4s, v0.s[0]
+    fmls v27.4s, v4.4s, v0.s[0]
+    // L(7,3) at offset 220
+    ldr s0, [x0, #220]
+    fmls v28.4s, v1.4s, v0.s[0]
+    fmls v29.4s, v2.4s, v0.s[0]
+    fmls v30.4s, v3.4s, v0.s[0]
+    fmls v31.4s, v4.4s, v0.s[0]
+
+    // Solve col4: L(4,4) at offset 272 (col4 start=256, row4=+16)
+    ldr s0, [x0, #272]
+    fmul v16.4s, v16.4s, v0.s[0]
+    fmul v17.4s, v17.4s, v0.s[0]
+    fmul v18.4s, v18.4s, v0.s[0]
+    fmul v19.4s, v19.4s, v0.s[0]
+
+    // Update cols 5-7 with col4
+    ldr s0, [x0, #276]  // L(5,4)
+    fmls v20.4s, v16.4s, v0.s[0]
+    fmls v21.4s, v17.4s, v0.s[0]
+    fmls v22.4s, v18.4s, v0.s[0]
+    fmls v23.4s, v19.4s, v0.s[0]
+    ldr s0, [x0, #280]  // L(6,4)
+    fmls v24.4s, v16.4s, v0.s[0]
+    fmls v25.4s, v17.4s, v0.s[0]
+    fmls v26.4s, v18.4s, v0.s[0]
+    fmls v27.4s, v19.4s, v0.s[0]
+    ldr s0, [x0, #284]  // L(7,4)
+    fmls v28.4s, v16.4s, v0.s[0]
+    fmls v29.4s, v17.4s, v0.s[0]
+    fmls v30.4s, v18.4s, v0.s[0]
+    fmls v31.4s, v19.4s, v0.s[0]
+
+    // Solve col5: L(5,5) at offset 340 (col5 start=320, row5=+20)
+    ldr s0, [x0, #340]
+    fmul v20.4s, v20.4s, v0.s[0]
+    fmul v21.4s, v21.4s, v0.s[0]
+    fmul v22.4s, v22.4s, v0.s[0]
+    fmul v23.4s, v23.4s, v0.s[0]
+
+    // Update cols 6-7 with col5
+    ldr s0, [x0, #344]  // L(6,5)
+    fmls v24.4s, v20.4s, v0.s[0]
+    fmls v25.4s, v21.4s, v0.s[0]
+    fmls v26.4s, v22.4s, v0.s[0]
+    fmls v27.4s, v23.4s, v0.s[0]
+    ldr s0, [x0, #348]  // L(7,5)
+    fmls v28.4s, v20.4s, v0.s[0]
+    fmls v29.4s, v21.4s, v0.s[0]
+    fmls v30.4s, v22.4s, v0.s[0]
+    fmls v31.4s, v23.4s, v0.s[0]
+
+    // Solve col6: L(6,6) at offset 408 (col6 start=384, row6=+24)
+    ldr s0, [x0, #408]
+    fmul v24.4s, v24.4s, v0.s[0]
+    fmul v25.4s, v25.4s, v0.s[0]
+    fmul v26.4s, v26.4s, v0.s[0]
+    fmul v27.4s, v27.4s, v0.s[0]
+
+    // Update col7 with col6
+    ldr s0, [x0, #412]  // L(7,6)
+    fmls v28.4s, v24.4s, v0.s[0]
+    fmls v29.4s, v25.4s, v0.s[0]
+    fmls v30.4s, v26.4s, v0.s[0]
+    fmls v31.4s, v27.4s, v0.s[0]
+
+    // Solve col7: L(7,7) at offset 476 (col7 start=448, row7=+28)
+    ldr s0, [x0, #476]
+    fmul v28.4s, v28.4s, v0.s[0]
+    fmul v29.4s, v29.4s, v0.s[0]
+    fmul v30.4s, v30.4s, v0.s[0]
+    fmul v31.4s, v31.4s, v0.s[0]
+
+    // Store cols 4-7 to L_panel
+    add x6, x2, #256
+    st1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x6], #64
+    st1 {v20.4s, v21.4s, v22.4s, v23.4s}, [x6], #64
+    st1 {v24.4s, v25.4s, v26.4s, v27.4s}, [x6], #64
+    st1 {v28.4s, v29.4s, v30.4s, v31.4s}, [x6]
+
+    // ===========
+    // Columns 8-11
+    // ===========
+    add x6, x1, #512
+    ld1 {v0.4s, v1.4s, v2.4s, v3.4s}, [x6], #64    // col8
+    ld1 {v4.4s, v5.4s, v6.4s, v7.4s}, [x6], #64    // col9
+    ld1 {v8.4s, v9.4s, v10.4s, v11.4s}, [x6], #64  // col10
+    ld1 {v12.4s, v13.4s, v14.4s, v15.4s}, [x6]     // col11
+
+    // Update with cols 0-7 (reload from L_panel)
+    // Col 0 update
+    mov x6, x2
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x6]  // L col0
+    ldr s31, [x0, #32]  // L(8,0)
+    fmls v0.4s, v16.4s, v31.s[0]
+    fmls v1.4s, v17.4s, v31.s[0]
+    fmls v2.4s, v18.4s, v31.s[0]
+    fmls v3.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #36]  // L(9,0)
+    fmls v4.4s, v16.4s, v31.s[0]
+    fmls v5.4s, v17.4s, v31.s[0]
+    fmls v6.4s, v18.4s, v31.s[0]
+    fmls v7.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #40]  // L(10,0)
+    fmls v8.4s, v16.4s, v31.s[0]
+    fmls v9.4s, v17.4s, v31.s[0]
+    fmls v10.4s, v18.4s, v31.s[0]
+    fmls v11.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #44]  // L(11,0)
+    fmls v12.4s, v16.4s, v31.s[0]
+    fmls v13.4s, v17.4s, v31.s[0]
+    fmls v14.4s, v18.4s, v31.s[0]
+    fmls v15.4s, v19.4s, v31.s[0]
+
+    // Col 1 update
+    add x6, x2, #64
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x6]  // L col1
+    ldr s31, [x0, #96]  // L(8,1)
+    fmls v0.4s, v16.4s, v31.s[0]
+    fmls v1.4s, v17.4s, v31.s[0]
+    fmls v2.4s, v18.4s, v31.s[0]
+    fmls v3.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #100]  // L(9,1)
+    fmls v4.4s, v16.4s, v31.s[0]
+    fmls v5.4s, v17.4s, v31.s[0]
+    fmls v6.4s, v18.4s, v31.s[0]
+    fmls v7.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #104]  // L(10,1)
+    fmls v8.4s, v16.4s, v31.s[0]
+    fmls v9.4s, v17.4s, v31.s[0]
+    fmls v10.4s, v18.4s, v31.s[0]
+    fmls v11.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #108]  // L(11,1)
+    fmls v12.4s, v16.4s, v31.s[0]
+    fmls v13.4s, v17.4s, v31.s[0]
+    fmls v14.4s, v18.4s, v31.s[0]
+    fmls v15.4s, v19.4s, v31.s[0]
+
+    // Col 2 update
+    add x6, x2, #128
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x6]  // L col2
+    ldr s31, [x0, #160]  // L(8,2)
+    fmls v0.4s, v16.4s, v31.s[0]
+    fmls v1.4s, v17.4s, v31.s[0]
+    fmls v2.4s, v18.4s, v31.s[0]
+    fmls v3.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #164]  // L(9,2)
+    fmls v4.4s, v16.4s, v31.s[0]
+    fmls v5.4s, v17.4s, v31.s[0]
+    fmls v6.4s, v18.4s, v31.s[0]
+    fmls v7.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #168]  // L(10,2)
+    fmls v8.4s, v16.4s, v31.s[0]
+    fmls v9.4s, v17.4s, v31.s[0]
+    fmls v10.4s, v18.4s, v31.s[0]
+    fmls v11.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #172]  // L(11,2)
+    fmls v12.4s, v16.4s, v31.s[0]
+    fmls v13.4s, v17.4s, v31.s[0]
+    fmls v14.4s, v18.4s, v31.s[0]
+    fmls v15.4s, v19.4s, v31.s[0]
+
+    // Col 3 update
+    add x6, x2, #192
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x6]  // L col3
+    ldr s31, [x0, #224]  // L(8,3)
+    fmls v0.4s, v16.4s, v31.s[0]
+    fmls v1.4s, v17.4s, v31.s[0]
+    fmls v2.4s, v18.4s, v31.s[0]
+    fmls v3.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #228]  // L(9,3)
+    fmls v4.4s, v16.4s, v31.s[0]
+    fmls v5.4s, v17.4s, v31.s[0]
+    fmls v6.4s, v18.4s, v31.s[0]
+    fmls v7.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #232]  // L(10,3)
+    fmls v8.4s, v16.4s, v31.s[0]
+    fmls v9.4s, v17.4s, v31.s[0]
+    fmls v10.4s, v18.4s, v31.s[0]
+    fmls v11.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #236]  // L(11,3)
+    fmls v12.4s, v16.4s, v31.s[0]
+    fmls v13.4s, v17.4s, v31.s[0]
+    fmls v14.4s, v18.4s, v31.s[0]
+    fmls v15.4s, v19.4s, v31.s[0]
+
+    // Col 4 update
+    add x6, x2, #256
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x6]  // L col4
+    ldr s31, [x0, #288]  // L(8,4)
+    fmls v0.4s, v16.4s, v31.s[0]
+    fmls v1.4s, v17.4s, v31.s[0]
+    fmls v2.4s, v18.4s, v31.s[0]
+    fmls v3.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #292]  // L(9,4)
+    fmls v4.4s, v16.4s, v31.s[0]
+    fmls v5.4s, v17.4s, v31.s[0]
+    fmls v6.4s, v18.4s, v31.s[0]
+    fmls v7.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #296]  // L(10,4)
+    fmls v8.4s, v16.4s, v31.s[0]
+    fmls v9.4s, v17.4s, v31.s[0]
+    fmls v10.4s, v18.4s, v31.s[0]
+    fmls v11.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #300]  // L(11,4)
+    fmls v12.4s, v16.4s, v31.s[0]
+    fmls v13.4s, v17.4s, v31.s[0]
+    fmls v14.4s, v18.4s, v31.s[0]
+    fmls v15.4s, v19.4s, v31.s[0]
+
+    // Col 5 update
+    add x6, x2, #320
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x6]  // L col5
+    ldr s31, [x0, #352]  // L(8,5)
+    fmls v0.4s, v16.4s, v31.s[0]
+    fmls v1.4s, v17.4s, v31.s[0]
+    fmls v2.4s, v18.4s, v31.s[0]
+    fmls v3.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #356]  // L(9,5)
+    fmls v4.4s, v16.4s, v31.s[0]
+    fmls v5.4s, v17.4s, v31.s[0]
+    fmls v6.4s, v18.4s, v31.s[0]
+    fmls v7.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #360]  // L(10,5)
+    fmls v8.4s, v16.4s, v31.s[0]
+    fmls v9.4s, v17.4s, v31.s[0]
+    fmls v10.4s, v18.4s, v31.s[0]
+    fmls v11.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #364]  // L(11,5)
+    fmls v12.4s, v16.4s, v31.s[0]
+    fmls v13.4s, v17.4s, v31.s[0]
+    fmls v14.4s, v18.4s, v31.s[0]
+    fmls v15.4s, v19.4s, v31.s[0]
+
+    // Col 6 update
+    add x6, x2, #384
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x6]  // L col6
+    ldr s31, [x0, #416]  // L(8,6)
+    fmls v0.4s, v16.4s, v31.s[0]
+    fmls v1.4s, v17.4s, v31.s[0]
+    fmls v2.4s, v18.4s, v31.s[0]
+    fmls v3.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #420]  // L(9,6)
+    fmls v4.4s, v16.4s, v31.s[0]
+    fmls v5.4s, v17.4s, v31.s[0]
+    fmls v6.4s, v18.4s, v31.s[0]
+    fmls v7.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #424]  // L(10,6)
+    fmls v8.4s, v16.4s, v31.s[0]
+    fmls v9.4s, v17.4s, v31.s[0]
+    fmls v10.4s, v18.4s, v31.s[0]
+    fmls v11.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #428]  // L(11,6)
+    fmls v12.4s, v16.4s, v31.s[0]
+    fmls v13.4s, v17.4s, v31.s[0]
+    fmls v14.4s, v18.4s, v31.s[0]
+    fmls v15.4s, v19.4s, v31.s[0]
+
+    // Col 7 update
+    add x6, x2, #448
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x6]  // L col7
+    ldr s31, [x0, #480]  // L(8,7)
+    fmls v0.4s, v16.4s, v31.s[0]
+    fmls v1.4s, v17.4s, v31.s[0]
+    fmls v2.4s, v18.4s, v31.s[0]
+    fmls v3.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #484]  // L(9,7)
+    fmls v4.4s, v16.4s, v31.s[0]
+    fmls v5.4s, v17.4s, v31.s[0]
+    fmls v6.4s, v18.4s, v31.s[0]
+    fmls v7.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #488]  // L(10,7)
+    fmls v8.4s, v16.4s, v31.s[0]
+    fmls v9.4s, v17.4s, v31.s[0]
+    fmls v10.4s, v18.4s, v31.s[0]
+    fmls v11.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #492]  // L(11,7)
+    fmls v12.4s, v16.4s, v31.s[0]
+    fmls v13.4s, v17.4s, v31.s[0]
+    fmls v14.4s, v18.4s, v31.s[0]
+    fmls v15.4s, v19.4s, v31.s[0]
+
+    // Solve col8: L(8,8) at offset 544 (col8 start=512, row8=+32)
+    ldr s31, [x0, #544]
+    fmul v0.4s, v0.4s, v31.s[0]
+    fmul v1.4s, v1.4s, v31.s[0]
+    fmul v2.4s, v2.4s, v31.s[0]
+    fmul v3.4s, v3.4s, v31.s[0]
+
+    // Update cols 9-11 with col8
+    ldr s31, [x0, #548]  // L(9,8)
+    fmls v4.4s, v0.4s, v31.s[0]
+    fmls v5.4s, v1.4s, v31.s[0]
+    fmls v6.4s, v2.4s, v31.s[0]
+    fmls v7.4s, v3.4s, v31.s[0]
+    ldr s31, [x0, #552]  // L(10,8)
+    fmls v8.4s, v0.4s, v31.s[0]
+    fmls v9.4s, v1.4s, v31.s[0]
+    fmls v10.4s, v2.4s, v31.s[0]
+    fmls v11.4s, v3.4s, v31.s[0]
+    ldr s31, [x0, #556]  // L(11,8)
+    fmls v12.4s, v0.4s, v31.s[0]
+    fmls v13.4s, v1.4s, v31.s[0]
+    fmls v14.4s, v2.4s, v31.s[0]
+    fmls v15.4s, v3.4s, v31.s[0]
+
+    // Solve col9: L(9,9) at offset 612 (col9 start=576, row9=+36)
+    ldr s31, [x0, #612]
+    fmul v4.4s, v4.4s, v31.s[0]
+    fmul v5.4s, v5.4s, v31.s[0]
+    fmul v6.4s, v6.4s, v31.s[0]
+    fmul v7.4s, v7.4s, v31.s[0]
+
+    // Update cols 10-11 with col9
+    ldr s31, [x0, #616]  // L(10,9)
+    fmls v8.4s, v4.4s, v31.s[0]
+    fmls v9.4s, v5.4s, v31.s[0]
+    fmls v10.4s, v6.4s, v31.s[0]
+    fmls v11.4s, v7.4s, v31.s[0]
+    ldr s31, [x0, #620]  // L(11,9)
+    fmls v12.4s, v4.4s, v31.s[0]
+    fmls v13.4s, v5.4s, v31.s[0]
+    fmls v14.4s, v6.4s, v31.s[0]
+    fmls v15.4s, v7.4s, v31.s[0]
+
+    // Solve col10: L(10,10) at offset 680 (col10 start=640, row10=+40)
+    ldr s31, [x0, #680]
+    fmul v8.4s, v8.4s, v31.s[0]
+    fmul v9.4s, v9.4s, v31.s[0]
+    fmul v10.4s, v10.4s, v31.s[0]
+    fmul v11.4s, v11.4s, v31.s[0]
+
+    // Update col11 with col10
+    ldr s31, [x0, #684]  // L(11,10)
+    fmls v12.4s, v8.4s, v31.s[0]
+    fmls v13.4s, v9.4s, v31.s[0]
+    fmls v14.4s, v10.4s, v31.s[0]
+    fmls v15.4s, v11.4s, v31.s[0]
+
+    // Solve col11: L(11,11) at offset 748 (col11 start=704, row11=+44)
+    ldr s31, [x0, #748]
+    fmul v12.4s, v12.4s, v31.s[0]
+    fmul v13.4s, v13.4s, v31.s[0]
+    fmul v14.4s, v14.4s, v31.s[0]
+    fmul v15.4s, v15.4s, v31.s[0]
+
+    // Store cols 8-11 to L_panel
+    add x6, x2, #512
+    st1 {v0.4s, v1.4s, v2.4s, v3.4s}, [x6], #64
+    st1 {v4.4s, v5.4s, v6.4s, v7.4s}, [x6], #64
+    st1 {v8.4s, v9.4s, v10.4s, v11.4s}, [x6], #64
+    st1 {v12.4s, v13.4s, v14.4s, v15.4s}, [x6]
+
+    // ===========
+    // Columns 12-15
+    // ===========
+    add x6, x1, #768
+    ld1 {v0.4s, v1.4s, v2.4s, v3.4s}, [x6], #64    // col12
+    ld1 {v4.4s, v5.4s, v6.4s, v7.4s}, [x6], #64    // col13
+    ld1 {v8.4s, v9.4s, v10.4s, v11.4s}, [x6], #64  // col14
+    ld1 {v12.4s, v13.4s, v14.4s, v15.4s}, [x6]     // col15
+
+    // Update with cols 0-11
+    // Col 0 update
+    mov x6, x2
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x6]  // L col0
+    ldr s31, [x0, #48]  // L(12,0)
+    fmls v0.4s, v16.4s, v31.s[0]
+    fmls v1.4s, v17.4s, v31.s[0]
+    fmls v2.4s, v18.4s, v31.s[0]
+    fmls v3.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #52]  // L(13,0)
+    fmls v4.4s, v16.4s, v31.s[0]
+    fmls v5.4s, v17.4s, v31.s[0]
+    fmls v6.4s, v18.4s, v31.s[0]
+    fmls v7.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #56]  // L(14,0)
+    fmls v8.4s, v16.4s, v31.s[0]
+    fmls v9.4s, v17.4s, v31.s[0]
+    fmls v10.4s, v18.4s, v31.s[0]
+    fmls v11.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #60]  // L(15,0)
+    fmls v12.4s, v16.4s, v31.s[0]
+    fmls v13.4s, v17.4s, v31.s[0]
+    fmls v14.4s, v18.4s, v31.s[0]
+    fmls v15.4s, v19.4s, v31.s[0]
+
+    // Col 1 update
+    add x6, x2, #64
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x6]  // L col1
+    ldr s31, [x0, #112]  // L(12,1)
+    fmls v0.4s, v16.4s, v31.s[0]
+    fmls v1.4s, v17.4s, v31.s[0]
+    fmls v2.4s, v18.4s, v31.s[0]
+    fmls v3.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #116]  // L(13,1)
+    fmls v4.4s, v16.4s, v31.s[0]
+    fmls v5.4s, v17.4s, v31.s[0]
+    fmls v6.4s, v18.4s, v31.s[0]
+    fmls v7.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #120]  // L(14,1)
+    fmls v8.4s, v16.4s, v31.s[0]
+    fmls v9.4s, v17.4s, v31.s[0]
+    fmls v10.4s, v18.4s, v31.s[0]
+    fmls v11.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #124]  // L(15,1)
+    fmls v12.4s, v16.4s, v31.s[0]
+    fmls v13.4s, v17.4s, v31.s[0]
+    fmls v14.4s, v18.4s, v31.s[0]
+    fmls v15.4s, v19.4s, v31.s[0]
+
+    // Col 2 update
+    add x6, x2, #128
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x6]  // L col2
+    ldr s31, [x0, #176]  // L(12,2)
+    fmls v0.4s, v16.4s, v31.s[0]
+    fmls v1.4s, v17.4s, v31.s[0]
+    fmls v2.4s, v18.4s, v31.s[0]
+    fmls v3.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #180]  // L(13,2)
+    fmls v4.4s, v16.4s, v31.s[0]
+    fmls v5.4s, v17.4s, v31.s[0]
+    fmls v6.4s, v18.4s, v31.s[0]
+    fmls v7.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #184]  // L(14,2)
+    fmls v8.4s, v16.4s, v31.s[0]
+    fmls v9.4s, v17.4s, v31.s[0]
+    fmls v10.4s, v18.4s, v31.s[0]
+    fmls v11.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #188]  // L(15,2)
+    fmls v12.4s, v16.4s, v31.s[0]
+    fmls v13.4s, v17.4s, v31.s[0]
+    fmls v14.4s, v18.4s, v31.s[0]
+    fmls v15.4s, v19.4s, v31.s[0]
+
+    // Col 3 update
+    add x6, x2, #192
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x6]  // L col3
+    ldr s31, [x0, #240]  // L(12,3)
+    fmls v0.4s, v16.4s, v31.s[0]
+    fmls v1.4s, v17.4s, v31.s[0]
+    fmls v2.4s, v18.4s, v31.s[0]
+    fmls v3.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #244]  // L(13,3)
+    fmls v4.4s, v16.4s, v31.s[0]
+    fmls v5.4s, v17.4s, v31.s[0]
+    fmls v6.4s, v18.4s, v31.s[0]
+    fmls v7.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #248]  // L(14,3)
+    fmls v8.4s, v16.4s, v31.s[0]
+    fmls v9.4s, v17.4s, v31.s[0]
+    fmls v10.4s, v18.4s, v31.s[0]
+    fmls v11.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #252]  // L(15,3)
+    fmls v12.4s, v16.4s, v31.s[0]
+    fmls v13.4s, v17.4s, v31.s[0]
+    fmls v14.4s, v18.4s, v31.s[0]
+    fmls v15.4s, v19.4s, v31.s[0]
+
+    // Col 4 update
+    add x6, x2, #256
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x6]  // L col4
+    ldr s31, [x0, #304]  // L(12,4)
+    fmls v0.4s, v16.4s, v31.s[0]
+    fmls v1.4s, v17.4s, v31.s[0]
+    fmls v2.4s, v18.4s, v31.s[0]
+    fmls v3.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #308]  // L(13,4)
+    fmls v4.4s, v16.4s, v31.s[0]
+    fmls v5.4s, v17.4s, v31.s[0]
+    fmls v6.4s, v18.4s, v31.s[0]
+    fmls v7.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #312]  // L(14,4)
+    fmls v8.4s, v16.4s, v31.s[0]
+    fmls v9.4s, v17.4s, v31.s[0]
+    fmls v10.4s, v18.4s, v31.s[0]
+    fmls v11.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #316]  // L(15,4)
+    fmls v12.4s, v16.4s, v31.s[0]
+    fmls v13.4s, v17.4s, v31.s[0]
+    fmls v14.4s, v18.4s, v31.s[0]
+    fmls v15.4s, v19.4s, v31.s[0]
+
+    // Col 5 update
+    add x6, x2, #320
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x6]  // L col5
+    ldr s31, [x0, #368]  // L(12,5)
+    fmls v0.4s, v16.4s, v31.s[0]
+    fmls v1.4s, v17.4s, v31.s[0]
+    fmls v2.4s, v18.4s, v31.s[0]
+    fmls v3.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #372]  // L(13,5)
+    fmls v4.4s, v16.4s, v31.s[0]
+    fmls v5.4s, v17.4s, v31.s[0]
+    fmls v6.4s, v18.4s, v31.s[0]
+    fmls v7.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #376]  // L(14,5)
+    fmls v8.4s, v16.4s, v31.s[0]
+    fmls v9.4s, v17.4s, v31.s[0]
+    fmls v10.4s, v18.4s, v31.s[0]
+    fmls v11.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #380]  // L(15,5)
+    fmls v12.4s, v16.4s, v31.s[0]
+    fmls v13.4s, v17.4s, v31.s[0]
+    fmls v14.4s, v18.4s, v31.s[0]
+    fmls v15.4s, v19.4s, v31.s[0]
+
+    // Col 6 update
+    add x6, x2, #384
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x6]  // L col6
+    ldr s31, [x0, #432]  // L(12,6)
+    fmls v0.4s, v16.4s, v31.s[0]
+    fmls v1.4s, v17.4s, v31.s[0]
+    fmls v2.4s, v18.4s, v31.s[0]
+    fmls v3.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #436]  // L(13,6)
+    fmls v4.4s, v16.4s, v31.s[0]
+    fmls v5.4s, v17.4s, v31.s[0]
+    fmls v6.4s, v18.4s, v31.s[0]
+    fmls v7.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #440]  // L(14,6)
+    fmls v8.4s, v16.4s, v31.s[0]
+    fmls v9.4s, v17.4s, v31.s[0]
+    fmls v10.4s, v18.4s, v31.s[0]
+    fmls v11.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #444]  // L(15,6)
+    fmls v12.4s, v16.4s, v31.s[0]
+    fmls v13.4s, v17.4s, v31.s[0]
+    fmls v14.4s, v18.4s, v31.s[0]
+    fmls v15.4s, v19.4s, v31.s[0]
+
+    // Col 7 update
+    add x6, x2, #448
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x6]  // L col7
+    ldr s31, [x0, #496]  // L(12,7)
+    fmls v0.4s, v16.4s, v31.s[0]
+    fmls v1.4s, v17.4s, v31.s[0]
+    fmls v2.4s, v18.4s, v31.s[0]
+    fmls v3.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #500]  // L(13,7)
+    fmls v4.4s, v16.4s, v31.s[0]
+    fmls v5.4s, v17.4s, v31.s[0]
+    fmls v6.4s, v18.4s, v31.s[0]
+    fmls v7.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #504]  // L(14,7)
+    fmls v8.4s, v16.4s, v31.s[0]
+    fmls v9.4s, v17.4s, v31.s[0]
+    fmls v10.4s, v18.4s, v31.s[0]
+    fmls v11.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #508]  // L(15,7)
+    fmls v12.4s, v16.4s, v31.s[0]
+    fmls v13.4s, v17.4s, v31.s[0]
+    fmls v14.4s, v18.4s, v31.s[0]
+    fmls v15.4s, v19.4s, v31.s[0]
+
+    // Col 8 update
+    add x6, x2, #512
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x6]  // L col8
+    ldr s31, [x0, #560]  // L(12,8)
+    fmls v0.4s, v16.4s, v31.s[0]
+    fmls v1.4s, v17.4s, v31.s[0]
+    fmls v2.4s, v18.4s, v31.s[0]
+    fmls v3.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #564]  // L(13,8)
+    fmls v4.4s, v16.4s, v31.s[0]
+    fmls v5.4s, v17.4s, v31.s[0]
+    fmls v6.4s, v18.4s, v31.s[0]
+    fmls v7.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #568]  // L(14,8)
+    fmls v8.4s, v16.4s, v31.s[0]
+    fmls v9.4s, v17.4s, v31.s[0]
+    fmls v10.4s, v18.4s, v31.s[0]
+    fmls v11.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #572]  // L(15,8)
+    fmls v12.4s, v16.4s, v31.s[0]
+    fmls v13.4s, v17.4s, v31.s[0]
+    fmls v14.4s, v18.4s, v31.s[0]
+    fmls v15.4s, v19.4s, v31.s[0]
+
+    // Col 9 update
+    add x6, x2, #576
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x6]  // L col9
+    ldr s31, [x0, #624]  // L(12,9)
+    fmls v0.4s, v16.4s, v31.s[0]
+    fmls v1.4s, v17.4s, v31.s[0]
+    fmls v2.4s, v18.4s, v31.s[0]
+    fmls v3.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #628]  // L(13,9)
+    fmls v4.4s, v16.4s, v31.s[0]
+    fmls v5.4s, v17.4s, v31.s[0]
+    fmls v6.4s, v18.4s, v31.s[0]
+    fmls v7.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #632]  // L(14,9)
+    fmls v8.4s, v16.4s, v31.s[0]
+    fmls v9.4s, v17.4s, v31.s[0]
+    fmls v10.4s, v18.4s, v31.s[0]
+    fmls v11.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #636]  // L(15,9)
+    fmls v12.4s, v16.4s, v31.s[0]
+    fmls v13.4s, v17.4s, v31.s[0]
+    fmls v14.4s, v18.4s, v31.s[0]
+    fmls v15.4s, v19.4s, v31.s[0]
+
+    // Col 10 update
+    add x6, x2, #640
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x6]  // L col10
+    ldr s31, [x0, #688]  // L(12,10)
+    fmls v0.4s, v16.4s, v31.s[0]
+    fmls v1.4s, v17.4s, v31.s[0]
+    fmls v2.4s, v18.4s, v31.s[0]
+    fmls v3.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #692]  // L(13,10)
+    fmls v4.4s, v16.4s, v31.s[0]
+    fmls v5.4s, v17.4s, v31.s[0]
+    fmls v6.4s, v18.4s, v31.s[0]
+    fmls v7.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #696]  // L(14,10)
+    fmls v8.4s, v16.4s, v31.s[0]
+    fmls v9.4s, v17.4s, v31.s[0]
+    fmls v10.4s, v18.4s, v31.s[0]
+    fmls v11.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #700]  // L(15,10)
+    fmls v12.4s, v16.4s, v31.s[0]
+    fmls v13.4s, v17.4s, v31.s[0]
+    fmls v14.4s, v18.4s, v31.s[0]
+    fmls v15.4s, v19.4s, v31.s[0]
+
+    // Col 11 update
+    add x6, x2, #704
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x6]  // L col11
+    ldr s31, [x0, #752]  // L(12,11)
+    fmls v0.4s, v16.4s, v31.s[0]
+    fmls v1.4s, v17.4s, v31.s[0]
+    fmls v2.4s, v18.4s, v31.s[0]
+    fmls v3.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #756]  // L(13,11)
+    fmls v4.4s, v16.4s, v31.s[0]
+    fmls v5.4s, v17.4s, v31.s[0]
+    fmls v6.4s, v18.4s, v31.s[0]
+    fmls v7.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #760]  // L(14,11)
+    fmls v8.4s, v16.4s, v31.s[0]
+    fmls v9.4s, v17.4s, v31.s[0]
+    fmls v10.4s, v18.4s, v31.s[0]
+    fmls v11.4s, v19.4s, v31.s[0]
+    ldr s31, [x0, #764]  // L(15,11)
+    fmls v12.4s, v16.4s, v31.s[0]
+    fmls v13.4s, v17.4s, v31.s[0]
+    fmls v14.4s, v18.4s, v31.s[0]
+    fmls v15.4s, v19.4s, v31.s[0]
+
+    // Solve col12: L(12,12) at offset 816 (col12 start=768, row12=+48)
+    ldr s31, [x0, #816]
+    fmul v0.4s, v0.4s, v31.s[0]
+    fmul v1.4s, v1.4s, v31.s[0]
+    fmul v2.4s, v2.4s, v31.s[0]
+    fmul v3.4s, v3.4s, v31.s[0]
+
+    // Update cols 13-15 with col12
+    ldr s31, [x0, #820]  // L(13,12)
+    fmls v4.4s, v0.4s, v31.s[0]
+    fmls v5.4s, v1.4s, v31.s[0]
+    fmls v6.4s, v2.4s, v31.s[0]
+    fmls v7.4s, v3.4s, v31.s[0]
+    ldr s31, [x0, #824]  // L(14,12)
+    fmls v8.4s, v0.4s, v31.s[0]
+    fmls v9.4s, v1.4s, v31.s[0]
+    fmls v10.4s, v2.4s, v31.s[0]
+    fmls v11.4s, v3.4s, v31.s[0]
+    ldr s31, [x0, #828]  // L(15,12)
+    fmls v12.4s, v0.4s, v31.s[0]
+    fmls v13.4s, v1.4s, v31.s[0]
+    fmls v14.4s, v2.4s, v31.s[0]
+    fmls v15.4s, v3.4s, v31.s[0]
+
+    // Solve col13: L(13,13) at offset 884 (col13 start=832, row13=+52)
+    ldr s31, [x0, #884]
+    fmul v4.4s, v4.4s, v31.s[0]
+    fmul v5.4s, v5.4s, v31.s[0]
+    fmul v6.4s, v6.4s, v31.s[0]
+    fmul v7.4s, v7.4s, v31.s[0]
+
+    // Update cols 14-15 with col13
+    ldr s31, [x0, #888]  // L(14,13)
+    fmls v8.4s, v4.4s, v31.s[0]
+    fmls v9.4s, v5.4s, v31.s[0]
+    fmls v10.4s, v6.4s, v31.s[0]
+    fmls v11.4s, v7.4s, v31.s[0]
+    ldr s31, [x0, #892]  // L(15,13)
+    fmls v12.4s, v4.4s, v31.s[0]
+    fmls v13.4s, v5.4s, v31.s[0]
+    fmls v14.4s, v6.4s, v31.s[0]
+    fmls v15.4s, v7.4s, v31.s[0]
+
+    // Solve col14: L(14,14) at offset 952 (col14 start=896, row14=+56)
+    ldr s31, [x0, #952]
+    fmul v8.4s, v8.4s, v31.s[0]
+    fmul v9.4s, v9.4s, v31.s[0]
+    fmul v10.4s, v10.4s, v31.s[0]
+    fmul v11.4s, v11.4s, v31.s[0]
+
+    // Update col15 with col14
+    ldr s31, [x0, #956]  // L(15,14)
+    fmls v12.4s, v8.4s, v31.s[0]
+    fmls v13.4s, v9.4s, v31.s[0]
+    fmls v14.4s, v10.4s, v31.s[0]
+    fmls v15.4s, v11.4s, v31.s[0]
+
+    // Solve col15: L(15,15) at offset 1020 (col15 start=960, row15=+60)
+    ldr s31, [x0, #1020]
+    fmul v12.4s, v12.4s, v31.s[0]
+    fmul v13.4s, v13.4s, v31.s[0]
+    fmul v14.4s, v14.4s, v31.s[0]
+    fmul v15.4s, v15.4s, v31.s[0]
+
+    // Store cols 12-15 to L_panel
+    add x6, x2, #768
+    st1 {v0.4s, v1.4s, v2.4s, v3.4s}, [x6], #64
+    st1 {v4.4s, v5.4s, v6.4s, v7.4s}, [x6], #64
+    st1 {v8.4s, v9.4s, v10.4s, v11.4s}, [x6], #64
+    st1 {v12.4s, v13.4s, v14.4s, v15.4s}, [x6]
+
+    // Advance P_panel and L_panel to next block
+    add x1, x1, x4
+    add x2, x2, x4
+    cmp x1, x5
+    b.lt .L_blocks_loop_16
+
+    ret
+    .cfi_endproc
+    .size trsm_right_16x16_th16, .-trsm_right_16x16_th16
+
     .section .note.GNU-stack,"",@progbits

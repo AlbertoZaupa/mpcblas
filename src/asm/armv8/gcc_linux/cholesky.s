@@ -489,4 +489,523 @@ cholesky_rank8_update:
     ret
     .cfi_endproc
     .size cholesky_rank8_update, .-cholesky_rank8_update
+
+// ============================================================================
+// cholesky_rank16_update(L_panel, P_trailing, nb, TS)
+// P -= L @ L.T for TH=16 blocks
+// x0 = L_panel base
+// x1 = P_trailing base
+// x2 = nb (number of blocks)
+// x3 = TS (tile stride in floats)
+// ============================================================================
+    .global cholesky_rank16_update
+    .type cholesky_rank16_update, %function
+
+cholesky_rank16_update:
+    .cfi_startproc
+    // Convert TS to bytes
+    lsl x3, x3, #2
+    
+    // Save callee-saved registers we'll use
+    stp x19, x20, [sp, #-16]!
+    stp x21, x22, [sp, #-16]!
+    stp x23, x24, [sp, #-16]!
+    
+    mov x19, x0              // L_panel base
+    mov x20, x1              // P_trailing base
+    mov x21, x2              // nb
+    mov x22, x3              // TS in bytes
+    
+    mov x8, #0               // j = 0
+
+.L_Loop_j_16:
+    cmp x8, x21
+    b.ge .L_End_16
+    
+    // r10 = L_j = L_panel + j * TS
+    mul x10, x8, x22
+    add x10, x19, x10
+    
+    mov x9, x8               // i = j
+
+.L_Loop_i_16:
+    cmp x9, x21
+    b.ge .L_End_i_16
+    
+    // r11 = L_i = L_panel + i * TS
+    mul x11, x9, x22
+    add x11, x19, x11
+    
+    // r12 = P_ij = P_trailing + i * TS + j * 1024 (16*16*4 = 1024)
+    mul x12, x9, x22
+    mov x13, #1024
+    mul x14, x8, x13
+    add x12, x12, x14
+    add x12, x20, x12
+    
+    mov x13, #0              // c = 0
+
+.L_Loop_c_16:
+    cmp x13, #16
+    b.ge .L_End_c_16
+    
+    // Address of P block column c: P_ij + c * 64
+    lsl x14, x13, #6
+    add x14, x12, x14
+    
+    // Load P block (4 columns, 16 floats each = 16 vectors)
+    ld1 {v0.4s, v1.4s, v2.4s, v3.4s}, [x14], #64
+    ld1 {v4.4s, v5.4s, v6.4s, v7.4s}, [x14], #64
+    ld1 {v8.4s, v9.4s, v10.4s, v11.4s}, [x14], #64
+    ld1 {v12.4s, v13.4s, v14.4s, v15.4s}, [x14]
+    
+    // Precompute c*4 for scalar offsets
+    lsl x15, x13, #2
+    
+    // Unrolled k-loop from 0 to 15
+    // For each k: P -= L_i(:,k) * L_j(c:c+3,k)
+
+    // k=0
+    mov x14, x11
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x14]   // L_i(:,0)
+    add x14, x10, x15
+    ldr s20, [x14]           // L_j(c,0)
+    ldr s21, [x14, #4]       // L_j(c+1,0)
+    ldr s22, [x14, #8]       // L_j(c+2,0)
+    ldr s23, [x14, #12]      // L_j(c+3,0)
+    fmls v0.4s, v16.4s, v20.s[0]
+    fmls v1.4s, v17.4s, v20.s[0]
+    fmls v2.4s, v18.4s, v20.s[0]
+    fmls v3.4s, v19.4s, v20.s[0]
+    fmls v4.4s, v16.4s, v21.s[0]
+    fmls v5.4s, v17.4s, v21.s[0]
+    fmls v6.4s, v18.4s, v21.s[0]
+    fmls v7.4s, v19.4s, v21.s[0]
+    fmls v8.4s, v16.4s, v22.s[0]
+    fmls v9.4s, v17.4s, v22.s[0]
+    fmls v10.4s, v18.4s, v22.s[0]
+    fmls v11.4s, v19.4s, v22.s[0]
+    fmls v12.4s, v16.4s, v23.s[0]
+    fmls v13.4s, v17.4s, v23.s[0]
+    fmls v14.4s, v18.4s, v23.s[0]
+    fmls v15.4s, v19.4s, v23.s[0]
+
+    // k=1
+    add x14, x11, #64
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x14]
+    add x14, x10, #64
+    add x14, x14, x15
+    ldr s20, [x14]
+    ldr s21, [x14, #4]
+    ldr s22, [x14, #8]
+    ldr s23, [x14, #12]
+    fmls v0.4s, v16.4s, v20.s[0]
+    fmls v1.4s, v17.4s, v20.s[0]
+    fmls v2.4s, v18.4s, v20.s[0]
+    fmls v3.4s, v19.4s, v20.s[0]
+    fmls v4.4s, v16.4s, v21.s[0]
+    fmls v5.4s, v17.4s, v21.s[0]
+    fmls v6.4s, v18.4s, v21.s[0]
+    fmls v7.4s, v19.4s, v21.s[0]
+    fmls v8.4s, v16.4s, v22.s[0]
+    fmls v9.4s, v17.4s, v22.s[0]
+    fmls v10.4s, v18.4s, v22.s[0]
+    fmls v11.4s, v19.4s, v22.s[0]
+    fmls v12.4s, v16.4s, v23.s[0]
+    fmls v13.4s, v17.4s, v23.s[0]
+    fmls v14.4s, v18.4s, v23.s[0]
+    fmls v15.4s, v19.4s, v23.s[0]
+
+    // k=2
+    add x14, x11, #128
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x14]
+    add x14, x10, #128
+    add x14, x14, x15
+    ldr s20, [x14]
+    ldr s21, [x14, #4]
+    ldr s22, [x14, #8]
+    ldr s23, [x14, #12]
+    fmls v0.4s, v16.4s, v20.s[0]
+    fmls v1.4s, v17.4s, v20.s[0]
+    fmls v2.4s, v18.4s, v20.s[0]
+    fmls v3.4s, v19.4s, v20.s[0]
+    fmls v4.4s, v16.4s, v21.s[0]
+    fmls v5.4s, v17.4s, v21.s[0]
+    fmls v6.4s, v18.4s, v21.s[0]
+    fmls v7.4s, v19.4s, v21.s[0]
+    fmls v8.4s, v16.4s, v22.s[0]
+    fmls v9.4s, v17.4s, v22.s[0]
+    fmls v10.4s, v18.4s, v22.s[0]
+    fmls v11.4s, v19.4s, v22.s[0]
+    fmls v12.4s, v16.4s, v23.s[0]
+    fmls v13.4s, v17.4s, v23.s[0]
+    fmls v14.4s, v18.4s, v23.s[0]
+    fmls v15.4s, v19.4s, v23.s[0]
+
+    // k=3
+    add x14, x11, #192
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x14]
+    add x14, x10, #192
+    add x14, x14, x15
+    ldr s20, [x14]
+    ldr s21, [x14, #4]
+    ldr s22, [x14, #8]
+    ldr s23, [x14, #12]
+    fmls v0.4s, v16.4s, v20.s[0]
+    fmls v1.4s, v17.4s, v20.s[0]
+    fmls v2.4s, v18.4s, v20.s[0]
+    fmls v3.4s, v19.4s, v20.s[0]
+    fmls v4.4s, v16.4s, v21.s[0]
+    fmls v5.4s, v17.4s, v21.s[0]
+    fmls v6.4s, v18.4s, v21.s[0]
+    fmls v7.4s, v19.4s, v21.s[0]
+    fmls v8.4s, v16.4s, v22.s[0]
+    fmls v9.4s, v17.4s, v22.s[0]
+    fmls v10.4s, v18.4s, v22.s[0]
+    fmls v11.4s, v19.4s, v22.s[0]
+    fmls v12.4s, v16.4s, v23.s[0]
+    fmls v13.4s, v17.4s, v23.s[0]
+    fmls v14.4s, v18.4s, v23.s[0]
+    fmls v15.4s, v19.4s, v23.s[0]
+
+    // k=4
+    add x14, x11, #256
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x14]
+    add x14, x10, #256
+    add x14, x14, x15
+    ldr s20, [x14]
+    ldr s21, [x14, #4]
+    ldr s22, [x14, #8]
+    ldr s23, [x14, #12]
+    fmls v0.4s, v16.4s, v20.s[0]
+    fmls v1.4s, v17.4s, v20.s[0]
+    fmls v2.4s, v18.4s, v20.s[0]
+    fmls v3.4s, v19.4s, v20.s[0]
+    fmls v4.4s, v16.4s, v21.s[0]
+    fmls v5.4s, v17.4s, v21.s[0]
+    fmls v6.4s, v18.4s, v21.s[0]
+    fmls v7.4s, v19.4s, v21.s[0]
+    fmls v8.4s, v16.4s, v22.s[0]
+    fmls v9.4s, v17.4s, v22.s[0]
+    fmls v10.4s, v18.4s, v22.s[0]
+    fmls v11.4s, v19.4s, v22.s[0]
+    fmls v12.4s, v16.4s, v23.s[0]
+    fmls v13.4s, v17.4s, v23.s[0]
+    fmls v14.4s, v18.4s, v23.s[0]
+    fmls v15.4s, v19.4s, v23.s[0]
+
+    // k=5
+    add x14, x11, #320
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x14]
+    add x14, x10, #320
+    add x14, x14, x15
+    ldr s20, [x14]
+    ldr s21, [x14, #4]
+    ldr s22, [x14, #8]
+    ldr s23, [x14, #12]
+    fmls v0.4s, v16.4s, v20.s[0]
+    fmls v1.4s, v17.4s, v20.s[0]
+    fmls v2.4s, v18.4s, v20.s[0]
+    fmls v3.4s, v19.4s, v20.s[0]
+    fmls v4.4s, v16.4s, v21.s[0]
+    fmls v5.4s, v17.4s, v21.s[0]
+    fmls v6.4s, v18.4s, v21.s[0]
+    fmls v7.4s, v19.4s, v21.s[0]
+    fmls v8.4s, v16.4s, v22.s[0]
+    fmls v9.4s, v17.4s, v22.s[0]
+    fmls v10.4s, v18.4s, v22.s[0]
+    fmls v11.4s, v19.4s, v22.s[0]
+    fmls v12.4s, v16.4s, v23.s[0]
+    fmls v13.4s, v17.4s, v23.s[0]
+    fmls v14.4s, v18.4s, v23.s[0]
+    fmls v15.4s, v19.4s, v23.s[0]
+
+    // k=6
+    add x14, x11, #384
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x14]
+    add x14, x10, #384
+    add x14, x14, x15
+    ldr s20, [x14]
+    ldr s21, [x14, #4]
+    ldr s22, [x14, #8]
+    ldr s23, [x14, #12]
+    fmls v0.4s, v16.4s, v20.s[0]
+    fmls v1.4s, v17.4s, v20.s[0]
+    fmls v2.4s, v18.4s, v20.s[0]
+    fmls v3.4s, v19.4s, v20.s[0]
+    fmls v4.4s, v16.4s, v21.s[0]
+    fmls v5.4s, v17.4s, v21.s[0]
+    fmls v6.4s, v18.4s, v21.s[0]
+    fmls v7.4s, v19.4s, v21.s[0]
+    fmls v8.4s, v16.4s, v22.s[0]
+    fmls v9.4s, v17.4s, v22.s[0]
+    fmls v10.4s, v18.4s, v22.s[0]
+    fmls v11.4s, v19.4s, v22.s[0]
+    fmls v12.4s, v16.4s, v23.s[0]
+    fmls v13.4s, v17.4s, v23.s[0]
+    fmls v14.4s, v18.4s, v23.s[0]
+    fmls v15.4s, v19.4s, v23.s[0]
+
+    // k=7
+    add x14, x11, #448
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x14]
+    add x14, x10, #448
+    add x14, x14, x15
+    ldr s20, [x14]
+    ldr s21, [x14, #4]
+    ldr s22, [x14, #8]
+    ldr s23, [x14, #12]
+    fmls v0.4s, v16.4s, v20.s[0]
+    fmls v1.4s, v17.4s, v20.s[0]
+    fmls v2.4s, v18.4s, v20.s[0]
+    fmls v3.4s, v19.4s, v20.s[0]
+    fmls v4.4s, v16.4s, v21.s[0]
+    fmls v5.4s, v17.4s, v21.s[0]
+    fmls v6.4s, v18.4s, v21.s[0]
+    fmls v7.4s, v19.4s, v21.s[0]
+    fmls v8.4s, v16.4s, v22.s[0]
+    fmls v9.4s, v17.4s, v22.s[0]
+    fmls v10.4s, v18.4s, v22.s[0]
+    fmls v11.4s, v19.4s, v22.s[0]
+    fmls v12.4s, v16.4s, v23.s[0]
+    fmls v13.4s, v17.4s, v23.s[0]
+    fmls v14.4s, v18.4s, v23.s[0]
+    fmls v15.4s, v19.4s, v23.s[0]
+
+    // k=8
+    add x14, x11, #512
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x14]
+    add x14, x10, #512
+    add x14, x14, x15
+    ldr s20, [x14]
+    ldr s21, [x14, #4]
+    ldr s22, [x14, #8]
+    ldr s23, [x14, #12]
+    fmls v0.4s, v16.4s, v20.s[0]
+    fmls v1.4s, v17.4s, v20.s[0]
+    fmls v2.4s, v18.4s, v20.s[0]
+    fmls v3.4s, v19.4s, v20.s[0]
+    fmls v4.4s, v16.4s, v21.s[0]
+    fmls v5.4s, v17.4s, v21.s[0]
+    fmls v6.4s, v18.4s, v21.s[0]
+    fmls v7.4s, v19.4s, v21.s[0]
+    fmls v8.4s, v16.4s, v22.s[0]
+    fmls v9.4s, v17.4s, v22.s[0]
+    fmls v10.4s, v18.4s, v22.s[0]
+    fmls v11.4s, v19.4s, v22.s[0]
+    fmls v12.4s, v16.4s, v23.s[0]
+    fmls v13.4s, v17.4s, v23.s[0]
+    fmls v14.4s, v18.4s, v23.s[0]
+    fmls v15.4s, v19.4s, v23.s[0]
+
+    // k=9
+    add x14, x11, #576
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x14]
+    add x14, x10, #576
+    add x14, x14, x15
+    ldr s20, [x14]
+    ldr s21, [x14, #4]
+    ldr s22, [x14, #8]
+    ldr s23, [x14, #12]
+    fmls v0.4s, v16.4s, v20.s[0]
+    fmls v1.4s, v17.4s, v20.s[0]
+    fmls v2.4s, v18.4s, v20.s[0]
+    fmls v3.4s, v19.4s, v20.s[0]
+    fmls v4.4s, v16.4s, v21.s[0]
+    fmls v5.4s, v17.4s, v21.s[0]
+    fmls v6.4s, v18.4s, v21.s[0]
+    fmls v7.4s, v19.4s, v21.s[0]
+    fmls v8.4s, v16.4s, v22.s[0]
+    fmls v9.4s, v17.4s, v22.s[0]
+    fmls v10.4s, v18.4s, v22.s[0]
+    fmls v11.4s, v19.4s, v22.s[0]
+    fmls v12.4s, v16.4s, v23.s[0]
+    fmls v13.4s, v17.4s, v23.s[0]
+    fmls v14.4s, v18.4s, v23.s[0]
+    fmls v15.4s, v19.4s, v23.s[0]
+
+    // k=10
+    add x14, x11, #640
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x14]
+    add x14, x10, #640
+    add x14, x14, x15
+    ldr s20, [x14]
+    ldr s21, [x14, #4]
+    ldr s22, [x14, #8]
+    ldr s23, [x14, #12]
+    fmls v0.4s, v16.4s, v20.s[0]
+    fmls v1.4s, v17.4s, v20.s[0]
+    fmls v2.4s, v18.4s, v20.s[0]
+    fmls v3.4s, v19.4s, v20.s[0]
+    fmls v4.4s, v16.4s, v21.s[0]
+    fmls v5.4s, v17.4s, v21.s[0]
+    fmls v6.4s, v18.4s, v21.s[0]
+    fmls v7.4s, v19.4s, v21.s[0]
+    fmls v8.4s, v16.4s, v22.s[0]
+    fmls v9.4s, v17.4s, v22.s[0]
+    fmls v10.4s, v18.4s, v22.s[0]
+    fmls v11.4s, v19.4s, v22.s[0]
+    fmls v12.4s, v16.4s, v23.s[0]
+    fmls v13.4s, v17.4s, v23.s[0]
+    fmls v14.4s, v18.4s, v23.s[0]
+    fmls v15.4s, v19.4s, v23.s[0]
+
+    // k=11
+    add x14, x11, #704
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x14]
+    add x14, x10, #704
+    add x14, x14, x15
+    ldr s20, [x14]
+    ldr s21, [x14, #4]
+    ldr s22, [x14, #8]
+    ldr s23, [x14, #12]
+    fmls v0.4s, v16.4s, v20.s[0]
+    fmls v1.4s, v17.4s, v20.s[0]
+    fmls v2.4s, v18.4s, v20.s[0]
+    fmls v3.4s, v19.4s, v20.s[0]
+    fmls v4.4s, v16.4s, v21.s[0]
+    fmls v5.4s, v17.4s, v21.s[0]
+    fmls v6.4s, v18.4s, v21.s[0]
+    fmls v7.4s, v19.4s, v21.s[0]
+    fmls v8.4s, v16.4s, v22.s[0]
+    fmls v9.4s, v17.4s, v22.s[0]
+    fmls v10.4s, v18.4s, v22.s[0]
+    fmls v11.4s, v19.4s, v22.s[0]
+    fmls v12.4s, v16.4s, v23.s[0]
+    fmls v13.4s, v17.4s, v23.s[0]
+    fmls v14.4s, v18.4s, v23.s[0]
+    fmls v15.4s, v19.4s, v23.s[0]
+
+    // k=12
+    add x14, x11, #768
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x14]
+    add x14, x10, #768
+    add x14, x14, x15
+    ldr s20, [x14]
+    ldr s21, [x14, #4]
+    ldr s22, [x14, #8]
+    ldr s23, [x14, #12]
+    fmls v0.4s, v16.4s, v20.s[0]
+    fmls v1.4s, v17.4s, v20.s[0]
+    fmls v2.4s, v18.4s, v20.s[0]
+    fmls v3.4s, v19.4s, v20.s[0]
+    fmls v4.4s, v16.4s, v21.s[0]
+    fmls v5.4s, v17.4s, v21.s[0]
+    fmls v6.4s, v18.4s, v21.s[0]
+    fmls v7.4s, v19.4s, v21.s[0]
+    fmls v8.4s, v16.4s, v22.s[0]
+    fmls v9.4s, v17.4s, v22.s[0]
+    fmls v10.4s, v18.4s, v22.s[0]
+    fmls v11.4s, v19.4s, v22.s[0]
+    fmls v12.4s, v16.4s, v23.s[0]
+    fmls v13.4s, v17.4s, v23.s[0]
+    fmls v14.4s, v18.4s, v23.s[0]
+    fmls v15.4s, v19.4s, v23.s[0]
+
+    // k=13
+    add x14, x11, #832
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x14]
+    add x14, x10, #832
+    add x14, x14, x15
+    ldr s20, [x14]
+    ldr s21, [x14, #4]
+    ldr s22, [x14, #8]
+    ldr s23, [x14, #12]
+    fmls v0.4s, v16.4s, v20.s[0]
+    fmls v1.4s, v17.4s, v20.s[0]
+    fmls v2.4s, v18.4s, v20.s[0]
+    fmls v3.4s, v19.4s, v20.s[0]
+    fmls v4.4s, v16.4s, v21.s[0]
+    fmls v5.4s, v17.4s, v21.s[0]
+    fmls v6.4s, v18.4s, v21.s[0]
+    fmls v7.4s, v19.4s, v21.s[0]
+    fmls v8.4s, v16.4s, v22.s[0]
+    fmls v9.4s, v17.4s, v22.s[0]
+    fmls v10.4s, v18.4s, v22.s[0]
+    fmls v11.4s, v19.4s, v22.s[0]
+    fmls v12.4s, v16.4s, v23.s[0]
+    fmls v13.4s, v17.4s, v23.s[0]
+    fmls v14.4s, v18.4s, v23.s[0]
+    fmls v15.4s, v19.4s, v23.s[0]
+
+    // k=14
+    add x14, x11, #896
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x14]
+    add x14, x10, #896
+    add x14, x14, x15
+    ldr s20, [x14]
+    ldr s21, [x14, #4]
+    ldr s22, [x14, #8]
+    ldr s23, [x14, #12]
+    fmls v0.4s, v16.4s, v20.s[0]
+    fmls v1.4s, v17.4s, v20.s[0]
+    fmls v2.4s, v18.4s, v20.s[0]
+    fmls v3.4s, v19.4s, v20.s[0]
+    fmls v4.4s, v16.4s, v21.s[0]
+    fmls v5.4s, v17.4s, v21.s[0]
+    fmls v6.4s, v18.4s, v21.s[0]
+    fmls v7.4s, v19.4s, v21.s[0]
+    fmls v8.4s, v16.4s, v22.s[0]
+    fmls v9.4s, v17.4s, v22.s[0]
+    fmls v10.4s, v18.4s, v22.s[0]
+    fmls v11.4s, v19.4s, v22.s[0]
+    fmls v12.4s, v16.4s, v23.s[0]
+    fmls v13.4s, v17.4s, v23.s[0]
+    fmls v14.4s, v18.4s, v23.s[0]
+    fmls v15.4s, v19.4s, v23.s[0]
+
+    // k=15
+    add x14, x11, #960
+    ld1 {v16.4s, v17.4s, v18.4s, v19.4s}, [x14]
+    add x14, x10, #960
+    add x14, x14, x15
+    ldr s20, [x14]
+    ldr s21, [x14, #4]
+    ldr s22, [x14, #8]
+    ldr s23, [x14, #12]
+    fmls v0.4s, v16.4s, v20.s[0]
+    fmls v1.4s, v17.4s, v20.s[0]
+    fmls v2.4s, v18.4s, v20.s[0]
+    fmls v3.4s, v19.4s, v20.s[0]
+    fmls v4.4s, v16.4s, v21.s[0]
+    fmls v5.4s, v17.4s, v21.s[0]
+    fmls v6.4s, v18.4s, v21.s[0]
+    fmls v7.4s, v19.4s, v21.s[0]
+    fmls v8.4s, v16.4s, v22.s[0]
+    fmls v9.4s, v17.4s, v22.s[0]
+    fmls v10.4s, v18.4s, v22.s[0]
+    fmls v11.4s, v19.4s, v22.s[0]
+    fmls v12.4s, v16.4s, v23.s[0]
+    fmls v13.4s, v17.4s, v23.s[0]
+    fmls v14.4s, v18.4s, v23.s[0]
+    fmls v15.4s, v19.4s, v23.s[0]
+
+    // Store updated P
+    lsl x14, x13, #6
+    add x14, x12, x14
+    st1 {v0.4s, v1.4s, v2.4s, v3.4s}, [x14], #64
+    st1 {v4.4s, v5.4s, v6.4s, v7.4s}, [x14], #64
+    st1 {v8.4s, v9.4s, v10.4s, v11.4s}, [x14], #64
+    st1 {v12.4s, v13.4s, v14.4s, v15.4s}, [x14]
+
+    add x13, x13, #4
+    b .L_Loop_c_16
+
+.L_End_c_16:
+    add x9, x9, #1
+    b .L_Loop_i_16
+
+.L_End_i_16:
+    add x8, x8, #1
+    b .L_Loop_j_16
+
+.L_End_16:
+    // Restore callee-saved registers
+    ldp x23, x24, [sp], #16
+    ldp x21, x22, [sp], #16
+    ldp x19, x20, [sp], #16
+    ret
+    .cfi_endproc
+    .size cholesky_rank16_update, .-cholesky_rank16_update
+
     .section .note.GNU-stack,"",@progbits
