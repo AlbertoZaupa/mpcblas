@@ -57,8 +57,6 @@ void add_identity(f32* P, u64 n, u64 TH) {
     }
 }
 
-// Reference Triple Loop Cholesky for Tiled Format with TH = 8 or 16
-// Computes L such that L * L^T = P.
 void cholesky_reference(f32* L, f32* P, u64 n, u64 th) {
     for (u64 i = 0; i < n; ++i) {
         for (u64 j = 0; j <= i; ++j) {
@@ -81,4 +79,8 @@ void cholesky_reference(f32* L, f32* P, u64 n, u64 th) {
             }
         }
     }
+}
+
+void trsm_right_reference(f32* B, f32* X, f32* L, u64 n, u64 m, u64 th) {
+
 }
