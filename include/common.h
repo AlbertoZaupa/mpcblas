@@ -14,6 +14,8 @@ extern "C" {
 #include <cholesky.h>
 #include <identity.h>
 #include <trsm.h>
+#include <zero.h>
+#include <pinv.h>
 
 void mask_out_upper_triangular_part(f32* L, u64 n, u64 th);
 u64 to_tiled_idx(u64 th, u64 ncols, u64 row, u64 col);

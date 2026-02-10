@@ -19,7 +19,7 @@ In particular, the executbles/scripts currently provided are:
 - fma_mv: Measures performance of matrix-vector fused-multiply-add routines.
 - test.py: checks correctness of the cholesky factorization and times it on matrices of different sizes.
 
-In the corresponding source files one can find a description of the parameters that the utilities listed above may accept.
+In the corresponding source files one can find a description of the parameters that the utilities listed above may accept. It is important to read these sources because some of the arguments to the executables are passed in the log2 domain.
 
 # BASIC PROJECT LAYOUT
 Most of the code is found in the "src" folder. The key numerical linear algebra routines are implemented in src/asm, which is further subdivided according to CPU target architecture (i.e. armv8, x86-64 avx2, and more to come), and target toolchain (i.e. compiler + os). 
