@@ -116,6 +116,7 @@ int main(int argc, char** argv) {
     // Flops: n^3 / 3
     // "cholesky requires n^3/3 flops" (User prompt).
     f64 ops = (f64)n * n * n / 3.0;
+    std::cout << "Average time: " << avg_time_ns / 1e3 << " us\n";
     std::cout << "Estimated GFLOPS / s: " << ops / avg_time_ns << "\n";
 
     return 0;

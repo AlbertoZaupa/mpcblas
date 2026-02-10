@@ -190,6 +190,7 @@ i32 main(i32 argc, char** argv) {
 
     f64 avg_time_ns = chrono::duration<f64, std::nano>(end - start).count() / nreps;
     u64 nfmas = rows*cols;
+    std::cout << "Average time: " << avg_time_ns / 1e3 << " us\n";
     std::cout << "Estimated Gfma/s of " << fma_mv_names[fma_mv_id] <<": " << nfmas / avg_time_ns << "\n";
 
 }

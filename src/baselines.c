@@ -82,5 +82,16 @@ void cholesky_reference(f32* L, f32* P, u64 n, u64 th) {
 }
 
 void trsm_right_reference(f32* B, f32* X, f32* L, u64 n, u64 m, u64 th) {
-
+    // Solves X L^T = B via forward substitution (column j from 0 to m-1).
+    // L is m x m lower-triangular Cholesky factor (tiled, diag stores 1/L_jj).
+    // B, X are n x m (tiled with tile height th, m columns).
+    for (u64 j = 0; j < m; j++) {
+        for (u64 i = 0; i < n; i++) {
+            f32 sum = B[to_tiled_idx(th, m, i, j)];
+            for (u64 k = 0; k < j; k++) {
+                sum -= X[to_tiled_idx(th, m, i, k)] * L[to_tiled_idx(th, m, j, k)];
+            }
+            X[to_tiled_idx(th, m, i, j)] = sum * L[to_tiled_idx(th, m, j, j)];
+        }
+    }
 }

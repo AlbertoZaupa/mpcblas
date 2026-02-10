@@ -121,7 +121,8 @@ i32 main(i32 argc, char** argv) {
     auto end = chrono::high_resolution_clock::now();
 
     f64 avg_time_ns = chrono::duration<f64, std::nano>(end - start).count() / nreps;
-    u32 nfmas = n*m*k;
+    u64 nfmas = n*m*k;
+    std::cout << "Average time: " << avg_time_ns / 1e3 << " us\n"; 
     std::cout << "Estimated Gfma/s: " << nfmas / avg_time_ns << "\n";
     
     
