@@ -12,7 +12,9 @@ const char* fma_mv_names[] = {
     "fma_mv_t_th8",
     "fma_mv_n_th8_r32",
     "fma_mv_n_th8_r24",
-    "fma_mv_n_th8_r16"
+    "fma_mv_n_th8_r16",
+    "fma_mv_n_th16_r32",
+    "fma_mv_t_th16"
 };
 
 void printUsage(const char* progName) {
@@ -137,6 +139,16 @@ i32 main(i32 argc, char** argv) {
             fma_mv = fma_mv_n_th8_r16;
             fma_mv_baseline = fma_mv_n_baseline;
             break;
+        case 7:
+            fma_mv = fma_mv_n_th16_r32;
+            fma_mv_baseline = fma_mv_n_baseline;
+            tile_height = 16;
+            break;
+        case 8:
+            fma_mv = fma_mv_t_th16;
+            fma_mv_baseline = fma_mv_t_baseline;
+            tile_height = 16;
+            break;
         default:
             std::cerr << "Unknown fma_mv ID: " << fma_mv_id << "\n";
             exit(1);
@@ -171,7 +183,7 @@ i32 main(i32 argc, char** argv) {
 
         // Result dimension depends on routine. 
         // n routines -> rows. t routines -> cols.
-        u64 res_dim = (fma_mv_id == 0 || fma_mv_id == 3) ? cols : rows;
+        u64 res_dim = (fma_mv_id == 0 || fma_mv_id == 3 || fma_mv_id == 8) ? cols : rows;
         i32 mismatch_idx;
         if ((mismatch_idx = equal_within_tol(y_cmp, y, res_dim)) >= 0) {
             std::cerr << "\nCorrectness check failed for " << fma_mv_names[fma_mv_id] << "\n";
