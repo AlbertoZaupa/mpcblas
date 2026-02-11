@@ -14,7 +14,7 @@ struct KernelInfo {
 };
 
 KernelInfo kernels[] = {
-    {"NT 8x8 (TH=8)",          fma_mm_nt,         8, 8, 8},
+    {"NT 8x8 (TH=8)",          fma_mm_nt_8x8_th8, 8, 8, 8},
     {"NT 16x4 (TH=16)",        fma_mm_nt_16x4_th16, 16, 16, 4},
 };
 const int NUM_KERNELS = sizeof(kernels) / sizeof(kernels[0]);

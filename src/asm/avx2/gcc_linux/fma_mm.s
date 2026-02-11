@@ -1,8 +1,8 @@
 .section .text
-    .global fma_mm_nt
-    .type fma_mm_nt, @function
+    .global fma_mm_nt_8x8_th8
+    .type fma_mm_nt_8x8_th8, @function
 
-fma_mm_nt:
+fma_mm_nt_8x8_th8:
     # rdi = C
     # rsi = A
     # rdx = B (to be transposed during operation)
@@ -157,7 +157,7 @@ fma_mm_nt:
     vzeroupper
     ret
 
-    .size fma_mm_nt, .-fma_mm_nt
+    .size fma_mm_nt_8x8_th8, .-fma_mm_nt_8x8_th8
 
 # ============================================================================
 # 16×4 Microkernel for TH=16 storage

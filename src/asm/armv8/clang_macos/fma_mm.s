@@ -1,12 +1,12 @@
 .text
-    .globl _fma_mm_nt
+    .globl _fma_mm_nt_8x8_th8
     .globl _fma_mm_nt_16x4_th16
     .p2align 2
 
 _fma_mm_nt_16x4_th16:
     ret
 
-_fma_mm_nt:
+_fma_mm_nt_8x8_th8:
     // C += A * B'
     // Registers mapping: x0=C, x1=A, x2=B, x3=n, x4=m, x5=k
 

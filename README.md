@@ -1,38 +1,65 @@
 # SCOPE
 This project implements a set of basic linear algebraic routines that are
 designed to maximize performance on modern CPUs (i.e. vectorized, pipelined,
-superscalar, out-of-order execution architectures) and on FP32 matrices that are
-small enough to fit in L1 cache, or possibly of size that sits at the frontier of L1
-cache dimension.
+superscalar, out-of-order execution architectures) and on matrices that are
+small enough to fit in L1. Performance should be OK for matrices that fit in L2 cache.
 
 # MATRIX DATA LAYOUT
-All routines assume that matrices are stored in a tiled format, where a matrix A nxm is stored as a sequence of tiles A = [a1; a2; ...; ak], with each tile being THxm, and stored in column-major order. TH is the "tile height", and right now most (although not all) code assumes TH=8. It is also assumed that the number of rows and columns are multiples of TH.
+All routines assume that matrices are stored in a tiled format, where a matrix A nxm is stored as a sequence of tiles A = [a1; a2; ...; ak], with each tile being THxm, and stored in column-major order. TH is the "tile height", and right now most (although not all) code assumes TH=16. It is also assumed that the number of rows and columns are multiples of TH.
 
-We also employ a specific convention for (invertible) triangular matrices. We store the inverse of the diagonal elements, in order to accelerate triangular solve routines by eliminating division. An example are lower-triangular Cholesky factors.
-
-# CORE UTILITIES
-The codebase provides a few simple executables/scripts that can be used to probe CPU capabilities (GFLOPS/GFMAs per sec., memory bandwidth at different levels of cache hierarchy), and to measure performance of the linear algebraic routines.
-In particular, the executbles/scripts currently provided are:
-- fptp: Tries to estimate peak theoretical GFMAs/s.
-- membw: Estimates memory bandwidth by repeatedly reading an array of specified size.
-- fma_mm: Measures performance of matrix fused-multiply-add routines.
-- fma_mv: Measures performance of matrix-vector fused-multiply-add routines.
-- test.py: checks correctness of the cholesky factorization and times it on matrices of different sizes.
-
-In the corresponding source files one can find a description of the parameters that the utilities listed above may accept. It is important to read these sources because some of the arguments to the executables are passed in the log2 domain.
+We also employ a specific convention for (invertible) triangular matrices. We store the inverse of the diagonal elements, in order to accelerate triangular solve routines by eliminating division.
 
 # BASIC PROJECT LAYOUT
-Most of the code is found in the "src" folder. The key numerical linear algebra routines are implemented in src/asm, which is further subdivided according to CPU target architecture (i.e. armv8, x86-64 avx2, and more to come), and target toolchain (i.e. compiler + os). 
+Most of the code is found in the "src" folder. The key numerical linear algebra routines are implemented in src/asm, which is further subdivided according to CPU target architecture (i.e. armv8 neon, x86-64 avx2, and more to come), and target toolchain (i.e. compiler + os). Some kernels are also implemented using compiler intrinsics, and they can be found in src/intrins.
 
-# MAIN ROUTINES AND NAMING CONVENTION
-The main routines implemented right now are:
-- fma_mv: different flavours of matrix-vector fused multiply-add routines. They perform operations like y += A * x. The naming convention is "fma_mv_$T_th$TH_r$R_c$C", where:
-- - $T is either "n" (non-transpose) or "t" (transpose), and it specified whether the operation is y += A * x or y += A^T * x.
-- - $TH is the tile height, i.e. the number of rows in each tile of A.
-- - $R (optional) imposes an assumption on the number of rows in A (when $T = "n") or in A.T (when $T = "t"). Namely, if $R = r, then the number of rows of the matrix is a multiple of $r.
-- - $C (optional) imposes an assumption on the number of columns in A (when $T = "n") or in A.T (when $T = "t"). Namely, if $C = c, then the number of columns of the matrix is a multiple of $c.
-- fma_mm: different flavours of matrix-matrix fused multiply-add routines. They perform operations like C += A * B. Right now the only operation implemented is C += A * B.T, where both A and B are stored in the tiled format, with TH = 8.
+# AVAILABLE ROUTINES
+We currently support the following routines:
+- matrix-vector fused multiply-add operations, where we compute y += A x (fma_mv). We support both y += A x and y += A' x.
+- matrix-matrix fused multiply-add operations, that is C += A B. (fma_mm) We currently only support the variant where B is transposed.
+- cholesky factorization, where a symmetric positive definite matrix P is factorized as L L', with L lower triangular (cholesky).
+- triangular solve routines, that solve linear systems A X = B (trsm). We currently only support the variant X A = B, where A = L', that is where the coefficient matrix is the transpose of a lower triangular matrix.
+- inversion of symmetric positive definite matrices (spdinv).
+
+Note that the signature of a routine includes a label of the form "th$TH", which specifies that the code will interpret the operands and the result as being stored with TH=$TH. Unless otherwise specified through special labels in the function signature, the label "th$TH" also implies that the routine assumes all dimensions of the imput matrices to be multiples of $TH. 
+
+# MORE ON NAMING CONVENTIONS
+We now give more details on the naming conventions used by different routines.
+
+fma_mv routines follow the naming convention "fma_mv_$T_th$TH_r$R_c$C", where:
+- $T is either "n" (non-transpose) or "t" (transpose), and it specified whether the operation is y += A * x or y += A^T * x.
+- $TH is the tile height, i.e. the number of rows in each tile of A.
+- $R (optional) imposes an assumption on the number of rows in A (when $T = "n") or in A.T (when $T = "t"). Namely, if $R = r, then the number of rows of the matrix is a multiple of $r.
+- $C (optional) imposes an assumption on the number of columns in A (when $T = "n") or in A.T (when $T = "t"). Namely, if $C = c, then the number of columns of the matrix is a multiple of $c.
+
+fma_mm routines follow the naming convention "fma_mv_$T1$T2_$d1x$d2_th$TH", where:
+- $T1 and $T2 are either 'n' or 't', and they denote whether A and B (respectively) are transposed or not during the operation.
+- $d1 and $d2 are the dimensions of the microkernel, that is the dimensions of the C blocks that are used for registers blocking.
+- $TH is the tile height.
+
+trsm routines follow the naming convention "trsm_$pos_$pattern_$T_th$TH", where:
+- $pos denotes whether in the linear system the coefficient matrix is found on the left or on the right of the variables matrix.
+- $T denotes whether the coefficient matrix should be transposed during the operation. For example, routines that solve X L' = B, where L is a lower triangular matrix, take as input a pointer to L and process the data in a way that allows them to work with L'. More details below.
+- $pattern denotes the sparsity pattern of the coefficient matrix. It can either be 'lower' or 'upper' (triangular). Note this parameter should be interpreted jointly with the $T parameter. For example, the routine trsm_right_lower_t_th16 solves the linear system X L' = B, where L' is upper triangular. Therefore $pattern specifies the sparsity pattern of the input "coefficient" matrix, before applying the operation specified by $T.
+- $TH is the tile height.
+
+spdinv and cholesky routines only have a label that specifies the tile height.
 
 # ON TRANSPOSED MATRICES
+In all cases, when a routine involves a transposition operation on a matrix here denoted by A (that is we perform compute with A') we assume that the routine receives as input A. Moreover, no explicit transposition will be performed, but rather the algorithm is adjusted to work with the given data layout of A. Indeed, given the chosen storage format, if a routine receives A as input but it needs to process A', it can simply assume that it's input is actually A', stored in a layout where A' = [a1 a2 ... ak], that is A' is stored as the horizontal stacking of vertical tiles ai, which are stored in row-major format. The number of vertical tiles is going to be equal to n / TH (where n is the number of rows of A), and each tile is m x TH (with m being the number of columns of A).
 
-In all cases, when a routine involves a transposition operation on a matrix here denoted by A (that is we perform compute with A.T) we assume that the routine receives as input A. Moreover, no explicit transposition will be performed, but rather the algorithm is adjusted to work with the given data layout of A-T. Indeed, given the chosen data layout, if a routine receives A as input, but it needs to process A.T, it simply needs to assume that it's input is actually A.T, stored in a data layout where A.T = [a1 a2 ... ak], that is A.T is in a row-tiled format. The number of vertical tiles is going to be equal to n / TH (where n is the number of rows of A), and each tile is m x TH (with m being the number of columns of A), stored in row-major format.
+# TESTING AND TIMING UTILITIES
+The codebase provides a few simple executables/scripts that can be used to probe CPU capabilities (GFLOPS/GFMAs per sec., memory bandwidth at different levels of cache hierarchy), and to measure performance of the linear algebraic routines.
+
+In particular, the executbles/scripts currently provided are:
+- build/fptp.out: Tries to estimate peak theoretical GFMAs/s.
+- build/membw.out: Estimates memory bandwidth by repeatedly reading an array of specified size.
+- build/fma_mm.out: Measures performance and correctness of matrix fused-multiply-add routines.
+- build/fma_mv.out: Measures performance and correctness of matrix-vector fused-multiply-add routines.
+- build/cholesky.out: Measures performance and correctness of cholesky routines.
+- build/trsm.out: Measures performance and correctness of trsm routines.
+- build/spdinv.out: Measures performance and correctness of spdinv routines.
+- build/sdpinv_UUt.out: Measures performance and correctness of a matmul kernel that computes the product between an upper triangular matrix and it's transpose. This kernel is used in the implementation of spdinv.
+- build/testrunner.out: Runs a series of tests to check correctness of various routines and utilities.
+- test.py: checks correctness of the cholesky factorization and times it on matrices of different sizes.
+
+In the corresponding source files (found within the test/ and test/probe folders, except for test.py which is in the root folder) one can find a description of the parameters that the utilities listed above may accept. It is important to read these sources because some of the arguments to the executables are passed in the log2 domain.

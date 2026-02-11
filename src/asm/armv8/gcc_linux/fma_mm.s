@@ -1,7 +1,7 @@
 .section .text
-    .global fma_mm_nt
+    .global fma_mm_nt_8x8_th8
     .global fma_mm_nt_16x4_th16
-    .type fma_mm_nt, %function
+    .type fma_mm_nt_8x8_th8, %function
 
 fma_mm_nt_16x4_th16:
     ret
@@ -15,7 +15,7 @@ fma_mm_nt_16x4_th16:
 // x4 = m
 // x5 = k
 
-fma_mm_nt:
+fma_mm_nt_8x8_th8:
     // Calculate barrier for C: C_end = C_ptr + n * m * 4
     mul x6, x3, x4      // x6 = n * m
     lsl x6, x6, #2      // x6 = (n * m) * sizeof(float)
@@ -172,5 +172,5 @@ fma_mm_nt:
     b.ne .RowloopA
 
     ret
-    .size fma_mm_nt, .-fma_mm_nt
+    .size fma_mm_nt_8x8_th8, .-fma_mm_nt_8x8_th8
     .size fma_mm_nt_16x4_th16, .-fma_mm_nt_16x4_th16
