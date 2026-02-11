@@ -412,7 +412,7 @@ trsm_cholesky_th8:
     .size trsm_cholesky_th8, .-trsm_cholesky_th8
 
 # ============================================================================
-# trsm_right_16x16_th16(L_diag, P_panel, L_panel, nb, TS)
+# trsm_right_lower_t_16x16_th16(L_diag, P_panel, L_panel, nb, TS)
 # TRSM for TH=16 blocks with 4-column blocking
 # rdi = L_diag (diagonal block with inverse diagonals)
 # rsi = P_panel (input panel)
@@ -420,10 +420,10 @@ trsm_cholesky_th8:
 # rcx = nb (number of blocks)
 # r8 = TS (tile stride in floats)
 # ============================================================================
-    .global trsm_right_16x16_th16
-    .type trsm_right_16x16_th16, @function
+    .global trsm_right_lower_t_16x16_th16
+    .type trsm_right_lower_t_16x16_th16, @function
 
-trsm_right_16x16_th16:
+trsm_right_lower_t_16x16_th16:
     # r9 = TS in bytes
     movq %r8, %r9
     shl $2, %r9    
@@ -1144,5 +1144,5 @@ trsm_right_16x16_th16:
     vzeroupper
     ret
 
-    .size trsm_right_16x16_th16, .-trsm_right_16x16_th16
+    .size trsm_right_lower_t_16x16_th16, .-trsm_right_lower_t_16x16_th16
     .section .note.GNU-stack,"",@progbits

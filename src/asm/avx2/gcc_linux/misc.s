@@ -325,4 +325,47 @@ materialize_identity_th16:
     ret
     .size materialize_identity_th16, .-materialize_identity_th16
 
+# ============================================================================
+# zero_64(f32* dst, u64 n)
+#
+# Zeroes out n f32 elements at dst.
+# n must be a multiple of 64 (we zero-out 256 bytes at a time).
+#
+# Arguments:
+#   rdi = f32* dst
+#   rsi = u64  n   (number of f32 elements)
+# ============================================================================
+
+.section .text
+    .global zero_64
+    .type zero_64, @function
+
+zero_64:
+    # Convert element count to byte count
+    shlq $2, %rsi               # rsi = n * 4 (bytes)
+    addq %rdi, %rsi             # rsi = dst + n*4 = end pointer
+
+    # Zero out ymm0
+    vxorps %ymm0, %ymm0, %ymm0
+
+    .p2align 4
+.Lzero_loop:
+    # Iteration 1: 256 bytes
+    vmovups %ymm0,   0(%rdi)
+    vmovups %ymm0,  32(%rdi)
+    vmovups %ymm0,  64(%rdi)
+    vmovups %ymm0,  96(%rdi)
+    vmovups %ymm0, 128(%rdi)
+    vmovups %ymm0, 160(%rdi)
+    vmovups %ymm0, 192(%rdi)
+    vmovups %ymm0, 224(%rdi)
+
+    addq $256, %rdi
+    cmpq %rsi, %rdi
+    jb .Lzero_loop
+
+    vzeroupper
+    ret
+
+    .size zero_64, .-zero_64
     .section .note.GNU-stack,"",@progbits

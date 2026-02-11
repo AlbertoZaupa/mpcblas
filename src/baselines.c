@@ -1,6 +1,5 @@
-#include <common.h>
+#include <misc.h>
 #include <math.h>
-#include <string.h>
 
 // y += A * x
 // A: rows x cols. Tiled (tile_height).
@@ -82,7 +81,7 @@ void cholesky_reference(f32* L, f32* P, u64 n, u64 th) {
     }
 }
 
-void trsm_right_reference(f32* B, f32* X, f32* L, u64 n, u64 m, u64 th) {
+void trsm_right_lower_t_reference(f32* B, f32* X, f32* L, u64 n, u64 m, u64 th) {
     // Solves X L^T = B via forward substitution (column j from 0 to m-1).
     // L is m x m lower-triangular Cholesky factor (tiled, diag stores 1/L_jj).
     // B, X are n x m (tiled with tile height th, m columns).
@@ -100,7 +99,7 @@ void trsm_right_reference(f32* B, f32* X, f32* L, u64 n, u64 m, u64 th) {
 // dst = U * U' where U is upper triangular (stored in TH-tiled format).
 // C[i,j] = sum_k U[i,k] * U[j,k]
 // U upper triangular: U[i,k] != 0 only when k >= i, U[j,k] != 0 only when k >= j.
-void pinv_UUt_reference(f32* dst, f32* U, u64 n, u64 th) {
+void spdinv_UUt_reference(f32* dst, f32* U, u64 n, u64 th) {
     for (u64 i = 0; i < n; i++) {
         for (u64 j = 0; j < n; j++) {
             f32 sum = 0.0f;
@@ -113,29 +112,29 @@ void pinv_UUt_reference(f32* dst, f32* U, u64 n, u64 th) {
     }
 }
 
-// Reference implementation of the full pinv routine.
+// Reference implementation of the full spdinv routine.
 // Computes dst = P^{-1} where P is symmetric positive definite.
 // Uses scratch buffer (tmp) which must be n*n floats, 64-byte aligned.
 // P is destroyed during the computation.
-void pinv_reference(f32* dst, f32* P, f32* tmp, u64 n, u64 th) {
+void spdinv_reference(f32* dst, f32* P, f32* tmp, u64 n, u64 th) {
     u64 nn = n * n;
 
     // Step 1: Cholesky factorization P = L L'
     // L goes into dst (zeroed first).
-    memset(dst, 0, nn * sizeof(f32));
+    for (u64 i=0; i<nn; ++i) dst[i] = 0.0f;
     cholesky_reference(dst, P, n, th);
 
     // Step 2: Solve X L' = I  =>  X = L^{-1}
     // Materialize identity into tmp, then solve into tmp.
     // We build identity manually in tiled format.
-    memset(tmp, 0, nn * sizeof(f32));
+    for (u64 i=0; i<nn; ++i) tmp[i] = 0.0f;
     for (u64 i = 0; i < n; i++) {
         tmp[to_tiled_idx(th, n, i, i)] = 1.0f;
     }
     // tmp = I, dst = L. Solve X L' = I => X into P (reuse as scratch)
-    trsm_right_reference(tmp, P, dst, n, n, th);
+    trsm_right_lower_t_reference(tmp, P, dst, n, n, th);
     // Now P = L^{-1} = X (an upper triangular matrix)
 
     // Step 3: dst = X * X' = P^{-1}
-    pinv_UUt_reference(dst, P, n, th);
+    spdinv_UUt_reference(dst, P, n, th);
 }

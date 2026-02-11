@@ -1,22 +1,9 @@
-/*
- * trsm.cpp – Benchmark and correctness test for trsm_right (X L' = B).
- *
- * Parameters (all in log2 scale unless noted):
- *   --n  <uint>   (log2 of) number of rows of the system
- *   --m  <uint>   (log2 of) number of columns in B
- *   --nreps <uint> (log2 of) number of repetitions for timing
- *   --check <0/1>  Enable correctness check (0=off, 1=on)
- *   --th <uint>    Tile height (only 16 supported right now)
- *   --help         Show usage
- */
-
 #include <chrono>
 #include <iostream>
 #include <cstring>
 #include <cmath>
-#include <common.h>
+#include <linalg.h>
 #include <utils.h>
-#include <mempool.h>
 
 using namespace std;
 
@@ -78,7 +65,7 @@ int main(int argc, char** argv) {
     }
 
     // Function pointer for dispatch (currently only th16)
-    void (*trsm_impl)(f32*, f32*, f32*, u64, u64) = trsm_right_th16;
+    void (*trsm_impl)(f32*, f32*, f32*, u64, u64) = trsm_right_lower_t_th16;
 
     // Memory: L (m*m), H (m*m), B (n*m), X (n*m), B_copy (n*m), X_ref (n*m)
     u64 L_elems = m * m;
@@ -115,7 +102,7 @@ int main(int argc, char** argv) {
         // Reference solve
         f32* X_ref = (f32*) mempool_alloc_64B_aligned(&pool, BX_elems * sizeof(f32));
         memset(X_ref, 0, BX_elems * sizeof(f32));
-        trsm_right_reference(B, X_ref, L, n, m, th);
+        trsm_right_lower_t_reference(B, X_ref, L, n, m, th);
 
         // Optimised solve
         memcpy(B_copy, B, BX_elems * sizeof(f32));
@@ -150,11 +137,7 @@ int main(int argc, char** argv) {
     f64 total_ns = chrono::duration<f64, std::nano>(end - start).count();
     f64 avg_time_ns = total_ns / nreps;
 
-    // Flop count: n * m * (m-1) / 2 FMAs  (forward substitution)
-    f64 nfmas = (f64)n * (f64)m * ((f64)m - 1.0) / 2.0;
     std::cout << "Avg time: " << avg_time_ns / 1e3 << " us\n";
-    std::cout << "Estimated Gfma/s: " << nfmas / avg_time_ns << "\n";
-
     mempool_free(&pool);
     return 0;
 }

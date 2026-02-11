@@ -1,8 +1,7 @@
 #include <iostream>
 #include <cstring>
-#include <common.h>
+#include <linalg.h>
 #include <utils.h>
-#include <mempool.h>
 
 using namespace std;
 
@@ -40,7 +39,7 @@ static void test_identity_th8() {
         u64 nbytes = n * n * sizeof(f32);
 
         mempool pool;
-        mempool_init(&pool, 2 * nbytes + 128);
+        mempool_init(&pool, 2 * nbytes + 64);
 
         f32* buf = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
         f32* ref = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
@@ -145,11 +144,11 @@ static void test_trsm_right_th16() {
 
             // Reference solve
             memset(X_ref, 0, BX_elems * sizeof(f32));
-            trsm_right_reference(B, X_ref, L, n, m, th);
+            trsm_right_lower_t_reference(B, X_ref, L, n, m, th);
 
             // Optimised solve
             memset(X, 0, BX_elems * sizeof(f32));
-            trsm_right_th16(B_copy, X, L, n, m);
+            trsm_right_lower_t_th16(B_copy, X, L, n, m);
 
             char label[64];
             snprintf(label, sizeof(label), "n=%3lu m=%3lu", n, m);

@@ -1,27 +1,9 @@
-/*
- * pinv_UUt.cpp – Correctness test and benchmark for pinv_UUt_kernel_th16.
- *
- * Computes dst = U * U' where U is upper triangular, TH=16 tiled.
- * Compares three kernel variants:
- *   0: pinv_UUt_kernel_th16       (tri-aware + symmetry exploit)
- *   1: pinv_UUt_kernel_nosym_th16 (tri-aware, no symmetry)
- *   2: fma_mm_nt_16x4_th16        (generic matmul, for reference timing)
- *
- * Parameters:
- *   --n <uint>      (log2 of) matrix dimension
- *   --N <uint>      Direct matrix dimension (must be multiple of 16)
- *   --nreps <uint>  (log2 of) repetitions for timing
- *   --check <0/1>   Enable correctness check
- *   --help          Show usage
- */
-
 #include <chrono>
 #include <iostream>
 #include <cstring>
 #include <cmath>
-#include <common.h>
+#include <linalg.h>
 #include <utils.h>
-#include <mempool.h>
 
 using namespace std;
 
@@ -34,13 +16,12 @@ struct KernelInfo {
 // Wrappers to unify signatures
 static void wrap_fma_mm(f32* dst, f32* U, u64 n) {
     // Zero dst first since fma_mm_nt accumulates
-    memset(dst, 0, n * n * sizeof(f32));
+    zero_64(dst, n*n);
     fma_mm_nt_16x4_th16(dst, U, U, n, n, n);
 }
 
 KernelInfo kernels[] = {
-    {"pinv_UUt (sym)",    pinv_UUt_kernel_th16,       false},
-    {"pinv_UUt (nosym)",  pinv_UUt_kernel_nosym_th16, false},
+    {"pinv_UUt (sym)",    spdinv_UUt_kernel_th16,       false},
     {"fma_mm_nt (generic)", wrap_fma_mm,              false},
 };
 const int NUM_KERNELS = sizeof(kernels) / sizeof(kernels[0]);
@@ -84,27 +65,27 @@ int main(int argc, char** argv) {
     const u64 th = 16;
     u64 nn = n * n;
 
-    cout << "=== pinv_UUt Benchmark ===\n";
+    cout << "=== spdinv_UUt Benchmark ===\n";
     cout << "n = " << n << ", nreps = " << nreps << "\n\n";
 
     // Allocate memory
     mempool pool;
-    mempool_init(&pool, nn * 6 * sizeof(f32) + 512);
+    mempool_init(&pool, nn * 6 * sizeof(f32) + 64);
 
     f32* U     = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
     f32* dst   = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
     f32* ref   = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
 
     // Initialize U as random upper triangular in TH=16 tiled format
-    memset(U, 0, nn * sizeof(f32));
+    zero_64(U, nn);
     for (u64 i = 0; i < n; i++)
         for (u64 j = i; j < n; j++)
             U[to_tiled_idx(th, n, i, j)] = (f32)rand() / RAND_MAX - 0.5f;
 
     // Compute reference
     if (check_correctness) {
-        memset(ref, 0, nn * sizeof(f32));
-        pinv_UUt_reference(ref, U, n, th);
+        zero_64(ref, nn);
+        spdinv_UUt_reference(ref, U, n, th);
     }
 
     int k_start = (kernel_id >= 0) ? kernel_id : 0;
@@ -115,7 +96,7 @@ int main(int argc, char** argv) {
 
         if (check_correctness) {
             cout << "Checking correctness ... ";
-            memset(dst, 0, nn * sizeof(f32));
+            zero_64(dst, nn);
             kernels[k].kernel(dst, U, n);
 
             i32 mismatch_idx = equal_within_tol(ref, dst, nn);
@@ -137,15 +118,11 @@ int main(int argc, char** argv) {
         kernels[k].kernel(dst, U, n);
 
         auto start = chrono::high_resolution_clock::now();
-        for (u64 r = 0; r < nreps; r++)
-            kernels[k].kernel(dst, U, n);
+        for (u64 r = 0; r < nreps; r++) kernels[k].kernel(dst, U, n);
         auto end = chrono::high_resolution_clock::now();
 
         f64 avg_time_ns = chrono::duration<f64, nano>(end - start).count() / nreps;
-        // Full matmul would be n^3 FMAs; triangular structure halves this
-        f64 nfmas_full = (f64)n * n * n;
         cout << "  Avg time: " << avg_time_ns / 1e3 << " us\n";
-        cout << "  Equivalent Gfma/s (full n^3): " << nfmas_full / avg_time_ns << "\n\n";
     }
 
     mempool_free(&pool);

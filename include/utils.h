@@ -9,6 +9,9 @@ extern f32 tol;
 extern "C" {
 #endif
 
+#include <target.h>
+#include <mempool.h>
+
 f32 myabs(f32 a);
 i32 equal_within_tol(f32* x, f32* y, u64 size);
 

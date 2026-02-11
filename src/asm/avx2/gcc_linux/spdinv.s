@@ -1,10 +1,10 @@
-# pinv_UUt_kernel_th16 / pinv_UUt_kernel_nosym_th16
+# spdinv_UUt_kernel_th16 / spdinv_UUt_kernel_nosym_th16
 #
 # Compute dst = U * U' where U is upper triangular, TH=16 tiled.
 # This is an NT matmul (C += A * B') with A = B = U.
 #
-# void pinv_UUt_kernel_th16(f32* dst, f32* U, u64 n);
-# void pinv_UUt_kernel_nosym_th16(f32* dst, f32* U, u64 n);
+# void spdinv_UUt_kernel_th16(f32* dst, f32* U, u64 n);
+# void spdinv_UUt_kernel_nosym_th16(f32* dst, f32* U, u64 n);
 
 .section .text
 
@@ -288,13 +288,13 @@ subtile_16x4_kernel:
     ret
 
 # ============================================================================
-# pinv_UUt_kernel_nosym_th16
+# spdinv_UUt_kernel_nosym_th16
 # ============================================================================
-    .global pinv_UUt_kernel_nosym_th16
-    .type pinv_UUt_kernel_nosym_th16, @function
+    .global spdinv_UUt_kernel_nosym_th16
+    .type spdinv_UUt_kernel_nosym_th16, @function
     .p2align 5
 
-pinv_UUt_kernel_nosym_th16:
+spdinv_UUt_kernel_nosym_th16:
     pushq %r12
     pushq %r13
     pushq %r14
@@ -460,18 +460,18 @@ pinv_UUt_kernel_nosym_th16:
     vzeroupper
     ret
 
-    .size pinv_UUt_kernel_nosym_th16, .-pinv_UUt_kernel_nosym_th16
+    .size spdinv_UUt_kernel_nosym_th16, .-spdinv_UUt_kernel_nosym_th16
 
 
 # ============================================================================
-# pinv_UUt_kernel_th16
+# spdinv_UUt_kernel_th16
 # Symmetry-exploiting: compute lower triangle (bi >= bj), transpose-copy upper
 # ============================================================================
-    .global pinv_UUt_kernel_th16
-    .type pinv_UUt_kernel_th16, @function
+    .global spdinv_UUt_kernel_th16
+    .type spdinv_UUt_kernel_th16, @function
     .p2align 5
 
-pinv_UUt_kernel_th16:
+spdinv_UUt_kernel_th16:
     pushq %r12
     pushq %r13
     pushq %r14
@@ -654,6 +654,6 @@ pinv_UUt_kernel_th16:
     vzeroupper
     ret
 
-    .size pinv_UUt_kernel_th16, .-pinv_UUt_kernel_th16
+    .size spdinv_UUt_kernel_th16, .-spdinv_UUt_kernel_th16
 
     .section .note.GNU-stack,"",@progbits

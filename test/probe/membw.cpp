@@ -1,6 +1,5 @@
 #include <iostream>
 #include <chrono>
-#include <common.h>
 #include <utils.h>
 #include <mempool.h>
 

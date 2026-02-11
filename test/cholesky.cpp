@@ -2,9 +2,8 @@
 #include <iostream>
 #include <cmath>
 #include <cstring>
-#include <common.h>
+#include <linalg.h>
 #include <utils.h>
-#include <mempool.h>
 
 using namespace std;
 
