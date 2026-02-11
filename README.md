@@ -63,3 +63,7 @@ In particular, the executbles/scripts currently provided are:
 - test.py: checks correctness of the cholesky factorization and times it on matrices of different sizes.
 
 In the corresponding source files (found within the test/ and test/probe folders, except for test.py which is in the root folder) one can find a description of the parameters that the utilities listed above may accept. It is important to read these sources because some of the arguments to the executables are passed in the log2 domain.
+
+## A note on timing
+This repository, as stated in the beginning, mostly aims at maximizing performance for rather small matrices. Therefore, when we time to assess the performance of a new implementation, we should especially care about matrix sizes like n=m=32, n=m=64, and possibly n=m=128. 
+When timing on these matrix sizes, to probe the CPU for a sufficiently long time we should aim for a number of repetitions that is approximately 2^21 or 2^23 (depending on whether we are considering a level 2 or level 3 operation) for n=m=32, reducing this number by a factor of 4 or 2 (again, depending on the level of the operation) as we increase n and m by a factor of 2.

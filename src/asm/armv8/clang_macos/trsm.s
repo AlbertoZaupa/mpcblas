@@ -421,8 +421,10 @@ L_Walk_down_cols:
 // x4 = TS (tile stride in floats)
 // ============================================================================
     .globl _trsm_right_16x16_th16
+    .globl _trsm_right_lower_t_16x16_th16
     .p2align 2
 
+_trsm_right_lower_t_16x16_th16:
 _trsm_right_16x16_th16:
     .cfi_startproc
     // Convert TS to bytes

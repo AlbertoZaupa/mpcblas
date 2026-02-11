@@ -6,6 +6,8 @@
     .globl _fma_mv_n_th8_r32
     .globl _fma_mv_n_th8_r24
     .globl _fma_mv_n_th8_r16
+    .globl _fma_mv_n_th16_r32
+    .globl _fma_mv_t_th16
     .p2align 2
 
 // ==========================================
@@ -773,4 +775,248 @@ L_Cloop_n8_16:
     add x1, x1, x8 
     cmp x0, x9
     b.ne L_Rloop_n8_16
+    ret
+
+// ==========================================
+// _fma_mv_n_th16_r32
+// y += A * x.  A is rows x cols, TH=16.  rows multiple of 32.
+// x0=y, x1=A, x2=x, x3=rows, x4=cols
+// 2 tiles of TH=16 per row-group (32 rows).
+// Stride = cols * 64 (one tile = 16 cols * 4 bytes per float = 64 bytes per column)
+// ==========================================
+    .p2align 2
+_fma_mv_n_th16_r32:
+    // Compute Stride = cols * 64
+    lsl x8, x4, #6           // x8 = cols * 64 = Stride
+
+    // y end pointer
+    lsl x9, x3, #2
+    add x9, x0, x9           // x9 = y + rows * 4
+
+    .p2align 4
+L_n_th16_r32_Rloop:
+    // P0 = x1 (tile 0), P1 = x1 + Stride (tile 1)
+    add x10, x1, x8          // x10 = tile 1 pointer
+
+    // Zero accumulators: v0-v3 for tile 0 (rows 0-15), v4-v7 for tile 1 (rows 16-31)
+    movi v0.4s, #0
+    movi v1.4s, #0
+    movi v2.4s, #0
+    movi v3.4s, #0
+    movi v4.4s, #0
+    movi v5.4s, #0
+    movi v6.4s, #0
+    movi v7.4s, #0
+
+    mov x11, x2               // x11 = x pointer
+    mov x12, xzr              // col counter
+
+    .p2align 4
+L_n_th16_r32_ColLoop:
+    // Load x[k] as scalar, broadcast via .s[0]
+    ldr s24, [x11], #4
+
+    // Tile 0: 4 registers (16 rows)
+    ldp q26, q27, [x1]
+    fmla v0.4s, v26.4s, v24.s[0]
+    fmla v1.4s, v27.4s, v24.s[0]
+    ldp q26, q27, [x1, #32]
+    fmla v2.4s, v26.4s, v24.s[0]
+    fmla v3.4s, v27.4s, v24.s[0]
+    add x1, x1, #64
+
+    // Tile 1: 4 registers (16 rows)
+    ldp q26, q27, [x10]
+    fmla v4.4s, v26.4s, v24.s[0]
+    fmla v5.4s, v27.4s, v24.s[0]
+    ldp q26, q27, [x10, #32]
+    fmla v6.4s, v26.4s, v24.s[0]
+    fmla v7.4s, v27.4s, v24.s[0]
+    add x10, x10, #64
+
+    add x12, x12, #1
+    cmp x12, x4
+    b.lt L_n_th16_r32_ColLoop
+
+    // Add to y and store (32 floats = 128 bytes)
+    ldp q16, q17, [x0]
+    fadd v0.4s, v0.4s, v16.4s
+    fadd v1.4s, v1.4s, v17.4s
+    stp q0, q1, [x0]
+    ldp q16, q17, [x0, #32]
+    fadd v2.4s, v2.4s, v16.4s
+    fadd v3.4s, v3.4s, v17.4s
+    stp q2, q3, [x0, #32]
+    ldp q16, q17, [x0, #64]
+    fadd v4.4s, v4.4s, v16.4s
+    fadd v5.4s, v5.4s, v17.4s
+    stp q4, q5, [x0, #64]
+    ldp q16, q17, [x0, #96]
+    fadd v6.4s, v6.4s, v16.4s
+    fadd v7.4s, v7.4s, v17.4s
+    stp q6, q7, [x0, #96]
+
+    add x0, x0, #128
+    // x1 is at tile 1 start. Skip over tile 1 to reach next row-group.
+    add x1, x1, x8
+
+    cmp x0, x9
+    b.lt L_n_th16_r32_Rloop
+    ret
+
+// ==========================================
+// _fma_mv_t_th16
+// y += A^T * x.  A is rows x cols, TH=16.
+// x0=y, x1=A, x2=x, x3=rows, x4=cols
+// Processes 8 output y elements per outer iteration.
+// Inner loop processes 16 rows (1 tile) per iteration.
+// Stride = cols * 64
+// ==========================================
+    .p2align 2
+_fma_mv_t_th16:
+    // Stride = cols * 64
+    lsl x8, x4, #6           // x8 = Stride
+
+    // Y end pointer
+    lsl x9, x4, #2
+    add x9, x0, x9           // x9 = y + cols * 4
+
+    .p2align 4
+L_t_th16_Rloop:
+    mov x10, x1              // A ptr
+    mov x11, x2              // x ptr
+    mov x12, xzr             // counter
+
+    // Zero 16 accumulators: v0-v7, v16-v23
+    // Each pair (v0,v1) accumulates partial dot products for one y element,
+    // using NEON 128-bit (4 f32) regs to handle the 16-wide tile row.
+    movi v0.4s, #0
+    movi v1.4s, #0
+    movi v2.4s, #0
+    movi v3.4s, #0
+    movi v4.4s, #0
+    movi v5.4s, #0
+    movi v6.4s, #0
+    movi v7.4s, #0
+    movi v16.4s, #0
+    movi v17.4s, #0
+    movi v18.4s, #0
+    movi v19.4s, #0
+    movi v20.4s, #0
+    movi v21.4s, #0
+    movi v22.4s, #0
+    movi v23.4s, #0
+
+    .p2align 4
+L_t_th16_Cloop:
+    // Load x[k..k+15] into v24-v27 (4 q-regs = 16 floats)
+    ldp q24, q25, [x11]
+    ldp q26, q27, [x11, #32]
+
+    // 8 columns of A tile (8 output y elements)
+    // Each column is 64 bytes = 16 floats = 4 q-regs
+    // We load column data and multiply element-wise with x
+
+    // Column 0: A[k..k+15, col+0]
+    ldp q28, q29, [x10]
+    fmla v0.4s, v28.4s, v24.4s
+    fmla v1.4s, v29.4s, v25.4s
+    ldp q28, q29, [x10, #32]
+    fmla v0.4s, v28.4s, v26.4s
+    fmla v1.4s, v29.4s, v27.4s
+
+    // Column 1: A[k..k+15, col+1]
+    ldp q28, q29, [x10, #64]
+    fmla v2.4s, v28.4s, v24.4s
+    fmla v3.4s, v29.4s, v25.4s
+    ldp q28, q29, [x10, #96]
+    fmla v2.4s, v28.4s, v26.4s
+    fmla v3.4s, v29.4s, v27.4s
+
+    // Column 2: A[k..k+15, col+2]
+    ldp q28, q29, [x10, #128]
+    fmla v4.4s, v28.4s, v24.4s
+    fmla v5.4s, v29.4s, v25.4s
+    ldp q28, q29, [x10, #160]
+    fmla v4.4s, v28.4s, v26.4s
+    fmla v5.4s, v29.4s, v27.4s
+
+    // Column 3: A[k..k+15, col+3]
+    ldp q28, q29, [x10, #192]
+    fmla v6.4s, v28.4s, v24.4s
+    fmla v7.4s, v29.4s, v25.4s
+    ldp q28, q29, [x10, #224]
+    fmla v6.4s, v28.4s, v26.4s
+    fmla v7.4s, v29.4s, v27.4s
+
+    // Column 4: A[k..k+15, col+4]
+    ldp q28, q29, [x10, #256]
+    fmla v16.4s, v28.4s, v24.4s
+    fmla v17.4s, v29.4s, v25.4s
+    ldp q28, q29, [x10, #288]
+    fmla v16.4s, v28.4s, v26.4s
+    fmla v17.4s, v29.4s, v27.4s
+
+    // Column 5: A[k..k+15, col+5]
+    ldp q28, q29, [x10, #320]
+    fmla v18.4s, v28.4s, v24.4s
+    fmla v19.4s, v29.4s, v25.4s
+    ldp q28, q29, [x10, #352]
+    fmla v18.4s, v28.4s, v26.4s
+    fmla v19.4s, v29.4s, v27.4s
+
+    // Column 6: A[k..k+15, col+6]
+    ldp q28, q29, [x10, #384]
+    fmla v20.4s, v28.4s, v24.4s
+    fmla v21.4s, v29.4s, v25.4s
+    ldp q28, q29, [x10, #416]
+    fmla v20.4s, v28.4s, v26.4s
+    fmla v21.4s, v29.4s, v27.4s
+
+    // Column 7: A[k..k+15, col+7]
+    ldp q28, q29, [x10, #448]
+    fmla v22.4s, v28.4s, v24.4s
+    fmla v23.4s, v29.4s, v25.4s
+    ldp q28, q29, [x10, #480]
+    fmla v22.4s, v28.4s, v26.4s
+    fmla v23.4s, v29.4s, v27.4s
+
+    add x10, x10, x8         // A += Stride (next tile)
+    add x12, x12, #16
+    add x11, x11, #64        // x += 16 floats
+    cmp x12, x3
+    b.lt L_t_th16_Cloop
+
+    // Horizontal reduction for 8 y elements.
+    // Each y[i] is the sum of all elements in a pair of accumulators.
+    // Step 1: Pairwise add each pair
+    fadd v0.4s, v0.4s, v1.4s
+    fadd v2.4s, v2.4s, v3.4s
+    fadd v4.4s, v4.4s, v5.4s
+    fadd v6.4s, v6.4s, v7.4s
+    fadd v16.4s, v16.4s, v17.4s
+    fadd v18.4s, v18.4s, v19.4s
+    fadd v20.4s, v20.4s, v21.4s
+    fadd v22.4s, v22.4s, v23.4s
+
+    // Step 2: faddp to reduce 4->2->1 per accumulator, combining into 8 scalars
+    faddp v0.4s, v0.4s, v2.4s     // [sum0_01, sum0_23, sum1_01, sum1_23]
+    faddp v4.4s, v4.4s, v6.4s
+    faddp v16.4s, v16.4s, v18.4s
+    faddp v20.4s, v20.4s, v22.4s
+
+    faddp v0.4s, v0.4s, v4.4s     // [y0, y1, y2, y3]
+    faddp v16.4s, v16.4s, v20.4s  // [y4, y5, y6, y7]
+
+    // Add to existing y values and store
+    ldp q24, q25, [x0]
+    fadd v24.4s, v24.4s, v0.4s
+    fadd v25.4s, v25.4s, v16.4s
+    stp q24, q25, [x0]
+
+    add x0, x0, #32           // y += 8 floats
+    add x1, x1, #512          // A += 8 columns * 64 bytes
+
+    cmp x0, x9
+    b.lt L_t_th16_Rloop
     ret
