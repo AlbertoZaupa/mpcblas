@@ -46,16 +46,16 @@ void init_lqrws(struct lqrws *ws, f32* A, f32* B,
     ws->tmp = (f32*) mempool_alloc_64B_aligned(&ws->pool, n*sizeof(f32));
     ws->zeros = (f32*) mempool_alloc_64B_aligned(&ws->pool, n*sizeof(f32));
 
-    memcpy_64(ws->A, A, N*n*n*sizeof(f32));
-    memcpy_64(ws->B, B, N*n*m*sizeof(f32));
-    memcpy_64(ws->Ft, Ft, N*n*n*sizeof(f32));
-    memcpy_64(ws->Kt, Kt, N*n*m*sizeof(f32));
+    memcpy_64(ws->A, A, N*n*n);
+    memcpy_64(ws->B, B, N*n*m);
+    memcpy_64(ws->Ft, Ft, N*n*n);
+    memcpy_64(ws->Kt, Kt, N*n*m);
     for (u64 i=0; i<N; ++i) transpose_th16(ws->K + i*n*m, Kt + i*n*m, n, m);
     for (u64 i=0; i<N; ++i) transpose_th16(ws->Bt + i*n*m, B + i*n*m, n, m);
-    memcpy_64(ws->S, S, N*m*m*sizeof(f32));
+    memcpy_64(ws->S, S, N*m*m);
     for (u64 i=0; i<n; i++) ws->x[i] = x0[i];
-    memcpy_64(ws->q, q, (N*n+n)*sizeof(f32));
-    memcpy_64(ws->r, r, N*m*sizeof(f32));
+    memcpy_64(ws->q, q, N*n+n);
+    memcpy_64(ws->r, r, N*m);
 }
 
 void lqrws_dealloc(struct lqrws* ws) {

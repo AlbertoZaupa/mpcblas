@@ -129,11 +129,8 @@ int main(int argc, char** argv) {
     lqrsolve(&lqr_ws);
 
     auto start = chrono::high_resolution_clock::now();
-    for (u64 r = 0; r < nreps; ++r) {
-        memcpy_64(lqr_ws.q, qv_ref, qvec_len);
-        memcpy_64(lqr_ws.x, x0, n);
+    for (u64 r = 0; r < nreps; ++r)
         lqrsolve(&lqr_ws);
-    }
     auto end = chrono::high_resolution_clock::now();
 
     f64 total_ns = chrono::duration<f64, nano>(end - start).count();
