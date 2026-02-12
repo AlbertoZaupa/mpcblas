@@ -368,4 +368,101 @@ zero_64:
     ret
 
     .size zero_64, .-zero_64
+
+# ===============================
+# void axpy_32(f32* x, f32* y, f32 a, f32 b, u64 n)
+# Computes y = a * x + b  y
+# ===============================
+.section .text
+    .global axpy_32
+    .type axpy_32 @function
+    # rdi = x
+    # rsi = y
+    # rdx = n
+    # xmm0 = a
+    # xmm1 = b
+axpy_32:
+    shl $2, %rdx          # r8 *= 4
+    addq %rdi, %rdx       # r8 = x + 4 * n (end of x memory)
+
+    # Broadcast a and b to the full width of their registers
+    vbroadcastss %xmm0, %ymm0
+    vbroadcastss %xmm1, %ymm1
+
+    # Start looping over the vectors
+.axpy_32_loop:
+    vmulps (%rdi), %ymm0, %ymm2    # ymm2 = (*x) * a
+    vmulps (%rsi), %ymm1, %ymm3    # ymm3 = (*y) * b
+    vaddps %ymm2, %ymm3, %ymm3 
+    vmovups %ymm3, (%rsi)
+
+    vmulps 32(%rdi), %ymm0, %ymm2
+    vmulps 32(%rsi), %ymm1, %ymm3
+    vaddps %ymm2, %ymm3, %ymm3
+    vmovups %ymm3, 32(%rsi)
+
+    vmulps 64(%rdi), %ymm0, %ymm2
+    vmulps 64(%rsi), %ymm1, %ymm3
+    vaddps %ymm2, %ymm3, %ymm3
+    vmovups %ymm3, 64(%rsi)
+
+    vmulps 96(%rdi), %ymm0, %ymm2
+    vmulps 96(%rsi), %ymm1, %ymm3
+    vaddps %ymm2, %ymm3, %ymm3
+    vmovups %ymm3, 96(%rsi)
+
+    # Loop epilogue logic
+    addq $128, %rdi
+    addq $128, %rsi
+    cmpq %rdi, %rdx
+    jne .axpy_32_loop
+
+    vzeroupper
+    ret
+    .size axpy_32, .-axpy_32
+
+
+# ====================================
+# void add_32(f32* x, f32* y, u64 n)
+# Computes x = x + y
+# ====================================
+
+.section .text
+    .global add_32
+    .type add_32 @function
+add_32:
+    # rdi = x
+    # rsi = y
+    # rdx = n
+    
+    # rdx = x + 4 * n (end of x)
+    shl $2, %rdx
+    addq %rdi, %rdx
+.add_32_loop:
+    # x = x + y
+    vmovups (%rdi), %ymm0
+    vaddps (%rsi), %ymm0, %ymm1
+    vmovups %ymm1, (%rdi)
+
+    vmovups 32(%rdi), %ymm0
+    vaddps 32(%rsi), %ymm0, %ymm1
+    vmovups %ymm1, 32(%rdi)
+
+    vmovups 64(%rdi), %ymm0
+    vaddps 64(%rsi), %ymm0, %ymm1
+    vmovups %ymm1, 64(%rdi)
+
+    vmovups 96(%rdi), %ymm0
+    vaddps 96(%rsi), %ymm0, %ymm1
+    vmovups %ymm1, 96(%rdi)
+
+    # Loop epilogue
+    addq $128, %rdi
+    addq $128, %rsi
+    cmpq %rdi, %rdx
+    jne .add_32_loop
+    vzeroupper
+    ret
+    .size add_32, .-add_32
     .section .note.GNU-stack,"",@progbits
+    

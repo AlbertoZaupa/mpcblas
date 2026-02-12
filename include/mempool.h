@@ -28,8 +28,8 @@ Kill the program if allocation cannot be carried out.
 void kill_if_allocation_exceeds_size(mempool* pool, u64 nbytes) {
     if ((u64)pool->curr + nbytes > (u64)(pool->data + pool->size)) {
         printf("Memory pool is not large enough to host required allocation.\n");
-        printf("Remaining size: %lu B\n", (u64)(pool->data + pool->size - pool->curr));
-        printf("Requested: %lu B\n", nbytes);
+        printf("Remaining size: %lu B\n", (long unsigned int)(pool->data + pool->size - pool->curr));
+        printf("Requested: %lu B\n", (long unsigned int) nbytes);
         exit(1);
     }
 }

@@ -24,8 +24,9 @@ CXX      ?= clang++
 
 # Compiler Flags
 # -I$(INC_DIR) tells the compiler to look in the 'include' folder for header files
-CFLAGS   := -I$(INC_DIR) -O3 -funroll-loops -ffast-math -fPIC -mavx2 -mfma
-CXXFLAGS := -std=c++17 -I$(INC_DIR)
+CFLAGS        := -I$(INC_DIR) -O3 -funroll-loops -ffast-math -fPIC 
+TARGET_CFLAGS ?= 
+CXXFLAGS      := -std=c++17 -I$(INC_DIR)
 
 # ==========================================
 # Targets (Executables)
@@ -91,12 +92,12 @@ spdinv: test/spdinv.cpp $(BUILD_DIR)/spdinv.o $(BUILD_DIR)/asm_spdinv.o $(BUILD_
 # Compile Assembly (.s) files
 $(BUILD_DIR)/asm_%.o: $(ASM_SRC_DIR)/%.s
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) $(TARGET_CFLAGS) -c $< -o $@
 
 # Compile C (.c) files
 $(BUILD_DIR)/%.o: $(C_SRC_DIR)/%.c
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) $(TARGET_CFLAGS) -c $< -o $@
 
 $(BUILD_DIR)/%.o: $(C_SRC_DIR)/%.cpp
 	@mkdir -p $(dir $@)
@@ -105,7 +106,7 @@ $(BUILD_DIR)/%.o: $(C_SRC_DIR)/%.cpp
 # Compile Intrinsics
 $(BUILD_DIR)/intrins_%.o: $(INTRINS_SRC_DIR)/%.c
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) $(TARGET_CFLAGS) -c $< -o $@
 
 # ==========================================
 # Utilities

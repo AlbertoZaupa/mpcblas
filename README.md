@@ -44,6 +44,8 @@ trsm routines follow the naming convention "trsm_$pos_$pattern_$T_th$TH", where:
 
 spdinv and cholesky routines only have a label that specifies the tile height.
 
+The codebase also includes some utilities that perform operations on vectors. Tese routines will have a signature that follows the format "routine_name_$N", which should be interpreted as the code assuming that the size of the vectors that it works with is is a multiple of N.
+
 # ON TRANSPOSED MATRICES
 In all cases, when a routine involves a transposition operation on a matrix here denoted by A (that is we perform compute with A') we assume that the routine receives as input A. Moreover, no explicit transposition will be performed, but rather the algorithm is adjusted to work with the given data layout of A. Indeed, given the chosen storage format, if a routine receives A as input but it needs to process A', it can simply assume that it's input is actually A', stored in a layout where A' = [a1 a2 ... ak], that is A' is stored as the horizontal stacking of vertical tiles ai, which are stored in row-major format. The number of vertical tiles is going to be equal to n / TH (where n is the number of rows of A), and each tile is m x TH (with m being the number of columns of A).
 
