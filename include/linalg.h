@@ -10,6 +10,7 @@ extern "C" {
 #include <cholesky.h>
 #include <trsm.h>
 #include <spdinv.h>
+#include <syrk.h>
 #include <misc.h>
 
 #ifdef __cplusplus

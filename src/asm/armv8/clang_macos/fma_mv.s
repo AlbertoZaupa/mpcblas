@@ -7,6 +7,8 @@
     .globl _fma_mv_n_th8_r24
     .globl _fma_mv_n_th8_r16
     .globl _fma_mv_n_th16_r32
+    .globl _fma_mv_n_th16_r32_c2
+    .globl _fma_mv_n_th16_c4
     .globl _fma_mv_t_th16
     .p2align 2
 
@@ -17,16 +19,8 @@
 // ==========================================
 _fma_mv_t_th8_r64:
 _fma_mv_t_th8:
-    cmp x0, x1
-    b.eq L_t8_copy_done
-    mov x13, xzr
-L_t8_copy_loop:
-    ldr s24, [x1, x13, lsl #2]
-    str s24, [x0, x13, lsl #2]
-    add x13, x13, #1
-    cmp x13, x5
-    b.ne L_t8_copy_loop
-L_t8_copy_done:
+    stp x19, x20, [sp, #-16]!
+    mov x19, x1
     mov x1, x2
     mov x2, x3
     mov x3, x4
@@ -109,52 +103,26 @@ L_Cloop_t:
     fadd v20.4s, v20.4s, v21.4s
     fadd v22.4s, v22.4s, v23.4s
 
-    faddp v0.4s, v0.4s, v0.4s
-    faddp v0.4s, v0.4s, v0.4s
-    faddp v2.4s, v2.4s, v2.4s
-    faddp v2.4s, v2.4s, v2.4s
-    faddp v4.4s, v4.4s, v4.4s
-    faddp v4.4s, v4.4s, v4.4s
-    faddp v6.4s, v6.4s, v6.4s
-    faddp v6.4s, v6.4s, v6.4s
-    faddp v16.4s, v16.4s, v16.4s
-    faddp v16.4s, v16.4s, v16.4s
-    faddp v18.4s, v18.4s, v18.4s
-    faddp v18.4s, v18.4s, v18.4s
-    faddp v20.4s, v20.4s, v20.4s
-    faddp v20.4s, v20.4s, v20.4s
-    faddp v22.4s, v22.4s, v22.4s
-    faddp v22.4s, v22.4s, v22.4s
-
-    ldr s24, [x0]
-    fadd s24, s24, s0
-    str s24, [x0]
-    ldr s24, [x0, #4]
-    fadd s24, s24, s2
-    str s24, [x0, #4]
-    ldr s24, [x0, #8]
-    fadd s24, s24, s4
-    str s24, [x0, #8]
-    ldr s24, [x0, #12]
-    fadd s24, s24, s6
-    str s24, [x0, #12]
-    ldr s24, [x0, #16]
-    fadd s24, s24, s16
-    str s24, [x0, #16]
-    ldr s24, [x0, #20]
-    fadd s24, s24, s18
-    str s24, [x0, #20]
-    ldr s24, [x0, #24]
-    fadd s24, s24, s20
-    str s24, [x0, #24]
-    ldr s24, [x0, #28]
-    fadd s24, s24, s22
-    str s24, [x0, #28]
+    // Reduce to 8 scalar outputs across 2 vectors
+    faddp v0.4s, v0.4s, v2.4s
+    faddp v4.4s, v4.4s, v6.4s
+    faddp v16.4s, v16.4s, v18.4s
+    faddp v20.4s, v20.4s, v22.4s
+    
+    faddp v0.4s, v0.4s, v4.4s
+    faddp v16.4s, v16.4s, v20.4s
+    
+    ldp q24, q25, [x19]
+    fadd v24.4s, v24.4s, v0.4s
+    fadd v25.4s, v25.4s, v16.4s
+    stp q24, q25, [x0]
 
     add x0, x0, #32    
+    add x19, x19, #32
     add x1, x1, #256   
     cmp x0, x9
     b.ne L_Rloop_t
+    ldp x19, x20, [sp], #16
     ret
 
 // ==========================================
@@ -162,16 +130,8 @@ L_Cloop_t:
 // Accumulators: v0-v7, v16-v23
 // ==========================================
 _fma_mv_n_th64:
-    cmp x0, x1
-    b.eq L_n64_copy_done
-    mov x13, xzr
-L_n64_copy_loop:
-    ldr s24, [x1, x13, lsl #2]
-    str s24, [x0, x13, lsl #2]
-    add x13, x13, #1
-    cmp x13, x4
-    b.ne L_n64_copy_loop
-L_n64_copy_done:
+    stp x19, x20, [sp, #-16]!
+    mov x19, x1
     mov x1, x2
     mov x2, x3
     mov x3, x4
@@ -182,14 +142,14 @@ L_n64_copy_done:
 L_Rloop_n64:
     mov x11, x2         
     mov x12, xzr        
-    ldp q0, q1, [x0]
-    ldp q2, q3, [x0, #32]
-    ldp q4, q5, [x0, #64]
-    ldp q6, q7, [x0, #96]
-    ldp q16, q17, [x0, #128] // Was v8, v9
-    ldp q18, q19, [x0, #160] // Was v10, v11
-    ldp q20, q21, [x0, #192] // Was v12, v13
-    ldp q22, q23, [x0, #224] // Was v14, v15
+    ldp q0, q1, [x19]
+    ldp q2, q3, [x19, #32]
+    ldp q4, q5, [x19, #64]
+    ldp q6, q7, [x19, #96]
+    ldp q16, q17, [x19, #128] // Was v8, v9
+    ldp q18, q19, [x19, #160] // Was v10, v11
+    ldp q20, q21, [x19, #192] // Was v12, v13
+    ldp q22, q23, [x19, #224] // Was v14, v15
     .p2align 4
 L_Cloop_n64:
     ldr q24, [x11] // x loaded into v24
@@ -315,22 +275,16 @@ L_Cloop_n64:
     stp q20, q21, [x0, #192]
     stp q22, q23, [x0, #224]
     add x0, x0, #256
+    add x19, x19, #256
     cmp x0, x9
     b.ne L_Rloop_n64
+    ldp x19, x20, [sp], #16
     ret
 
 // _fma_mv_n_th8
 _fma_mv_n_th8:
-    cmp x0, x1
-    b.eq L_n8_copy_done
-    mov x13, xzr
-L_n8_copy_loop:
-    ldr s24, [x1, x13, lsl #2]
-    str s24, [x0, x13, lsl #2]
-    add x13, x13, #1
-    cmp x13, x4
-    b.ne L_n8_copy_loop
-L_n8_copy_done:
+    stp x19, x20, [sp, #-16]!
+    mov x19, x1
     mov x1, x2
     mov x2, x3
     mov x3, x4
@@ -342,14 +296,14 @@ L_n8_copy_done:
 L_Rloop_n8:
     mov x11, x2 
     mov x12, xzr 
-    ldp q0, q1, [x0]
-    ldp q2, q3, [x0, #32]
-    ldp q4, q5, [x0, #64]
-    ldp q6, q7, [x0, #96]
-    ldp q16, q17, [x0, #128]
-    ldp q18, q19, [x0, #160]
-    ldp q20, q21, [x0, #192]
-    ldp q22, q23, [x0, #224]
+    ldp q0, q1, [x19]
+    ldp q2, q3, [x19, #32]
+    ldp q4, q5, [x19, #64]
+    ldp q6, q7, [x19, #96]
+    ldp q16, q17, [x19, #128]
+    ldp q18, q19, [x19, #160]
+    ldp q20, q21, [x19, #192]
+    ldp q22, q23, [x19, #224]
 
     mov x5, x1 
     add x10, x5, #0         
@@ -499,25 +453,19 @@ L_Cloop_n8:
     stp q22, q23, [x0, #224]
 
     add x0, x0, #256
+    add x19, x19, #256
     add x7, x8, x8 
     lsl x7, x7, #2 
     add x1, x1, x7
     cmp x0, x9
     b.ne L_Rloop_n8
+    ldp x19, x20, [sp], #16
     ret
 
 // _fma_mv_n_th8_r32
 _fma_mv_n_th8_r32:
-    cmp x0, x1
-    b.eq L_n8r32_copy_done
-    mov x13, xzr
-L_n8r32_copy_loop:
-    ldr s24, [x1, x13, lsl #2]
-    str s24, [x0, x13, lsl #2]
-    add x13, x13, #1
-    cmp x13, x4
-    b.ne L_n8r32_copy_loop
-L_n8r32_copy_done:
+    stp x19, x20, [sp, #-16]!
+    mov x19, x1
     mov x1, x2
     mov x2, x3
     mov x3, x4
@@ -529,10 +477,10 @@ L_n8r32_copy_done:
 L_Rloop_n8_32:
     mov x11, x2 
     mov x12, xzr
-    ldp q0, q1, [x0]
-    ldp q2, q3, [x0, #32]
-    ldp q4, q5, [x0, #64]
-    ldp q6, q7, [x0, #96]
+    ldp q0, q1, [x19]
+    ldp q2, q3, [x19, #32]
+    ldp q4, q5, [x19, #64]
+    ldp q6, q7, [x19, #96]
     // Accumulators for second update: v16-v23 (instead of v8-v15)
     movi v16.4s, #0
     movi v17.4s, #0
@@ -604,24 +552,18 @@ L_Cloop_n8_32:
     stp q4, q5, [x0, #64]
     stp q6, q7, [x0, #96]
     add x0, x0, #128
+    add x19, x19, #128
     lsl x7, x8, #2
     add x1, x1, x7
     cmp x0, x9
     b.ne L_Rloop_n8_32
+    ldp x19, x20, [sp], #16
     ret
 
 // _fma_mv_n_th8_r24
 _fma_mv_n_th8_r24:
-    cmp x0, x1
-    b.eq L_n8r24_copy_done
-    mov x13, xzr
-L_n8r24_copy_loop:
-    ldr s24, [x1, x13, lsl #2]
-    str s24, [x0, x13, lsl #2]
-    add x13, x13, #1
-    cmp x13, x4
-    b.ne L_n8r24_copy_loop
-L_n8r24_copy_done:
+    stp x19, x20, [sp, #-16]!
+    mov x19, x1
     mov x1, x2
     mov x2, x3
     mov x3, x4
@@ -633,9 +575,9 @@ L_n8r24_copy_done:
 L_Rloop_n8_24:
     mov x11, x2 
     mov x12, xzr
-    ldp q0, q1, [x0]
-    ldp q2, q3, [x0, #32]
-    ldp q4, q5, [x0, #64]
+    ldp q0, q1, [x19]
+    ldp q2, q3, [x19, #32]
+    ldp q4, q5, [x19, #64]
     // Use v16-v21 for C1, v22-v23+v28-v31 for C2? No.
     // 24 rows = 3 tiles => 6 vectors.
     // C0: v0-v5.
@@ -671,7 +613,7 @@ L_Rloop_n8_24:
 L_Cloop_n8_24:
     ldr s24, [x11]
     ldr s25, [x11, #4]
-    ldr s26, [x11, #8]
+    ldr s30, [x11, #8]
     add x11, x11, #12
 
     // Tile 0
@@ -682,8 +624,8 @@ L_Cloop_n8_24:
     fmla v16.4s, v26.4s, v25.s[0]
     fmla v17.4s, v27.4s, v25.s[0]
     ldp q26, q27, [x10, #64] // v6, v7 (C2)
-    fmla v6.4s, v26.4s, v26.s[0]
-    fmla v7.4s, v27.4s, v26.s[0]
+    fmla v6.4s, v26.4s, v30.s[0]
+    fmla v7.4s, v27.4s, v30.s[0]
     add x10, x10, #96
 
     // Tile 1
@@ -694,8 +636,8 @@ L_Cloop_n8_24:
     fmla v18.4s, v26.4s, v25.s[0]
     fmla v19.4s, v27.4s, v25.s[0]
     ldp q26, q27, [x13, #64] // v22, v23
-    fmla v22.4s, v26.4s, v26.s[0]
-    fmla v23.4s, v27.4s, v26.s[0]
+    fmla v22.4s, v26.4s, v30.s[0]
+    fmla v23.4s, v27.4s, v30.s[0]
     add x13, x13, #96
 
     // Tile 2
@@ -706,8 +648,8 @@ L_Cloop_n8_24:
     fmla v20.4s, v26.4s, v25.s[0]
     fmla v21.4s, v27.4s, v25.s[0]
     ldp q26, q27, [x14, #64] // v28, v29
-    fmla v28.4s, v26.4s, v26.s[0]
-    fmla v29.4s, v27.4s, v26.s[0]
+    fmla v28.4s, v26.4s, v30.s[0]
+    fmla v29.4s, v27.4s, v30.s[0]
     add x14, x14, #96
 
     add x12, x12, #3
@@ -729,25 +671,19 @@ L_Cloop_n8_24:
     stp q2, q3, [x0, #32]
     stp q4, q5, [x0, #64]
     add x0, x0, #96
+    add x19, x19, #96
     add x1, x1, x8
     add x1, x1, x8
     add x1, x1, x8
     cmp x0, x9
     b.ne L_Rloop_n8_24
+    ldp x19, x20, [sp], #16
     ret
 
 // _fma_mv_n_th8_r16
 _fma_mv_n_th8_r16:
-    cmp x0, x1
-    b.eq L_n8r16_copy_done
-    mov x13, xzr
-L_n8r16_copy_loop:
-    ldr s24, [x1, x13, lsl #2]
-    str s24, [x0, x13, lsl #2]
-    add x13, x13, #1
-    cmp x13, x4
-    b.ne L_n8r16_copy_loop
-L_n8r16_copy_done:
+    stp x19, x20, [sp, #-16]!
+    mov x19, x1
     mov x1, x2
     mov x2, x3
     mov x3, x4
@@ -759,8 +695,8 @@ L_n8r16_copy_done:
 L_Rloop_n8_16:
     mov x11, x2 
     mov x12, xzr
-    ldp q0, q1, [x0]
-    ldp q2, q3, [x0, #32]
+    ldp q0, q1, [x19]
+    ldp q2, q3, [x19, #32]
     movi v4.4s, #0
     movi v5.4s, #0
     movi v6.4s, #0
@@ -824,10 +760,12 @@ L_Cloop_n8_16:
     stp q0, q1, [x0]
     stp q2, q3, [x0, #32]
     add x0, x0, #64
+    add x19, x19, #64
     add x1, x1, x8
     add x1, x1, x8 
     cmp x0, x9
     b.ne L_Rloop_n8_16
+    ldp x19, x20, [sp], #16
     ret
 
 // ==========================================
@@ -839,16 +777,8 @@ L_Cloop_n8_16:
 // ==========================================
     .p2align 2
 _fma_mv_n_th16_r32:
-    cmp x0, x1
-    b.eq L_n16r32_copy_done
-    mov x13, xzr
-L_n16r32_copy_loop:
-    ldr s24, [x1, x13, lsl #2]
-    str s24, [x0, x13, lsl #2]
-    add x13, x13, #1
-    cmp x13, x4
-    b.ne L_n16r32_copy_loop
-L_n16r32_copy_done:
+    stp x19, x20, [sp, #-16]!
+    mov x19, x1
     mov x1, x2
     mov x2, x3
     mov x3, x4
@@ -865,15 +795,11 @@ L_n_th16_r32_Rloop:
     // P0 = x1 (tile 0), P1 = x1 + Stride (tile 1)
     add x10, x1, x8          // x10 = tile 1 pointer
 
-    // Zero accumulators: v0-v3 for tile 0 (rows 0-15), v4-v7 for tile 1 (rows 16-31)
-    movi v0.4s, #0
-    movi v1.4s, #0
-    movi v2.4s, #0
-    movi v3.4s, #0
-    movi v4.4s, #0
-    movi v5.4s, #0
-    movi v6.4s, #0
-    movi v7.4s, #0
+    // Preload y into accumulators
+    ldp q0, q1, [x19]
+    ldp q2, q3, [x19, #32]
+    ldp q4, q5, [x19, #64]
+    ldp q6, q7, [x19, #96]
 
     mov x11, x2               // x11 = x pointer
     mov x12, xzr              // col counter
@@ -905,30 +831,242 @@ L_n_th16_r32_ColLoop:
     cmp x12, x4
     b.lt L_n_th16_r32_ColLoop
 
-    // Add to y and store (32 floats = 128 bytes)
-    ldp q16, q17, [x0]
-    fadd v0.4s, v0.4s, v16.4s
-    fadd v1.4s, v1.4s, v17.4s
+    // Store (32 floats = 128 bytes)
     stp q0, q1, [x0]
-    ldp q16, q17, [x0, #32]
-    fadd v2.4s, v2.4s, v16.4s
-    fadd v3.4s, v3.4s, v17.4s
     stp q2, q3, [x0, #32]
-    ldp q16, q17, [x0, #64]
-    fadd v4.4s, v4.4s, v16.4s
-    fadd v5.4s, v5.4s, v17.4s
     stp q4, q5, [x0, #64]
-    ldp q16, q17, [x0, #96]
-    fadd v6.4s, v6.4s, v16.4s
-    fadd v7.4s, v7.4s, v17.4s
     stp q6, q7, [x0, #96]
 
     add x0, x0, #128
+    add x19, x19, #128
     // x1 is at tile 1 start. Skip over tile 1 to reach next row-group.
     add x1, x1, x8
 
     cmp x0, x9
     b.lt L_n_th16_r32_Rloop
+    ldp x19, x20, [sp], #16
+    ret
+
+// ==========================================
+// _fma_mv_n_th16_r32_c2
+// y += A * x. A is rows x cols, TH=16, rows multiple of 32.
+// Assumption: cols is a multiple of 2.
+// Keeps 2 accumulators per output vector (even/odd columns).
+// ==========================================
+    .p2align 2
+_fma_mv_n_th16_r32_c2:
+    stp x19, x20, [sp, #-16]!
+    mov x19, x1
+    mov x1, x2
+    mov x2, x3
+    mov x3, x4
+    mov x4, x5
+
+    // Stride = cols * 64
+    lsl x8, x4, #6
+
+    // y end pointer
+    lsl x9, x3, #2
+    add x9, x0, x9
+
+    .p2align 4
+L_n_th16_r32_c2_Rloop:
+    // Tile pointers
+    mov x10, x1
+    add x11, x1, x8
+
+    // Zero even accumulators, preload odd accumulators with y
+    movi v0.4s, #0
+    movi v1.4s, #0
+    movi v2.4s, #0
+    movi v3.4s, #0
+    movi v4.4s, #0
+    movi v5.4s, #0
+    movi v6.4s, #0
+    movi v7.4s, #0
+    ldp q16, q17, [x19]
+    ldp q18, q19, [x19, #32]
+    ldp q20, q21, [x19, #64]
+    ldp q22, q23, [x19, #96]
+
+    mov x12, x2
+    mov x13, xzr
+
+    .p2align 4
+L_n_th16_r32_c2_ColLoop:
+    // Even column
+    ldr s24, [x12], #4
+    ldp q25, q26, [x10]
+    ldp q27, q28, [x10, #32]
+    fmla v0.4s, v25.4s, v24.s[0]
+    fmla v1.4s, v26.4s, v24.s[0]
+    fmla v2.4s, v27.4s, v24.s[0]
+    fmla v3.4s, v28.4s, v24.s[0]
+    ldp q25, q26, [x11]
+    ldp q27, q28, [x11, #32]
+    fmla v4.4s, v25.4s, v24.s[0]
+    fmla v5.4s, v26.4s, v24.s[0]
+    fmla v6.4s, v27.4s, v24.s[0]
+    fmla v7.4s, v28.4s, v24.s[0]
+    add x10, x10, #64
+    add x11, x11, #64
+
+    // Odd column
+    ldr s24, [x12], #4
+    ldp q25, q26, [x10]
+    ldp q27, q28, [x10, #32]
+    fmla v16.4s, v25.4s, v24.s[0]
+    fmla v17.4s, v26.4s, v24.s[0]
+    fmla v18.4s, v27.4s, v24.s[0]
+    fmla v19.4s, v28.4s, v24.s[0]
+    ldp q25, q26, [x11]
+    ldp q27, q28, [x11, #32]
+    fmla v20.4s, v25.4s, v24.s[0]
+    fmla v21.4s, v26.4s, v24.s[0]
+    fmla v22.4s, v27.4s, v24.s[0]
+    fmla v23.4s, v28.4s, v24.s[0]
+    add x10, x10, #64
+    add x11, x11, #64
+
+    add x13, x13, #2
+    cmp x13, x4
+    b.lt L_n_th16_r32_c2_ColLoop
+
+    // Reduce into preloaded y accumulators and store
+    fadd v16.4s, v16.4s, v0.4s
+    fadd v17.4s, v17.4s, v1.4s
+    fadd v18.4s, v18.4s, v2.4s
+    fadd v19.4s, v19.4s, v3.4s
+    fadd v20.4s, v20.4s, v4.4s
+    fadd v21.4s, v21.4s, v5.4s
+    fadd v22.4s, v22.4s, v6.4s
+    fadd v23.4s, v23.4s, v7.4s
+
+    stp q16, q17, [x0]
+    stp q18, q19, [x0, #32]
+    stp q20, q21, [x0, #64]
+    stp q22, q23, [x0, #96]
+
+    add x0, x0, #128
+    add x19, x19, #128
+    add x1, x1, x8
+    add x1, x1, x8
+
+    cmp x0, x9
+    b.lt L_n_th16_r32_c2_Rloop
+    ldp x19, x20, [sp], #16
+    ret
+
+// ==========================================
+// _fma_mv_n_th16_c4
+// y += A * x. A is rows x cols, TH=16, rows multiple of 16.
+// Assumption: cols is a multiple of 4.
+// Keeps 4 accumulators per output component (column classes mod 4).
+// Processes one TH=16 tile per outer iteration.
+// ==========================================
+    .p2align 2
+_fma_mv_n_th16_c4:
+    stp x19, x20, [sp, #-16]!
+    mov x19, x1
+    mov x1, x2
+    mov x2, x3
+    mov x3, x4
+    mov x4, x5
+
+    // Stride = cols * 64
+    lsl x8, x4, #6
+
+    // y end pointer
+    lsl x9, x3, #2
+    add x9, x0, x9
+
+    .p2align 4
+L_n_th16_c4_Rloop:
+    mov x10, x1
+    mov x11, x2
+    mov x12, xzr
+    ldp q12, q13, [x19]
+    ldp q14, q15, [x19, #32]
+    movi v0.4s, #0
+    movi v1.4s, #0
+    movi v2.4s, #0
+    movi v3.4s, #0
+    movi v4.4s, #0
+    movi v5.4s, #0
+    movi v6.4s, #0
+    movi v7.4s, #0
+    movi v8.4s, #0
+    movi v9.4s, #0
+    movi v10.4s, #0
+    movi v11.4s, #0
+
+    .p2align 4
+L_n_th16_c4_ColLoop:
+    ldr s24, [x11], #4
+    ldp q25, q26, [x10]
+    ldp q27, q28, [x10, #32]
+    fmla v0.4s, v25.4s, v24.s[0]
+    fmla v1.4s, v26.4s, v24.s[0]
+    fmla v2.4s, v27.4s, v24.s[0]
+    fmla v3.4s, v28.4s, v24.s[0]
+    add x10, x10, #64
+
+    ldr s24, [x11], #4
+    ldp q25, q26, [x10]
+    ldp q27, q28, [x10, #32]
+    fmla v4.4s, v25.4s, v24.s[0]
+    fmla v5.4s, v26.4s, v24.s[0]
+    fmla v6.4s, v27.4s, v24.s[0]
+    fmla v7.4s, v28.4s, v24.s[0]
+    add x10, x10, #64
+
+    ldr s24, [x11], #4
+    ldp q25, q26, [x10]
+    ldp q27, q28, [x10, #32]
+    fmla v8.4s, v25.4s, v24.s[0]
+    fmla v9.4s, v26.4s, v24.s[0]
+    fmla v10.4s, v27.4s, v24.s[0]
+    fmla v11.4s, v28.4s, v24.s[0]
+    add x10, x10, #64
+
+    ldr s24, [x11], #4
+    ldp q25, q26, [x10]
+    ldp q27, q28, [x10, #32]
+    fmla v12.4s, v25.4s, v24.s[0]
+    fmla v13.4s, v26.4s, v24.s[0]
+    fmla v14.4s, v27.4s, v24.s[0]
+    fmla v15.4s, v28.4s, v24.s[0]
+    add x10, x10, #64
+
+    add x12, x12, #4
+    cmp x12, x4
+    b.lt L_n_th16_c4_ColLoop
+
+    // Reduce 4 accumulators per vector
+    fadd v0.4s, v0.4s, v4.4s
+    fadd v8.4s, v8.4s, v12.4s
+    fadd v0.4s, v0.4s, v8.4s
+    fadd v1.4s, v1.4s, v5.4s
+    fadd v9.4s, v9.4s, v13.4s
+    fadd v1.4s, v1.4s, v9.4s
+    fadd v2.4s, v2.4s, v6.4s
+    fadd v10.4s, v10.4s, v14.4s
+    fadd v2.4s, v2.4s, v10.4s
+    fadd v3.4s, v3.4s, v7.4s
+    fadd v11.4s, v11.4s, v15.4s
+    fadd v3.4s, v3.4s, v11.4s
+
+    // Store rows 0..15
+    stp q0, q1, [x0]
+    stp q2, q3, [x0, #32]
+
+    add x0, x0, #64
+    add x19, x19, #64
+    add x1, x1, x8
+
+    cmp x0, x9
+    b.lt L_n_th16_c4_Rloop
+    ldp x19, x20, [sp], #16
     ret
 
 // ==========================================
@@ -941,16 +1079,8 @@ L_n_th16_r32_ColLoop:
 // ==========================================
     .p2align 2
 _fma_mv_t_th16:
-    cmp x0, x1
-    b.eq L_t16_copy_done
-    mov x13, xzr
-L_t16_copy_loop:
-    ldr s24, [x1, x13, lsl #2]
-    str s24, [x0, x13, lsl #2]
-    add x13, x13, #1
-    cmp x13, x5
-    b.ne L_t16_copy_loop
-L_t16_copy_done:
+    stp x19, x20, [sp, #-16]!
+    mov x19, x1
     mov x1, x2
     mov x2, x3
     mov x3, x4
@@ -1090,14 +1220,16 @@ L_t_th16_Cloop:
     faddp v16.4s, v16.4s, v20.4s  // [y4, y5, y6, y7]
 
     // Add to existing y values and store
-    ldp q24, q25, [x0]
+    ldp q24, q25, [x19]
     fadd v24.4s, v24.4s, v0.4s
     fadd v25.4s, v25.4s, v16.4s
     stp q24, q25, [x0]
 
     add x0, x0, #32           // y += 8 floats
+    add x19, x19, #32
     add x1, x1, #512          // A += 8 columns * 64 bytes
 
     cmp x0, x9
     b.lt L_t_th16_Rloop
+    ldp x19, x20, [sp], #16
     ret

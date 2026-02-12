@@ -88,27 +88,31 @@ i32 main(i32 argc, char** argv) {
     std::cout << "Running benchmark: " << info.name << " (TH=" << info.TH << ")\n";
     std::cout << "n = " << n << ", m = " << m << ", k = " << k << ", nreps = " << nreps << "\n";
 
-    u32 nfloats = 2*n*m + n*k + k*m;
+    u32 nfloats = 3*n*m + n*k + k*m;
     mempool pool;
     mempool_init(&pool, (nfloats << 2), 1);
+    f32* dst = (f32*) mempool_alloc_64B_aligned(&pool, n*m*4);
     f32* C = (f32*) mempool_alloc_64B_aligned(&pool, n*m*4);
     f32* A = (f32*) mempool_alloc_64B_aligned(&pool, n*k*4);
     f32* B = (f32*) mempool_alloc_64B_aligned(&pool, m*k*4);
-    for (u32 i=0; i<nfloats; i++) C[i] = (f32) i / nfloats;
+    for (u32 i=0; i<nfloats; i++) ((f32*)pool.data)[i] = (f32) i / nfloats;
 
     if (check_correctenss) {
         f32* C_cmp = (f32*) mempool_alloc_64B_aligned(&pool, n*m*4);
-        for (u32 i=0; i<n*m; i++) C_cmp[i] = C[i];
+        for (u32 i=0; i<n*m; i++) {
+            C_cmp[i] = 0.0f;
+            dst[i] = 0.0f;
+        }
 
         std::cout << "Checking correctness ... ";
-        info.kernel(C, C, A, B, n, m, k);
-        fma_mm_nt_baseline(C_cmp, C_cmp, A, B, n, m, k, info.TH);
+        info.kernel(dst, C, A, B, n, m, k);
+        fma_mm_nt_baseline(C_cmp, C, A, B, n, m, k, info.TH);
 
         i32 mismatch_idx;
-        if ((mismatch_idx = equal_within_tol(C_cmp, C, n*m)) >= 0) {
+        if ((mismatch_idx = equal_within_tol(C_cmp, dst, n*m)) >= 0) {
             std::cerr << "\nCorrectness check failed for " << info.name << "\n";
             std::cerr << "First mismatch at index " << mismatch_idx << "\n";
-            std::cerr << "got " << C[mismatch_idx] << " expected " << C_cmp[mismatch_idx] << "\n";
+            std::cerr << "got " << dst[mismatch_idx] << " expected " << C_cmp[mismatch_idx] << "\n";
             return 1;
         }
         std::cout << "OK!\n";

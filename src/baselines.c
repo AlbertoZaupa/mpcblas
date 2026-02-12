@@ -3,10 +3,10 @@
 
 // dst = y + A * x
 // A: rows x cols. Tiled (tile_height).
-// dst, y: rows. x: cols.
+// y,dst: rows. x: cols.
 void fma_mv_n_baseline(f32* dst, f32* y, f32* A, f32* x, u64 rows, u64 cols, u64 tile_height) {
     for (u64 i = 0; i < rows; i++) dst[i] = y[i];
-
+    // Iterate over vertical tiles
     for (u64 r = 0; r < rows; r += tile_height) {
         u64 tile_offset = r * cols;
 
@@ -23,10 +23,10 @@ void fma_mv_n_baseline(f32* dst, f32* y, f32* A, f32* x, u64 rows, u64 cols, u64
 
 // dst = y + A^T * x
 // A: rows x cols. Tiled (tile_height).
-// dst, y: cols. x: rows.
+// y,dst: cols. x: rows.
 void fma_mv_t_baseline(f32* dst, f32* y, f32* A, f32* x, u64 rows, u64 cols, u64 tile_height) {
-    for (u64 c = 0; c < cols; c++) dst[c] = y[c];
-
+    for (u64 i = 0; i < cols; i++) dst[i] = y[i];
+    // Iterate over vertical tiles
     for (u64 r = 0; r < rows; r += tile_height) {
         u64 tile_offset = r * cols;
 
@@ -45,13 +45,27 @@ void fma_mv_t_baseline(f32* dst, f32* y, f32* A, f32* x, u64 rows, u64 cols, u64
 // A, B, C tiled with configurable tile height
 void fma_mm_nt_baseline(f32* dst, f32* C, f32* A, f32* B, u64 n, u64 m, u64 k, u64 TH) {
     for (u64 i = 0; i < n * m; i++) dst[i] = C[i];
-
     for (u64 i=0; i<n; i+= TH)
         for (u64 j=0; j<m; j+=TH)
             for (u64 l=0; l<k; l++)
                 for (u64 iB=0; iB<TH; iB++)
                     for (u64 iA=0; iA<TH; iA++) 
                         dst[i*m + j*TH + iB*TH + iA] += A[i*k + l*TH + iA] * B[j*k + l*TH + iB];
+}
+
+// dst = B - A @ A'
+// A is n x k, B and dst are n x n, all in tiled format with tile height TH.
+void syrk_nt_baseline(f32* dst, f32* B, f32* A, u64 n, u64 k, u64 TH) {
+    for (u64 i = 0; i < n; ++i) {
+        for (u64 j = 0; j <= i; ++j) {
+            f32 acc = B[to_tiled_idx(TH, n, i, j)];
+            for (u64 l = 0; l < k; ++l) {
+                acc -= A[to_tiled_idx(TH, k, i, l)] * A[to_tiled_idx(TH, k, j, l)];
+            }
+            dst[to_tiled_idx(TH, n, i, j)] = acc;
+            if (i != j) dst[to_tiled_idx(TH, n, j, i)] = acc;
+        }
+    }
 }
 
 void cholesky_reference(f32* L, f32* P, u64 n, u64 th) {

@@ -14,7 +14,9 @@ const char* fma_mv_names[] = {
     "fma_mv_n_th8_r24",
     "fma_mv_n_th8_r16",
     "fma_mv_n_th16_r32",
-    "fma_mv_t_th16"
+    "fma_mv_t_th16",
+    "fma_mv_n_th16_r32_c2",
+    "fma_mv_n_th16_c4"
 };
 
 void printUsage(const char* progName) {
@@ -149,6 +151,16 @@ i32 main(i32 argc, char** argv) {
             fma_mv_baseline = fma_mv_t_baseline;
             tile_height = 16;
             break;
+        case 9:
+            fma_mv = fma_mv_n_th16_r32_c2;
+            fma_mv_baseline = fma_mv_n_baseline;
+            tile_height = 16;
+            break;
+        case 10:
+            fma_mv = fma_mv_n_th16_c4;
+            fma_mv_baseline = fma_mv_n_baseline;
+            tile_height = 16;
+            break;
         default:
             std::cerr << "Unknown fma_mv ID: " << fma_mv_id << "\n";
             exit(1);
@@ -160,10 +172,11 @@ i32 main(i32 argc, char** argv) {
     // Allocate max possible needed. 
     // y max size: rows (for n) or cols (for t).
     u64 max_dim = (rows > cols) ? rows : cols;
-    u64 nfloats = 3*max_dim + rows*cols;
+    u64 nfloats = 8*max_dim + rows*cols;
     
     mempool pool;
     mempool_init(&pool, (nfloats << 2), 1);
+    f32* dst = (f32*) mempool_alloc_64B_aligned(&pool, max_dim*4);
     f32* y = (f32*) mempool_alloc_64B_aligned(&pool, max_dim*4);
     f32* A = (f32*) mempool_alloc_64B_aligned(&pool, rows*cols*4);
     f32* x = (f32*) mempool_alloc_64B_aligned(&pool, max_dim*4);
@@ -171,25 +184,28 @@ i32 main(i32 argc, char** argv) {
 
     if (check_correctenss) {
         f32* y_cmp = (f32*) mempool_alloc_64B_aligned(&pool, max_dim*4);
+        f32* dst_cmp = (f32*) mempool_alloc_64B_aligned(&pool, max_dim*4);
         // Init y and y_cmp
         for (u32 i=0; i<max_dim; i++) {
+             dst[i] = 0.0f;
              y[i] = 1.0f; 
              y_cmp[i] = 1.0f;
+             dst_cmp[i] = 0.0f;
         }
 
         std::cout << "Checking correctness ... ";
-        fma_mv(y, y, A, x, rows, cols);
-        fma_mv_baseline(y_cmp, y_cmp, A, x, rows, cols, tile_height);
+        fma_mv(dst, y, A, x, rows, cols);
+        fma_mv_baseline(dst_cmp, y_cmp, A, x, rows, cols, tile_height);
 
         // Result dimension depends on routine. 
         // n routines -> rows. t routines -> cols.
         u64 res_dim = (fma_mv_id == 0 || fma_mv_id == 3 || fma_mv_id == 8) ? cols : rows;
         i32 mismatch_idx;
-        if ((mismatch_idx = equal_within_tol(y_cmp, y, res_dim)) >= 0) {
+        if ((mismatch_idx = equal_within_tol(dst_cmp, dst, res_dim)) >= 0) {
             std::cerr << "\nCorrectness check failed for " << fma_mv_names[fma_mv_id] << "\n";
             // Debug info
             std::cerr << "First mismatch at:\n";
-            std::cerr << "Index " << mismatch_idx << " got " << y[mismatch_idx] << " expected " << y_cmp[mismatch_idx] << "\n";
+            std::cerr << "Index " << mismatch_idx << " got " << dst[mismatch_idx] << " expected " << dst_cmp[mismatch_idx] << "\n";
             exit(1);
         }
         std::cout << "OK!\n";
