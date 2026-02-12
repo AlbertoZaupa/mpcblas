@@ -71,10 +71,10 @@ int main(int argc, char** argv) {
     // Memory: L (m*m), H (m*m), B (n*m), X (n*m), B_copy (n*m), X_ref (n*m)
     u64 L_elems = m * m;
     u64 BX_elems = n * m;
-    u64 total_bytes = (L_elems * 2 + BX_elems * 4) * sizeof(f32) + 256;
+    u64 total_bytes = (L_elems * 2 + BX_elems * 4) * sizeof(f32);
 
     mempool pool;
-    mempool_init(&pool, total_bytes);
+    mempool_init(&pool, total_bytes, 1);
 
     f32* H      = (f32*) mempool_alloc_64B_aligned(&pool, L_elems * sizeof(f32));
     f32* L      = (f32*) mempool_alloc_64B_aligned(&pool, L_elems * sizeof(f32));

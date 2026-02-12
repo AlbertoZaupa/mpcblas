@@ -48,7 +48,7 @@ int main(i32 argc, char** argv) {
     }
 	
 	mempool pool;
-	mempool_init(&pool, nbytes + 64);
+	mempool_init(&pool, nbytes, 1);
 	f32* data = (f32* ) mempool_alloc_64B_aligned(&pool, nbytes);
 	for (u32 i=0; i<(nbytes >> 2); i++) data[i] = i / nbytes;
 

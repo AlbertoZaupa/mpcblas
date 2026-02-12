@@ -70,7 +70,7 @@ int main(int argc, char** argv) {
 
     // Allocate memory
     mempool pool;
-    mempool_init(&pool, nn * 6 * sizeof(f32) + 64);
+    mempool_init(&pool, nn * 6 * sizeof(f32), 1);
 
     f32* U     = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
     f32* dst   = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));

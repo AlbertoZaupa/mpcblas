@@ -51,7 +51,7 @@ int main(int argc, char** argv) {
 
     // Allocate memory: H, P, P_copy, dst, ref, tmp
     mempool pool;
-    mempool_init(&pool, nn * 7 * sizeof(f32) + 64);
+    mempool_init(&pool, nn * 7 * sizeof(f32), 1);
 
     f32* H      = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
     f32* P      = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));

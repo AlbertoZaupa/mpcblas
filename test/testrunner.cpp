@@ -39,7 +39,7 @@ static void test_identity_th8() {
         u64 nbytes = n * n * sizeof(f32);
 
         mempool pool;
-        mempool_init(&pool, 2 * nbytes + 64);
+        mempool_init(&pool, 2 * nbytes, 1);
 
         f32* buf = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
         f32* ref = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
@@ -51,7 +51,7 @@ static void test_identity_th8() {
         build_reference_identity(ref, n, 8);
 
         char label[64];
-        snprintf(label, sizeof(label), "th8  n=%3lu", n);
+        snprintf(label, sizeof(label), "th8  n=%3lu", (unsigned long)n);
         i32 cmp = equal_within_tol(buf, ref, n * n);
         if (cmp != -1) {
             u64 row, col;
@@ -76,7 +76,7 @@ static void test_identity_th16() {
         u64 nbytes = n * n * sizeof(f32);
 
         mempool pool;
-        mempool_init(&pool, 2 * nbytes + 128);
+        mempool_init(&pool, 2 * nbytes, 1);
 
         f32* buf = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
         f32* ref = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
@@ -87,7 +87,7 @@ static void test_identity_th16() {
         build_reference_identity(ref, n, 16);
 
         char label[64];
-        snprintf(label, sizeof(label), "th16 n=%3lu", n);
+        snprintf(label, sizeof(label), "th16 n=%3lu", (unsigned long)n);
         i32 cmp = equal_within_tol(buf, ref, n * n);
         if (cmp != -1) {
             u64 row, col;
@@ -96,6 +96,94 @@ static void test_identity_th16() {
                  << " (row=" << row << ", col=" << col
                  << "): got " << buf[cmp]
                  << ", expected " << ref[cmp] << "\n";
+        }
+        report(label, cmp == -1);
+
+        mempool_free(&pool);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Vector utility tests
+// ---------------------------------------------------------------------------
+
+static void test_add_32() {
+    cout << "=== add_32 ===\n";
+    u64 sizes[] = {32, 64, 96, 128, 256, 512};
+
+    for (u64 si = 0; si < sizeof(sizes)/sizeof(sizes[0]); si++) {
+        u64 n = sizes[si];
+        u64 nbytes = n * sizeof(f32);
+
+        mempool pool;
+        mempool_init(&pool, 4 * nbytes, 1);
+
+        f32* x     = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
+        f32* y     = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
+        f32* x_ref = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
+        f32* y_ref = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
+
+        for (u64 i = 0; i < n; i++) {
+            x[i] = (f32) rand() / RAND_MAX;
+            y[i] = (f32) rand() / RAND_MAX;
+        }
+        memcpy(x_ref, x, nbytes);
+        memcpy(y_ref, y, nbytes);
+
+        for (u64 i = 0; i < n; i++) x_ref[i] = x_ref[i] + y_ref[i];
+
+        add_32(x, y, n);
+
+        char label[64];
+        snprintf(label, sizeof(label), "n=%3lu", (unsigned long)n);
+        i32 cmp = equal_within_tol(x, x_ref, n);
+        if (cmp != -1) {
+            cout << "    first mismatch at idx " << cmp
+                 << ": got " << x[cmp]
+                 << ", expected " << x_ref[cmp] << "\n";
+        }
+        report(label, cmp == -1);
+
+        mempool_free(&pool);
+    }
+}
+
+static void test_axpy_32() {
+    cout << "=== axpy_32 ===\n";
+    u64 sizes[] = {32, 64, 96, 128, 256, 512};
+
+    for (u64 si = 0; si < sizeof(sizes)/sizeof(sizes[0]); si++) {
+        u64 n = sizes[si];
+        u64 nbytes = n * sizeof(f32);
+        f32 a = 1.75f;
+        f32 b = -0.5f;
+
+        mempool pool;
+        mempool_init(&pool, 4 * nbytes, 1);
+
+        f32* x     = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
+        f32* y     = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
+        f32* x_ref = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
+        f32* y_ref = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
+
+        for (u64 i = 0; i < n; i++) {
+            x[i] = (f32) rand() / RAND_MAX;
+            y[i] = (f32) rand() / RAND_MAX;
+        }
+        memcpy(x_ref, x, nbytes);
+        memcpy(y_ref, y, nbytes);
+
+        for (u64 i = 0; i < n; i++) y_ref[i] = a * x_ref[i] + b * y_ref[i];
+
+        axpy_32(x, y, a, b, n);
+
+        char label[64];
+        snprintf(label, sizeof(label), "n=%3lu", (unsigned long)n);
+        i32 cmp = equal_within_tol(y, y_ref, n);
+        if (cmp != -1) {
+            cout << "    first mismatch at idx " << cmp
+                 << ": got " << y[cmp]
+                 << ", expected " << y_ref[cmp] << "\n";
         }
         report(label, cmp == -1);
 
@@ -115,10 +203,10 @@ static void test_trsm_right_th16() {
         for (u64 m = n; m <= 256; m += 32) {
             u64 L_elems  = m * m;
             u64 BX_elems = n * m;
-            u64 pool_sz  = (L_elems * 3 + BX_elems * 4) * sizeof(f32) + 7 * 64;
+            u64 pool_sz  = (L_elems * 3 + BX_elems * 4) * sizeof(f32);
 
             mempool pool;
-            mempool_init(&pool, pool_sz);
+            mempool_init(&pool, pool_sz, 1);
 
             f32* H      = (f32*) mempool_alloc_64B_aligned(&pool, L_elems  * sizeof(f32));
             f32* P      = (f32*) mempool_alloc_64B_aligned(&pool, L_elems  * sizeof(f32));
@@ -150,7 +238,7 @@ static void test_trsm_right_th16() {
             trsm_right_lower_t_th16(B_copy, X, L, n, m);
 
             char label[64];
-            snprintf(label, sizeof(label), "n=%3lu m=%3lu", n, m);
+            snprintf(label, sizeof(label), "n=%3lu m=%3lu", (unsigned long) n, (unsigned long) m);
             i32 cmp = equal_within_tol(X_ref, X, BX_elems);
             if (cmp != -1) {
                 u64 row, col;
@@ -186,10 +274,10 @@ static void test_transpose_th16() {
             u64 src_elems = n * m;
             u64 dst_elems = m * n;  // same count
 
-            u64 pool_sz = (src_elems + dst_elems * 2) * sizeof(f32) + 3 * 64;
+            u64 pool_sz = (src_elems + dst_elems * 2) * sizeof(f32);
 
             mempool pool;
-            mempool_init(&pool, pool_sz);
+            mempool_init(&pool, pool_sz, 1);
 
             f32* src = (f32*) mempool_alloc_64B_aligned(&pool, src_elems * sizeof(f32));
             f32* dst = (f32*) mempool_alloc_64B_aligned(&pool, dst_elems * sizeof(f32));
@@ -208,7 +296,7 @@ static void test_transpose_th16() {
             transpose_th16(dst, src, n, m);
 
             char label[64];
-            snprintf(label, sizeof(label), "n=%3lu m=%3lu", n, m);
+            snprintf(label, sizeof(label), "n=%3lu m=%3lu", (unsigned long)n, (unsigned long)m);
             i32 cmp = equal_within_tol(ref, dst, dst_elems);
             if (cmp != -1) {
                 u64 row, col;
@@ -237,6 +325,10 @@ int main() {
     test_identity_th8();
     cout << "\n";
     test_identity_th16();
+    cout << "\n";
+    test_add_32();
+    cout << "\n";
+    test_axpy_32();
     cout << "\n";
     test_trsm_right_th16();
     cout << "\n";

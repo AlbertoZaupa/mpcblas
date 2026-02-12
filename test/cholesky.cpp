@@ -54,7 +54,7 @@ int main(int argc, char** argv) {
     void (*materialize_identity)(f32*, u64) = (th == 8) ? materialize_identity_th8 : materialize_identity_th16;
 
     mempool pool;
-    mempool_init(&pool, (n*n * 5) * 4 + 64); // Allocate enough space
+    mempool_init(&pool, (n*n * 5) * 4, 4); // Allocate enough space
 
     // pointers
     f32* H = (f32*) mempool_alloc_64B_aligned(&pool, n*n*sizeof(f32));

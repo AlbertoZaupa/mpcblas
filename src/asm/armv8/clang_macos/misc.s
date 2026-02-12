@@ -2,6 +2,10 @@
     .globl _materialize_identity_th16
     .globl _materialize_identity_th8
     .globl _zero_64
+    .globl _axpy_32
+    .globl _add_32
+    .globl _transpose_th16
+    .globl _memreadwrite_th16
     .p2align 2
 
 // ============================================================================
@@ -31,6 +35,105 @@ L_zero_loop:
     add x0, x0, #256
     cmp x0, x1
     b.lt L_zero_loop
+
+    ret
+
+
+// ============================================================================
+// _axpy_32
+// Computes y = a * x + b * y
+// x0 = f32* x, x1 = f32* y, s0 = a, s1 = b, x2 = u64 n (multiple of 32)
+// ============================================================================
+    .p2align 2
+_axpy_32:
+    // end pointer for x
+    lsl x2, x2, #2
+    add x2, x0, x2
+
+    dup v30.4s, v0.s[0]            // a
+    dup v31.4s, v1.s[0]            // b
+
+    .p2align 4
+L_axpy_32_loop:
+    ldp q0, q1, [x0]
+    ldp q2, q3, [x0, #32]
+    ldp q4, q5, [x1]
+    ldp q6, q7, [x1, #32]
+    fmul v0.4s, v0.4s, v30.4s
+    fmul v1.4s, v1.4s, v30.4s
+    fmla v0.4s, v4.4s, v31.4s
+    fmla v1.4s, v5.4s, v31.4s
+    fmul v2.4s, v2.4s, v30.4s
+    fmul v3.4s, v3.4s, v30.4s
+    fmla v2.4s, v6.4s, v31.4s
+    fmla v3.4s, v7.4s, v31.4s
+    stp q0, q1, [x1]
+    stp q2, q3, [x1, #32]
+
+    ldp q0, q1, [x0, #64]
+    ldp q2, q3, [x0, #96]
+    ldp q4, q5, [x1, #64]
+    ldp q6, q7, [x1, #96]
+    fmul v0.4s, v0.4s, v30.4s
+    fmul v1.4s, v1.4s, v30.4s
+    fmla v0.4s, v4.4s, v31.4s
+    fmla v1.4s, v5.4s, v31.4s
+    fmul v2.4s, v2.4s, v30.4s
+    fmul v3.4s, v3.4s, v30.4s
+    fmla v2.4s, v6.4s, v31.4s
+    fmla v3.4s, v7.4s, v31.4s
+    stp q0, q1, [x1, #64]
+    stp q2, q3, [x1, #96]
+
+    add x0, x0, #128
+    add x1, x1, #128
+    cmp x0, x2
+    b.ne L_axpy_32_loop
+
+    ret
+
+
+// ============================================================================
+// _add_32
+// Computes x = x + y
+// x0 = f32* x, x1 = f32* y, x2 = u64 n (multiple of 32)
+// ============================================================================
+    .p2align 2
+_add_32:
+    // end pointer for x
+    lsl x2, x2, #2
+    add x2, x0, x2
+
+    .p2align 4
+L_add_32_loop:
+    ldp q0, q1, [x0]
+    ldp q2, q3, [x1]
+    fadd v0.4s, v0.4s, v2.4s
+    fadd v1.4s, v1.4s, v3.4s
+    stp q0, q1, [x0]
+
+    ldp q0, q1, [x0, #32]
+    ldp q2, q3, [x1, #32]
+    fadd v0.4s, v0.4s, v2.4s
+    fadd v1.4s, v1.4s, v3.4s
+    stp q0, q1, [x0, #32]
+
+    ldp q0, q1, [x0, #64]
+    ldp q2, q3, [x1, #64]
+    fadd v0.4s, v0.4s, v2.4s
+    fadd v1.4s, v1.4s, v3.4s
+    stp q0, q1, [x0, #64]
+
+    ldp q0, q1, [x0, #96]
+    ldp q2, q3, [x1, #96]
+    fadd v0.4s, v0.4s, v2.4s
+    fadd v1.4s, v1.4s, v3.4s
+    stp q0, q1, [x0, #96]
+
+    add x0, x0, #128
+    add x1, x1, #128
+    cmp x0, x2
+    b.ne L_add_32_loop
 
     ret
 
@@ -316,4 +419,375 @@ L_zero_block_th8:
     cbnz x10, L_outer_th8
 
 L_done_th8:
+    ret
+
+
+// ============================================================================
+// _transpose_th16
+//
+// Transpose an nrows x ncols matrix stored in TH=16 tiled format.
+// The result is ncols x nrows, also in TH=16 tiled format.
+//
+// x0 = f32* dst
+// x1 = f32* src
+// x2 = u64 nrows (multiple of 16)
+// x3 = u64 ncols (multiple of 16)
+// ============================================================================
+    .p2align 2
+_transpose_th16:
+    // Preserve base pointers
+    mov x12, x0                    // dst base
+    mov x13, x1                    // src base
+
+    // Tile strides (bytes)
+    lsl x4, x3, #6                 // src_tile_stride = ncols * 64
+    lsl x5, x2, #6                 // dst_tile_stride = nrows * 64
+
+    // Number of tiles
+    lsr x6, x2, #4                 // n_tile_rows = nrows / 16
+    lsr x7, x3, #4                 // n_tile_cols = ncols / 16
+
+    mov x8, #0                     // bi = 0
+
+L_t_loop_bi:
+    cmp x8, x6
+    b.ge L_t_done
+
+    mov x9, #0                     // bj = 0
+
+L_t_loop_bj:
+    cmp x9, x7
+    b.ge L_t_next_bi
+
+    // x10 = src_ptr = src + bi*src_tile_stride + bj*1024
+    madd x10, x8, x4, x13
+    add x10, x10, x9, lsl #10
+
+    // x11 = dst_ptr = dst + bj*dst_tile_stride + bi*1024
+    madd x11, x9, x5, x12
+    add x11, x11, x8, lsl #10
+
+    // ------------------------------------------------------------------------
+    // Q00: src rows [0..7], cols [0..7] -> dst rows [0..7], cols [0..7]
+    // ------------------------------------------------------------------------
+    ldr q0, [x10]
+    ldr q1, [x10, #64]
+    ldr q2, [x10, #128]
+    ldr q3, [x10, #192]
+    ldr q4, [x10, #256]
+    ldr q5, [x10, #320]
+    ldr q6, [x10, #384]
+    ldr q7, [x10, #448]
+
+    trn1 v24.4s, v0.4s, v1.4s
+    trn1 v25.4s, v2.4s, v3.4s
+    trn1 v26.2d, v24.2d, v25.2d
+    trn2 v27.2d, v24.2d, v25.2d
+    trn1 v28.4s, v4.4s, v5.4s
+    trn1 v29.4s, v6.4s, v7.4s
+    trn1 v30.2d, v28.2d, v29.2d
+    trn2 v31.2d, v28.2d, v29.2d
+    stp q26, q30, [x11]
+    stp q27, q31, [x11, #128]
+
+    trn2 v24.4s, v0.4s, v1.4s
+    trn2 v25.4s, v2.4s, v3.4s
+    trn1 v26.2d, v24.2d, v25.2d
+    trn2 v27.2d, v24.2d, v25.2d
+    trn2 v28.4s, v4.4s, v5.4s
+    trn2 v29.4s, v6.4s, v7.4s
+    trn1 v30.2d, v28.2d, v29.2d
+    trn2 v31.2d, v28.2d, v29.2d
+    stp q26, q30, [x11, #64]
+    stp q27, q31, [x11, #192]
+
+    ldr q0, [x10, #16]
+    ldr q1, [x10, #80]
+    ldr q2, [x10, #144]
+    ldr q3, [x10, #208]
+    ldr q4, [x10, #272]
+    ldr q5, [x10, #336]
+    ldr q6, [x10, #400]
+    ldr q7, [x10, #464]
+
+    trn1 v24.4s, v0.4s, v1.4s
+    trn1 v25.4s, v2.4s, v3.4s
+    trn1 v26.2d, v24.2d, v25.2d
+    trn2 v27.2d, v24.2d, v25.2d
+    trn1 v28.4s, v4.4s, v5.4s
+    trn1 v29.4s, v6.4s, v7.4s
+    trn1 v30.2d, v28.2d, v29.2d
+    trn2 v31.2d, v28.2d, v29.2d
+    stp q26, q30, [x11, #256]
+    stp q27, q31, [x11, #384]
+
+    trn2 v24.4s, v0.4s, v1.4s
+    trn2 v25.4s, v2.4s, v3.4s
+    trn1 v26.2d, v24.2d, v25.2d
+    trn2 v27.2d, v24.2d, v25.2d
+    trn2 v28.4s, v4.4s, v5.4s
+    trn2 v29.4s, v6.4s, v7.4s
+    trn1 v30.2d, v28.2d, v29.2d
+    trn2 v31.2d, v28.2d, v29.2d
+    stp q26, q30, [x11, #320]
+    stp q27, q31, [x11, #448]
+
+    // ------------------------------------------------------------------------
+    // Q01: src rows [0..7], cols [8..15] -> dst rows [8..15], cols [0..7]
+    // ------------------------------------------------------------------------
+    add x14, x10, #512
+    add x15, x11, #32
+
+    ldr q0, [x14]
+    ldr q1, [x14, #64]
+    ldr q2, [x14, #128]
+    ldr q3, [x14, #192]
+    ldr q4, [x14, #256]
+    ldr q5, [x14, #320]
+    ldr q6, [x14, #384]
+    ldr q7, [x14, #448]
+
+    trn1 v24.4s, v0.4s, v1.4s
+    trn1 v25.4s, v2.4s, v3.4s
+    trn1 v26.2d, v24.2d, v25.2d
+    trn2 v27.2d, v24.2d, v25.2d
+    trn1 v28.4s, v4.4s, v5.4s
+    trn1 v29.4s, v6.4s, v7.4s
+    trn1 v30.2d, v28.2d, v29.2d
+    trn2 v31.2d, v28.2d, v29.2d
+    stp q26, q30, [x15]
+    stp q27, q31, [x15, #128]
+
+    trn2 v24.4s, v0.4s, v1.4s
+    trn2 v25.4s, v2.4s, v3.4s
+    trn1 v26.2d, v24.2d, v25.2d
+    trn2 v27.2d, v24.2d, v25.2d
+    trn2 v28.4s, v4.4s, v5.4s
+    trn2 v29.4s, v6.4s, v7.4s
+    trn1 v30.2d, v28.2d, v29.2d
+    trn2 v31.2d, v28.2d, v29.2d
+    stp q26, q30, [x15, #64]
+    stp q27, q31, [x15, #192]
+
+    ldr q0, [x14, #16]
+    ldr q1, [x14, #80]
+    ldr q2, [x14, #144]
+    ldr q3, [x14, #208]
+    ldr q4, [x14, #272]
+    ldr q5, [x14, #336]
+    ldr q6, [x14, #400]
+    ldr q7, [x14, #464]
+
+    trn1 v24.4s, v0.4s, v1.4s
+    trn1 v25.4s, v2.4s, v3.4s
+    trn1 v26.2d, v24.2d, v25.2d
+    trn2 v27.2d, v24.2d, v25.2d
+    trn1 v28.4s, v4.4s, v5.4s
+    trn1 v29.4s, v6.4s, v7.4s
+    trn1 v30.2d, v28.2d, v29.2d
+    trn2 v31.2d, v28.2d, v29.2d
+    stp q26, q30, [x15, #256]
+    stp q27, q31, [x15, #384]
+
+    trn2 v24.4s, v0.4s, v1.4s
+    trn2 v25.4s, v2.4s, v3.4s
+    trn1 v26.2d, v24.2d, v25.2d
+    trn2 v27.2d, v24.2d, v25.2d
+    trn2 v28.4s, v4.4s, v5.4s
+    trn2 v29.4s, v6.4s, v7.4s
+    trn1 v30.2d, v28.2d, v29.2d
+    trn2 v31.2d, v28.2d, v29.2d
+    stp q26, q30, [x15, #320]
+    stp q27, q31, [x15, #448]
+
+    // ------------------------------------------------------------------------
+    // Q10: src rows [8..15], cols [0..7] -> dst rows [0..7], cols [8..15]
+    // ------------------------------------------------------------------------
+    add x14, x10, #32
+    add x15, x11, #512
+
+    ldr q0, [x14]
+    ldr q1, [x14, #64]
+    ldr q2, [x14, #128]
+    ldr q3, [x14, #192]
+    ldr q4, [x14, #256]
+    ldr q5, [x14, #320]
+    ldr q6, [x14, #384]
+    ldr q7, [x14, #448]
+
+    trn1 v24.4s, v0.4s, v1.4s
+    trn1 v25.4s, v2.4s, v3.4s
+    trn1 v26.2d, v24.2d, v25.2d
+    trn2 v27.2d, v24.2d, v25.2d
+    trn1 v28.4s, v4.4s, v5.4s
+    trn1 v29.4s, v6.4s, v7.4s
+    trn1 v30.2d, v28.2d, v29.2d
+    trn2 v31.2d, v28.2d, v29.2d
+    stp q26, q30, [x15]
+    stp q27, q31, [x15, #128]
+
+    trn2 v24.4s, v0.4s, v1.4s
+    trn2 v25.4s, v2.4s, v3.4s
+    trn1 v26.2d, v24.2d, v25.2d
+    trn2 v27.2d, v24.2d, v25.2d
+    trn2 v28.4s, v4.4s, v5.4s
+    trn2 v29.4s, v6.4s, v7.4s
+    trn1 v30.2d, v28.2d, v29.2d
+    trn2 v31.2d, v28.2d, v29.2d
+    stp q26, q30, [x15, #64]
+    stp q27, q31, [x15, #192]
+
+    ldr q0, [x14, #16]
+    ldr q1, [x14, #80]
+    ldr q2, [x14, #144]
+    ldr q3, [x14, #208]
+    ldr q4, [x14, #272]
+    ldr q5, [x14, #336]
+    ldr q6, [x14, #400]
+    ldr q7, [x14, #464]
+
+    trn1 v24.4s, v0.4s, v1.4s
+    trn1 v25.4s, v2.4s, v3.4s
+    trn1 v26.2d, v24.2d, v25.2d
+    trn2 v27.2d, v24.2d, v25.2d
+    trn1 v28.4s, v4.4s, v5.4s
+    trn1 v29.4s, v6.4s, v7.4s
+    trn1 v30.2d, v28.2d, v29.2d
+    trn2 v31.2d, v28.2d, v29.2d
+    stp q26, q30, [x15, #256]
+    stp q27, q31, [x15, #384]
+
+    trn2 v24.4s, v0.4s, v1.4s
+    trn2 v25.4s, v2.4s, v3.4s
+    trn1 v26.2d, v24.2d, v25.2d
+    trn2 v27.2d, v24.2d, v25.2d
+    trn2 v28.4s, v4.4s, v5.4s
+    trn2 v29.4s, v6.4s, v7.4s
+    trn1 v30.2d, v28.2d, v29.2d
+    trn2 v31.2d, v28.2d, v29.2d
+    stp q26, q30, [x15, #320]
+    stp q27, q31, [x15, #448]
+
+    // ------------------------------------------------------------------------
+    // Q11: src rows [8..15], cols [8..15] -> dst rows [8..15], cols [8..15]
+    // ------------------------------------------------------------------------
+    add x14, x10, #544
+    add x15, x11, #544
+
+    ldr q0, [x14]
+    ldr q1, [x14, #64]
+    ldr q2, [x14, #128]
+    ldr q3, [x14, #192]
+    ldr q4, [x14, #256]
+    ldr q5, [x14, #320]
+    ldr q6, [x14, #384]
+    ldr q7, [x14, #448]
+
+    trn1 v24.4s, v0.4s, v1.4s
+    trn1 v25.4s, v2.4s, v3.4s
+    trn1 v26.2d, v24.2d, v25.2d
+    trn2 v27.2d, v24.2d, v25.2d
+    trn1 v28.4s, v4.4s, v5.4s
+    trn1 v29.4s, v6.4s, v7.4s
+    trn1 v30.2d, v28.2d, v29.2d
+    trn2 v31.2d, v28.2d, v29.2d
+    stp q26, q30, [x15]
+    stp q27, q31, [x15, #128]
+
+    trn2 v24.4s, v0.4s, v1.4s
+    trn2 v25.4s, v2.4s, v3.4s
+    trn1 v26.2d, v24.2d, v25.2d
+    trn2 v27.2d, v24.2d, v25.2d
+    trn2 v28.4s, v4.4s, v5.4s
+    trn2 v29.4s, v6.4s, v7.4s
+    trn1 v30.2d, v28.2d, v29.2d
+    trn2 v31.2d, v28.2d, v29.2d
+    stp q26, q30, [x15, #64]
+    stp q27, q31, [x15, #192]
+
+    ldr q0, [x14, #16]
+    ldr q1, [x14, #80]
+    ldr q2, [x14, #144]
+    ldr q3, [x14, #208]
+    ldr q4, [x14, #272]
+    ldr q5, [x14, #336]
+    ldr q6, [x14, #400]
+    ldr q7, [x14, #464]
+
+    trn1 v24.4s, v0.4s, v1.4s
+    trn1 v25.4s, v2.4s, v3.4s
+    trn1 v26.2d, v24.2d, v25.2d
+    trn2 v27.2d, v24.2d, v25.2d
+    trn1 v28.4s, v4.4s, v5.4s
+    trn1 v29.4s, v6.4s, v7.4s
+    trn1 v30.2d, v28.2d, v29.2d
+    trn2 v31.2d, v28.2d, v29.2d
+    stp q26, q30, [x15, #256]
+    stp q27, q31, [x15, #384]
+
+    trn2 v24.4s, v0.4s, v1.4s
+    trn2 v25.4s, v2.4s, v3.4s
+    trn1 v26.2d, v24.2d, v25.2d
+    trn2 v27.2d, v24.2d, v25.2d
+    trn2 v28.4s, v4.4s, v5.4s
+    trn2 v29.4s, v6.4s, v7.4s
+    trn1 v30.2d, v28.2d, v29.2d
+    trn2 v31.2d, v28.2d, v29.2d
+    stp q26, q30, [x15, #320]
+    stp q27, q31, [x15, #448]
+
+    // Next tile column
+    add x9, x9, #1
+    b L_t_loop_bj
+
+L_t_next_bi:
+    add x8, x8, #1
+    b L_t_loop_bi
+
+L_t_done:
+    ret
+
+
+// ============================================================================
+// _memreadwrite_th16
+//
+// Simple memory baseline: read from src and write to dst.
+//
+// x0 = f32* dst
+// x1 = f32* src
+// x2 = u64 nrows
+// x3 = u64 ncols
+// ============================================================================
+    .p2align 2
+_memreadwrite_th16:
+    // total bytes = nrows * ncols * 4
+    mul x4, x2, x3
+    lsl x4, x4, #2
+    add x5, x1, x4                // src end
+
+    .p2align 4
+L_rw_loop_th16:
+    ldp q0, q1, [x1]
+    ldp q2, q3, [x1, #32]
+    ldp q4, q5, [x1, #64]
+    ldp q6, q7, [x1, #96]
+    ldp q16, q17, [x1, #128]
+    ldp q18, q19, [x1, #160]
+    ldp q20, q21, [x1, #192]
+    ldp q22, q23, [x1, #224]
+
+    stp q0, q1, [x0]
+    stp q2, q3, [x0, #32]
+    stp q4, q5, [x0, #64]
+    stp q6, q7, [x0, #96]
+    stp q16, q17, [x0, #128]
+    stp q18, q19, [x0, #160]
+    stp q20, q21, [x0, #192]
+    stp q22, q23, [x0, #224]
+
+    add x1, x1, #256
+    add x0, x0, #256
+    cmp x1, x5
+    b.lo L_rw_loop_th16
+
     ret

@@ -87,10 +87,10 @@ int main(int argc, char** argv) {
 
     u64 src_elems = n * m;
     u64 dst_elems = m * n;  // same count, but conceptually m x n
-    u64 total_bytes = (src_elems + dst_elems * 2) * sizeof(f32) + 64;
+    u64 total_bytes = (src_elems + dst_elems * 2) * sizeof(f32);
 
     mempool pool;
-    mempool_init(&pool, total_bytes);
+    mempool_init(&pool, total_bytes, 1);
 
     f32* src = (f32*) mempool_alloc_64B_aligned(&pool, src_elems * sizeof(f32));
     f32* dst = (f32*) mempool_alloc_64B_aligned(&pool, dst_elems * sizeof(f32));
