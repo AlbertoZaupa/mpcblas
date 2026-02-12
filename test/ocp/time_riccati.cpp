@@ -13,7 +13,7 @@ void print_usage(const char* prog_name) {
          << "  --N <uint>      Horizon length (default: 30)\n"
          << "  --n <uint>      State dimension, multiple of 16 (default: 64)\n"
          << "  --m <uint>      Input dimension, multiple of 16 (default: 32)\n"
-         << "  --nreps <uint>  Number of repetitions (default: 4096 = 2^12)\n"
+         << "  --nreps <uint>  (log2 of) number of repetitions (default: 4096 = 2^12)\n"
          << "  --help          Show this message\n";
 }
 
@@ -35,7 +35,7 @@ int main(int argc, char** argv) {
         } else if (arg == "--m" && i + 1 < argc) {
             m = (u64) stoull(argv[++i]);
         } else if (arg == "--nreps" && i + 1 < argc) {
-            nreps = (u64) stoull(argv[++i]);
+            nreps = 1 << ((u64) stoull(argv[++i]));
         } else {
             cerr << "Unknown argument: " << arg << "\n";
             print_usage(argv[0]);
