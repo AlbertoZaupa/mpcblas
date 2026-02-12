@@ -51,12 +51,6 @@ void fma_mm_nt_baseline(f32* C, f32* A, f32* B, u64 n, u64 m, u64 k, u64 TH) {
                         C[i*m + j*TH + iB*TH + iA] += A[i*k + l*TH + iA] * B[j*k + l*TH + iB];
 }
 
-void add_identity(f32* P, u64 n, u64 TH) {
-    for (u64 i=0; i < n; i+=TH) {
-        for (u64 j=0; j<TH; j++) P[i*n + i*TH + j*TH + j] += 1.0f;
-    }
-}
-
 void cholesky_reference(f32* L, f32* P, u64 n, u64 th) {
     for (u64 i = 0; i < n; ++i) {
         for (u64 j = 0; j <= i; ++j) {
@@ -137,4 +131,10 @@ void spdinv_reference(f32* dst, f32* P, f32* tmp, u64 n, u64 th) {
 
     // Step 3: dst = X * X' = P^{-1}
     spdinv_UUt_reference(dst, P, n, th);
+}
+
+void transpose_reference(f32* dst, f32* src, u64 nrows, u64 ncols, u64 th) {
+    for (u64 i = 0; i < nrows; i++)
+        for (u64 j = 0; j < ncols; j++)
+            dst[to_tiled_idx(th, nrows, j, i)] = src[to_tiled_idx(th, ncols, i, j)];
 }

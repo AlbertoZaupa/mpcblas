@@ -466,3 +466,385 @@ add_32:
     .size add_32, .-add_32
     .section .note.GNU-stack,"",@progbits
     
+# ============================================================================
+# transpose_th16
+#
+# Transpose an n x m matrix stored in TH=16 tiled format.
+# The result is an m x n matrix, also stored in TH=16 tiled format.
+#
+# void transpose_th16(f32* dst, f32* src, u64 nrows, u64 ncols);
+#
+# Arguments (System V AMD64 ABI):
+#   rdi = f32* dst   (output, m x n tiled)
+#   rsi = f32* src   (input,  n x m tiled)
+#   rdx = u64 nrows  (n, must be multiple of 16)
+#   rcx = u64 ncols  (m, must be multiple of 16)
+#
+# Strategy:
+#   Loop over all 16x16 tile-blocks of the source matrix.
+#   For source block at tile position (bi, bj), we:
+#     1. Load the 16x16 block from src
+#     2. Transpose it in-register using AVX2 shuffles
+#     3. Store to dst at tile position (bj, bi)
+#
+#   The 16x16 in-register transpose is done as four 8x8 sub-transposes
+#   using vunpcklps/vunpckhps, vshufps, and vperm2f128.
+#
+# Memory layout:
+#   src block(bi, bj) = src + bi * src_tile_stride + bj * 1024
+#   dst block(bj, bi) = dst + bj * dst_tile_stride + bi * 1024
+#   where src_tile_stride = ncols * 64, dst_tile_stride = nrows * 64
+# ============================================================================
+
+.section .text
+
+# ============================================================================
+# 8x8 transpose subroutine (in-register)
+#
+# Input:  ymm0..ymm7  = 8 rows, each containing 8 floats
+# Output: ymm0..ymm7  = transposed 8 rows
+# Clobbers: ymm8..ymm15
+# ============================================================================
+
+# ============================================================================
+# Main transpose routine
+# ============================================================================
+    .global transpose_th16
+    .type transpose_th16, @function
+    .p2align 5
+
+transpose_th16:
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
+    pushq %rbx
+    pushq %rbp
+
+    # Save arguments
+    movq %rdi, %r12             # r12 = dst
+    movq %rsi, %r13             # r13 = src
+    movq %rdx, %r14             # r14 = nrows
+    movq %rcx, %r15             # r15 = ncols
+
+    # Compute strides
+    # src_tile_stride = ncols * 64
+    movq %rcx, %rax
+    shlq $6, %rax
+    movq %rax, %rbx             # rbx = src_tile_stride
+
+    # dst_tile_stride = nrows * 64
+    movq %rdx, %rax
+    shlq $6, %rax
+    movq %rax, %rbp             # rbp = dst_tile_stride
+
+    # n_tile_rows = nrows / 16
+    movq %r14, %r8
+    shrq $4, %r8                # r8 = n_tile_rows
+
+    # n_tile_cols = ncols / 16
+    movq %r15, %r9
+    shrq $4, %r9                # r9 = n_tile_cols
+
+    # Outer loop: bi = 0 .. n_tile_rows-1
+    xorq %r10, %r10             # r10 = bi
+
+.Lloop_bi:
+    cmpq %r8, %r10
+    jge .Ldone
+
+    # Inner loop: bj = 0 .. n_tile_cols-1
+    xorq %r11, %r11             # r11 = bj
+
+.Lloop_bj:
+    cmpq %r9, %r11
+    jge .Lnext_bi
+
+    # Compute src_ptr = src + bi * src_tile_stride + bj * 1024
+    movq %r10, %rax
+    imulq %rbx, %rax            # bi * src_tile_stride
+    movq %r11, %rcx
+    shlq $10, %rcx              # bj * 1024
+    addq %r13, %rax
+    addq %rcx, %rax             # rax = src_ptr
+
+    # Compute dst_ptr = dst + bj * dst_tile_stride + bi * 1024
+    movq %r11, %rdi
+    imulq %rbp, %rdi            # bj * dst_tile_stride
+    movq %r10, %rcx
+    shlq $10, %rcx              # bi * 1024
+    addq %r12, %rdi
+    addq %rcx, %rdi             # rdi = dst_ptr
+
+    # ================================================================
+    # Transpose 16x16 block, decomposed as four 8x8 sub-transposes.
+    # Each quadrant uses the standard AVX2 8x8 transpose:
+    #   Step 1: vunpcklps/vunpckhps  (interleave 32-bit pairs)
+    #   Step 2: vshufps              (interleave 64-bit groups)
+    #   Step 3: vperm2f128           (interleave 128-bit lanes)
+    #
+    # We interleave the final vperm2f128 + store instructions to allow
+    # the CPU's OOO engine to overlap store latency with ALU work.
+    # ================================================================
+
+    # ===== Quadrant TL: src rows 0-7, cols 0-7 -> dst cols 0-7, rows 0-7 =====
+    vmovaps    0(%rax), %ymm0
+    vmovaps   64(%rax), %ymm1
+    vmovaps  128(%rax), %ymm2
+    vmovaps  192(%rax), %ymm3
+    vmovaps  256(%rax), %ymm4
+    vmovaps  320(%rax), %ymm5
+    vmovaps  384(%rax), %ymm6
+    vmovaps  448(%rax), %ymm7
+
+    vunpcklps %ymm1, %ymm0, %ymm8
+    vunpckhps %ymm1, %ymm0, %ymm9
+    vunpcklps %ymm3, %ymm2, %ymm10
+    vunpckhps %ymm3, %ymm2, %ymm11
+    vunpcklps %ymm5, %ymm4, %ymm12
+    vunpckhps %ymm5, %ymm4, %ymm13
+    vunpcklps %ymm7, %ymm6, %ymm14
+    vunpckhps %ymm7, %ymm6, %ymm15
+
+    vshufps $0x44, %ymm10, %ymm8, %ymm0
+    vshufps $0xEE, %ymm10, %ymm8, %ymm1
+    vshufps $0x44, %ymm11, %ymm9, %ymm2
+    vshufps $0xEE, %ymm11, %ymm9, %ymm3
+    vshufps $0x44, %ymm14, %ymm12, %ymm4
+    vshufps $0xEE, %ymm14, %ymm12, %ymm5
+    vshufps $0x44, %ymm15, %ymm13, %ymm6
+    vshufps $0xEE, %ymm15, %ymm13, %ymm7
+
+    vperm2f128 $0x20, %ymm4, %ymm0, %ymm8
+    vperm2f128 $0x31, %ymm4, %ymm0, %ymm12
+    vmovaps %ymm8,    0(%rdi)
+    vperm2f128 $0x20, %ymm5, %ymm1, %ymm9
+    vperm2f128 $0x31, %ymm5, %ymm1, %ymm13
+    vmovaps %ymm9,   64(%rdi)
+    vperm2f128 $0x20, %ymm6, %ymm2, %ymm10
+    vperm2f128 $0x31, %ymm6, %ymm2, %ymm14
+    vmovaps %ymm10, 128(%rdi)
+    vperm2f128 $0x20, %ymm7, %ymm3, %ymm11
+    vperm2f128 $0x31, %ymm7, %ymm3, %ymm15
+    vmovaps %ymm11, 192(%rdi)
+    vmovaps %ymm12, 256(%rdi)
+    vmovaps %ymm13, 320(%rdi)
+    vmovaps %ymm14, 384(%rdi)
+    vmovaps %ymm15, 448(%rdi)
+
+    # ===== Quadrant TR: src rows 0-7, cols 8-15 -> dst cols 0-7, rows 8-15 =====
+    vmovaps  512(%rax), %ymm0
+    vmovaps  576(%rax), %ymm1
+    vmovaps  640(%rax), %ymm2
+    vmovaps  704(%rax), %ymm3
+    vmovaps  768(%rax), %ymm4
+    vmovaps  832(%rax), %ymm5
+    vmovaps  896(%rax), %ymm6
+    vmovaps  960(%rax), %ymm7
+
+    vunpcklps %ymm1, %ymm0, %ymm8
+    vunpckhps %ymm1, %ymm0, %ymm9
+    vunpcklps %ymm3, %ymm2, %ymm10
+    vunpckhps %ymm3, %ymm2, %ymm11
+    vunpcklps %ymm5, %ymm4, %ymm12
+    vunpckhps %ymm5, %ymm4, %ymm13
+    vunpcklps %ymm7, %ymm6, %ymm14
+    vunpckhps %ymm7, %ymm6, %ymm15
+
+    vshufps $0x44, %ymm10, %ymm8, %ymm0
+    vshufps $0xEE, %ymm10, %ymm8, %ymm1
+    vshufps $0x44, %ymm11, %ymm9, %ymm2
+    vshufps $0xEE, %ymm11, %ymm9, %ymm3
+    vshufps $0x44, %ymm14, %ymm12, %ymm4
+    vshufps $0xEE, %ymm14, %ymm12, %ymm5
+    vshufps $0x44, %ymm15, %ymm13, %ymm6
+    vshufps $0xEE, %ymm15, %ymm13, %ymm7
+
+    vperm2f128 $0x20, %ymm4, %ymm0, %ymm8
+    vperm2f128 $0x31, %ymm4, %ymm0, %ymm12
+    vmovaps %ymm8,   32(%rdi)
+    vperm2f128 $0x20, %ymm5, %ymm1, %ymm9
+    vperm2f128 $0x31, %ymm5, %ymm1, %ymm13
+    vmovaps %ymm9,   96(%rdi)
+    vperm2f128 $0x20, %ymm6, %ymm2, %ymm10
+    vperm2f128 $0x31, %ymm6, %ymm2, %ymm14
+    vmovaps %ymm10, 160(%rdi)
+    vperm2f128 $0x20, %ymm7, %ymm3, %ymm11
+    vperm2f128 $0x31, %ymm7, %ymm3, %ymm15
+    vmovaps %ymm11, 224(%rdi)
+    vmovaps %ymm12, 288(%rdi)
+    vmovaps %ymm13, 352(%rdi)
+    vmovaps %ymm14, 416(%rdi)
+    vmovaps %ymm15, 480(%rdi)
+
+    # ===== Quadrant BL: src rows 8-15, cols 0-7 -> dst cols 8-15, rows 0-7 =====
+    vmovaps   32(%rax), %ymm0
+    vmovaps   96(%rax), %ymm1
+    vmovaps  160(%rax), %ymm2
+    vmovaps  224(%rax), %ymm3
+    vmovaps  288(%rax), %ymm4
+    vmovaps  352(%rax), %ymm5
+    vmovaps  416(%rax), %ymm6
+    vmovaps  480(%rax), %ymm7
+
+    vunpcklps %ymm1, %ymm0, %ymm8
+    vunpckhps %ymm1, %ymm0, %ymm9
+    vunpcklps %ymm3, %ymm2, %ymm10
+    vunpckhps %ymm3, %ymm2, %ymm11
+    vunpcklps %ymm5, %ymm4, %ymm12
+    vunpckhps %ymm5, %ymm4, %ymm13
+    vunpcklps %ymm7, %ymm6, %ymm14
+    vunpckhps %ymm7, %ymm6, %ymm15
+
+    vshufps $0x44, %ymm10, %ymm8, %ymm0
+    vshufps $0xEE, %ymm10, %ymm8, %ymm1
+    vshufps $0x44, %ymm11, %ymm9, %ymm2
+    vshufps $0xEE, %ymm11, %ymm9, %ymm3
+    vshufps $0x44, %ymm14, %ymm12, %ymm4
+    vshufps $0xEE, %ymm14, %ymm12, %ymm5
+    vshufps $0x44, %ymm15, %ymm13, %ymm6
+    vshufps $0xEE, %ymm15, %ymm13, %ymm7
+
+    vperm2f128 $0x20, %ymm4, %ymm0, %ymm8
+    vperm2f128 $0x31, %ymm4, %ymm0, %ymm12
+    vmovaps %ymm8,  512(%rdi)
+    vperm2f128 $0x20, %ymm5, %ymm1, %ymm9
+    vperm2f128 $0x31, %ymm5, %ymm1, %ymm13
+    vmovaps %ymm9,  576(%rdi)
+    vperm2f128 $0x20, %ymm6, %ymm2, %ymm10
+    vperm2f128 $0x31, %ymm6, %ymm2, %ymm14
+    vmovaps %ymm10, 640(%rdi)
+    vperm2f128 $0x20, %ymm7, %ymm3, %ymm11
+    vperm2f128 $0x31, %ymm7, %ymm3, %ymm15
+    vmovaps %ymm11, 704(%rdi)
+    vmovaps %ymm12, 768(%rdi)
+    vmovaps %ymm13, 832(%rdi)
+    vmovaps %ymm14, 896(%rdi)
+    vmovaps %ymm15, 960(%rdi)
+
+    # ===== Quadrant BR: src rows 8-15, cols 8-15 -> dst cols 8-15, rows 8-15 =====
+    vmovaps  544(%rax), %ymm0
+    vmovaps  608(%rax), %ymm1
+    vmovaps  672(%rax), %ymm2
+    vmovaps  736(%rax), %ymm3
+    vmovaps  800(%rax), %ymm4
+    vmovaps  864(%rax), %ymm5
+    vmovaps  928(%rax), %ymm6
+    vmovaps  992(%rax), %ymm7
+
+    vunpcklps %ymm1, %ymm0, %ymm8
+    vunpckhps %ymm1, %ymm0, %ymm9
+    vunpcklps %ymm3, %ymm2, %ymm10
+    vunpckhps %ymm3, %ymm2, %ymm11
+    vunpcklps %ymm5, %ymm4, %ymm12
+    vunpckhps %ymm5, %ymm4, %ymm13
+    vunpcklps %ymm7, %ymm6, %ymm14
+    vunpckhps %ymm7, %ymm6, %ymm15
+
+    vshufps $0x44, %ymm10, %ymm8, %ymm0
+    vshufps $0xEE, %ymm10, %ymm8, %ymm1
+    vshufps $0x44, %ymm11, %ymm9, %ymm2
+    vshufps $0xEE, %ymm11, %ymm9, %ymm3
+    vshufps $0x44, %ymm14, %ymm12, %ymm4
+    vshufps $0xEE, %ymm14, %ymm12, %ymm5
+    vshufps $0x44, %ymm15, %ymm13, %ymm6
+    vshufps $0xEE, %ymm15, %ymm13, %ymm7
+
+    vperm2f128 $0x20, %ymm4, %ymm0, %ymm8
+    vperm2f128 $0x31, %ymm4, %ymm0, %ymm12
+    vmovaps %ymm8,  544(%rdi)
+    vperm2f128 $0x20, %ymm5, %ymm1, %ymm9
+    vperm2f128 $0x31, %ymm5, %ymm1, %ymm13
+    vmovaps %ymm9,  608(%rdi)
+    vperm2f128 $0x20, %ymm6, %ymm2, %ymm10
+    vperm2f128 $0x31, %ymm6, %ymm2, %ymm14
+    vmovaps %ymm10, 672(%rdi)
+    vperm2f128 $0x20, %ymm7, %ymm3, %ymm11
+    vperm2f128 $0x31, %ymm7, %ymm3, %ymm15
+    vmovaps %ymm11, 736(%rdi)
+    vmovaps %ymm12, 800(%rdi)
+    vmovaps %ymm13, 864(%rdi)
+    vmovaps %ymm14, 928(%rdi)
+    vmovaps %ymm15, 992(%rdi)
+
+    # ---- Next column tile ----
+    incq %r11
+    jmp .Lloop_bj
+
+.Lnext_bi:
+    incq %r10
+    jmp .Lloop_bi
+
+.Ldone:
+    popq %rbp
+    popq %rbx
+    popq %r15
+    popq %r14
+    popq %r13
+    popq %r12
+    vzeroupper
+    ret
+
+    .size transpose_th16, .-transpose_th16
+
+
+# ============================================================================
+# memreadwrite_th16
+#
+# A simple routine that reads from src and writes to dst. Used
+# to address performance of memory bound routines.
+#
+# void memreadwrite_th16(f32* dst, f32* src, u64 nrows, u64 ncols);
+#
+# Total bytes = nrows * ncols * 4  (read from src, written to dst).
+# ============================================================================
+    .global memreadwrite_th16
+    .type memreadwrite_th16, @function
+    .p2align 5
+
+memreadwrite_th16:
+    # rdi = dst
+    # rsi = src
+    # rdx = nrows
+    # rcx = ncols
+
+    # Compute total bytes = nrows * ncols * 4
+    movq %rdx, %rax
+    imulq %rcx, %rax
+    shlq $2, %rax               # rax = total bytes
+
+    # Set up end pointers
+    movq %rsi, %r8
+    addq %rax, %r8              # r8 = src + total_bytes (end of src)
+
+    .p2align 4
+.Lrw_loop:
+    # Read 256 bytes from src
+    vmovaps    0(%rsi), %ymm0
+    vmovaps   32(%rsi), %ymm1
+    vmovaps   64(%rsi), %ymm2
+    vmovaps   96(%rsi), %ymm3
+    vmovaps  128(%rsi), %ymm4
+    vmovaps  160(%rsi), %ymm5
+    vmovaps  192(%rsi), %ymm6
+    vmovaps  224(%rsi), %ymm7
+
+    # Write 256 bytes to dst
+    vmovaps %ymm0,    0(%rdi)
+    vmovaps %ymm1,   32(%rdi)
+    vmovaps %ymm2,   64(%rdi)
+    vmovaps %ymm3,   96(%rdi)
+    vmovaps %ymm4,  128(%rdi)
+    vmovaps %ymm5,  160(%rdi)
+    vmovaps %ymm6,  192(%rdi)
+    vmovaps %ymm7,  224(%rdi)
+
+    addq $256, %rsi
+    addq $256, %rdi
+    cmpq %r8, %rsi
+    jb .Lrw_loop
+
+    vzeroupper
+    ret
+
+    .size memreadwrite_th16, .-memreadwrite_th16

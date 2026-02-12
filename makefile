@@ -33,7 +33,7 @@ CXXFLAGS      := -std=c++17 -I$(INC_DIR)
 # ==========================================
 
 # The default target when you just run 'make'
-all: membw fptp fma_mv fma_mm cholesky libcholesky testrunner trsm spdinv_UUt spdinv
+all: membw fptp fma_mv fma_mm cholesky libcholesky testrunner trsm spdinv_UUt spdinv transpose
 
 # Rule 1: membw (Depends on membw.cpp and membw.o from src)
 membw: test/probe/membw.cpp $(BUILD_DIR)/asm_membw.o $(BUILD_DIR)/utils.o
@@ -56,7 +56,7 @@ fma_mm: test/fma_mm.cpp $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/baselines.o $(BUI
 	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
 
 # Rule 5: cholesky
-cholesky: test/cholesky.cpp $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/baselines.o $(BUILD_DIR)/intrins_cholesky.o $(BUILD_DIR)/misc.o
+cholesky: test/cholesky.cpp $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/baselines.o $(BUILD_DIR)/intrins_cholesky.o $(BUILD_DIR)/misc.o $(BUILD_DIR)/asm_misc.o
 	@mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
 
@@ -71,7 +71,7 @@ testrunner: test/testrunner.cpp $(BUILD_DIR)/utils.o $(BUILD_DIR)/trsm.o $(BUILD
 	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
 
 # Rule 9: trsm (X L' = B benchmark)
-trsm: test/trsm.cpp $(BUILD_DIR)/trsm.o $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/baselines.o $(BUILD_DIR)/intrins_cholesky.o $(BUILD_DIR)/misc.o
+trsm: test/trsm.cpp $(BUILD_DIR)/trsm.o $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/baselines.o $(BUILD_DIR)/intrins_cholesky.o $(BUILD_DIR)/misc.o $(BUILD_DIR)/asm_misc.o
 	@mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
 
@@ -82,6 +82,11 @@ spdinv_UUt: test/spdinv_UUt.cpp $(BUILD_DIR)/spdinv.o $(BUILD_DIR)/asm_spdinv.o 
 
 # Rule 11: spdinv (full matrix inverse benchmark)
 spdinv: test/spdinv.cpp $(BUILD_DIR)/spdinv.o $(BUILD_DIR)/asm_spdinv.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/baselines.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/trsm.o $(BUILD_DIR)/intrins_cholesky.o $(BUILD_DIR)/misc.o $(BUILD_DIR)/asm_misc.o
+	@mkdir -p $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
+
+# Rule 12: transpose benchmark
+transpose: test/transpose.cpp $(BUILD_DIR)/asm_misc.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/baselines.o $(BUILD_DIR)/misc.o
 	@mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
 

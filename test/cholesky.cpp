@@ -51,6 +51,7 @@ int main(int argc, char** argv) {
 
     // Function pointers for dynamic dispatch
     void (*cholesky_impl)(f32*, f32*, u64) = (th == 8) ? cholesky_th8 : cholesky_th16;
+    void (*materialize_identity)(f32*, u64) = (th == 8) ? materialize_identity_th8 : materialize_identity_th16;
 
     mempool pool;
     mempool_init(&pool, (n*n * 5) * 4 + 64); // Allocate enough space
@@ -65,11 +66,9 @@ int main(int argc, char** argv) {
     for (u64 i = 0; i < n*n; ++i) H[i] = (f32) rand() / RAND_MAX;
 
     // Construct P = H * H^T + I
-    // Zero P first
-    memset(P, 0, n*n*sizeof(f32));
+    materialize_identity(P, n);
     memset(L, 0, n*n*sizeof(f32));
     fma_mm_nt_baseline(P, H, H, n, n, n, th); // P is TH=8 here (assumed default from fma)
-    add_identity(P, n, th);
 
     // Save P to P_copy because cholesky destroys P
     memcpy(P_copy, P, n*n*sizeof(f32));

@@ -10,6 +10,7 @@ extern "C" {
 #endif
 
 #include <target.h>
+#include <baselines.h>
 #include <mempool.h>
 
 f32 myabs(f32 a);

@@ -130,9 +130,8 @@ static void test_trsm_right_th16() {
 
             // Build random PD matrix P = H H^T + I
             for (u64 i = 0; i < L_elems; i++) H[i] = (f32) rand() / RAND_MAX;
-            memset(P, 0, L_elems * sizeof(f32));
+            materialize_identity_th16(P, n);
             fma_mm_nt_baseline(P, H, H, m, m, m, th);
-            add_identity(P, m, th);
 
             // Cholesky factor
             memset(L, 0, L_elems * sizeof(f32));
@@ -169,6 +168,64 @@ static void test_trsm_right_th16() {
 }
 
 // ---------------------------------------------------------------------------
+// Transpose tests  (TH=16)
+// ---------------------------------------------------------------------------
+
+static void test_transpose_th16() {
+    cout << "=== transpose_th16 ===\n";
+    const u64 th = 16;
+
+    // Test square and rectangular sizes
+    u64 row_sizes[] = {16, 32, 48, 64, 128};
+    u64 col_sizes[] = {16, 32, 48, 64, 128};
+
+    for (u64 ri = 0; ri < sizeof(row_sizes)/sizeof(row_sizes[0]); ri++) {
+        for (u64 ci = 0; ci < sizeof(col_sizes)/sizeof(col_sizes[0]); ci++) {
+            u64 n = row_sizes[ri];
+            u64 m = col_sizes[ci];
+            u64 src_elems = n * m;
+            u64 dst_elems = m * n;  // same count
+
+            u64 pool_sz = (src_elems + dst_elems * 2) * sizeof(f32) + 3 * 64;
+
+            mempool pool;
+            mempool_init(&pool, pool_sz);
+
+            f32* src = (f32*) mempool_alloc_64B_aligned(&pool, src_elems * sizeof(f32));
+            f32* dst = (f32*) mempool_alloc_64B_aligned(&pool, dst_elems * sizeof(f32));
+            f32* ref = (f32*) mempool_alloc_64B_aligned(&pool, dst_elems * sizeof(f32));
+
+            // Fill src with random data
+            for (u64 i = 0; i < src_elems; i++)
+                src[i] = (f32) rand() / RAND_MAX;
+
+            // Reference transpose
+            memset(ref, 0, dst_elems * sizeof(f32));
+            transpose_reference(ref, src, n, m, th);
+
+            // Optimised transpose
+            memset(dst, 0xCC, dst_elems * sizeof(f32));
+            transpose_th16(dst, src, n, m);
+
+            char label[64];
+            snprintf(label, sizeof(label), "n=%3lu m=%3lu", n, m);
+            i32 cmp = equal_within_tol(ref, dst, dst_elems);
+            if (cmp != -1) {
+                u64 row, col;
+                linear_tiled_idx_to_row_major(th, n, (u64)cmp, &row, &col);
+                cout << "    first mismatch at linear idx " << cmp
+                     << " (row=" << row << ", col=" << col
+                     << "): got " << dst[cmp]
+                     << ", expected " << ref[cmp] << "\n";
+            }
+            report(label, cmp == -1);
+
+            mempool_free(&pool);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
 
@@ -182,6 +239,8 @@ int main() {
     test_identity_th16();
     cout << "\n";
     test_trsm_right_th16();
+    cout << "\n";
+    test_transpose_th16();
 
     cout << "\n============================\n"
          << "  " << tests_passed << "/" << tests_run << " tests passed\n"

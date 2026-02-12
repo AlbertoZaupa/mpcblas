@@ -60,13 +60,15 @@ int main(int argc, char** argv) {
     f32* ref    = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
     f32* tmp    = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
 
+    void (*spdinv)(f32*, f32*, u64) = spdinv_th16;
+    void (*materialize_identity)(f32*, u64) = materialize_identity_th16;
+
     // Generate random H
     for (u64 i = 0; i < nn; ++i) H[i] = (f32)rand() / RAND_MAX;
 
     // Construct P = H * H' + I (in tiled format)
-    zero_64(P, nn);
+    materialize_identity(P, n);
     fma_mm_nt_baseline(P, H, H, n, n, n, th);
-    add_identity(P, n, th);
 
     // Save P for benchmarking (pinv_th16 destroys P)
     memcpy(P_copy, P, nn * sizeof(f32));
@@ -81,7 +83,7 @@ int main(int argc, char** argv) {
 
         // Run optimized
         memcpy(P, P_copy, nn * sizeof(f32));
-        spdinv_th16(dst, P, n);
+        spdinv(dst, P, n);
 
         // Compare
         i32 mismatch_idx = equal_within_tol(ref, dst, nn);
@@ -100,10 +102,10 @@ int main(int argc, char** argv) {
     // Benchmark
     // Warmup
     memcpy(P, P_copy, nn * sizeof(f32));
-    spdinv_th16(dst, P, n);
+    spdinv(dst, P, n);
 
     auto start = chrono::high_resolution_clock::now();
-    for (u64 r = 0; r < nreps; ++r) spdinv_th16(dst, P, n);
+    for (u64 r = 0; r < nreps; ++r) spdinv(dst, P, n);
     auto end = chrono::high_resolution_clock::now();
 
     f64 total_ns = chrono::duration<f64, nano>(end - start).count();
