@@ -6,8 +6,48 @@
     .globl _add_32
     .globl _transpose_th16
     .globl _memreadwrite_th16
+    .globl _memcpy_64
     .p2align 2
 
+// ============================================================================
+// _memcpy_64
+// Copies an array of floats at a destination address. It assumes that the array
+// in question contains a number of elements that is a multiple of 64.
+// ============================================================================
+_memcpy_64:
+    // x0 = dst
+    // x1 = src
+    // x2 = n
+    
+    // Compute end pointer
+    lsl x2, x2, #2
+    add x2, x0, x2
+
+L_memcpy_64_loop:
+    ldp q0, q1, [x1]
+    ldp q2, q3, [x1, #32]
+    ldp q4, q5, [x1, #64]
+    ldp q6, q7, [x1, #96]
+    ldp q16, q17, [x1, #128]
+    ldp q18, q19, [x1, #160]
+    ldp q20, q21, [x1, #192]
+    ldp q22, q23, [x1, #224]
+    stp q0, q1, [x0]
+    stp q2, q3, [x0, #32]
+    stp q4, q5, [x0, #64]
+    stp q6, q7, [x0, #96]
+    stp q16, q17, [x0, #128]
+    stp q18, q19, [x0, #160]
+    stp q20, q21, [x0, #192]
+    stp q22, q23, [x0, #224]
+
+    // Loop epilogue
+    add x0, x0, #256
+    add x1, x1, #256
+    cmp x0, x2
+    b.ne L_memcpy_64_loop
+
+    ret
 // ============================================================================
 // _zero_64
 // Zeroes out n f32 elements at dst.  n must be a multiple of 64.
@@ -745,49 +785,4 @@ L_t_next_bi:
     b L_t_loop_bi
 
 L_t_done:
-    ret
-
-
-// ============================================================================
-// _memreadwrite_th16
-//
-// Simple memory baseline: read from src and write to dst.
-//
-// x0 = f32* dst
-// x1 = f32* src
-// x2 = u64 nrows
-// x3 = u64 ncols
-// ============================================================================
-    .p2align 2
-_memreadwrite_th16:
-    // total bytes = nrows * ncols * 4
-    mul x4, x2, x3
-    lsl x4, x4, #2
-    add x5, x1, x4                // src end
-
-    .p2align 4
-L_rw_loop_th16:
-    ldp q0, q1, [x1]
-    ldp q2, q3, [x1, #32]
-    ldp q4, q5, [x1, #64]
-    ldp q6, q7, [x1, #96]
-    ldp q16, q17, [x1, #128]
-    ldp q18, q19, [x1, #160]
-    ldp q20, q21, [x1, #192]
-    ldp q22, q23, [x1, #224]
-
-    stp q0, q1, [x0]
-    stp q2, q3, [x0, #32]
-    stp q4, q5, [x0, #64]
-    stp q6, q7, [x0, #96]
-    stp q16, q17, [x0, #128]
-    stp q18, q19, [x0, #160]
-    stp q20, q21, [x0, #192]
-    stp q22, q23, [x0, #224]
-
-    add x1, x1, #256
-    add x0, x0, #256
-    cmp x1, x5
-    b.lo L_rw_loop_th16
-
     ret

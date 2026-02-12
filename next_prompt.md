@@ -1,1 +1,0 @@
-Great! Now please shift your focus on porting to armv8 clang_macos the implementation of axpy_32 and add_32. You find the avx2 implementation of both routines in asm/avx2/.../misc.s . You don't need to write a specific benchmark for this, but you should add some tests to the testrunner that verify correctness of the implementations.

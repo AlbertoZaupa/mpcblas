@@ -588,14 +588,14 @@ transpose_th16:
     # ================================================================
 
     # ===== Quadrant TL: src rows 0-7, cols 0-7 -> dst cols 0-7, rows 0-7 =====
-    vmovaps    0(%rax), %ymm0
-    vmovaps   64(%rax), %ymm1
-    vmovaps  128(%rax), %ymm2
-    vmovaps  192(%rax), %ymm3
-    vmovaps  256(%rax), %ymm4
-    vmovaps  320(%rax), %ymm5
-    vmovaps  384(%rax), %ymm6
-    vmovaps  448(%rax), %ymm7
+    movups    0(%rax), %ymm0
+    movups   64(%rax), %ymm1
+    movups  128(%rax), %ymm2
+    movups  192(%rax), %ymm3
+    movups  256(%rax), %ymm4
+    movups  320(%rax), %ymm5
+    movups  384(%rax), %ymm6
+    movups  448(%rax), %ymm7
 
     vunpcklps %ymm1, %ymm0, %ymm8
     vunpckhps %ymm1, %ymm0, %ymm9
@@ -617,30 +617,30 @@ transpose_th16:
 
     vperm2f128 $0x20, %ymm4, %ymm0, %ymm8
     vperm2f128 $0x31, %ymm4, %ymm0, %ymm12
-    vmovaps %ymm8,    0(%rdi)
+    movups %ymm8,    0(%rdi)
     vperm2f128 $0x20, %ymm5, %ymm1, %ymm9
     vperm2f128 $0x31, %ymm5, %ymm1, %ymm13
-    vmovaps %ymm9,   64(%rdi)
+    movups %ymm9,   64(%rdi)
     vperm2f128 $0x20, %ymm6, %ymm2, %ymm10
     vperm2f128 $0x31, %ymm6, %ymm2, %ymm14
-    vmovaps %ymm10, 128(%rdi)
+    movups %ymm10, 128(%rdi)
     vperm2f128 $0x20, %ymm7, %ymm3, %ymm11
     vperm2f128 $0x31, %ymm7, %ymm3, %ymm15
-    vmovaps %ymm11, 192(%rdi)
-    vmovaps %ymm12, 256(%rdi)
-    vmovaps %ymm13, 320(%rdi)
-    vmovaps %ymm14, 384(%rdi)
-    vmovaps %ymm15, 448(%rdi)
+    movups %ymm11, 192(%rdi)
+    movups %ymm12, 256(%rdi)
+    movups %ymm13, 320(%rdi)
+    movups %ymm14, 384(%rdi)
+    movups %ymm15, 448(%rdi)
 
     # ===== Quadrant TR: src rows 0-7, cols 8-15 -> dst cols 0-7, rows 8-15 =====
-    vmovaps  512(%rax), %ymm0
-    vmovaps  576(%rax), %ymm1
-    vmovaps  640(%rax), %ymm2
-    vmovaps  704(%rax), %ymm3
-    vmovaps  768(%rax), %ymm4
-    vmovaps  832(%rax), %ymm5
-    vmovaps  896(%rax), %ymm6
-    vmovaps  960(%rax), %ymm7
+    movups  512(%rax), %ymm0
+    movups  576(%rax), %ymm1
+    movups  640(%rax), %ymm2
+    movups  704(%rax), %ymm3
+    movups  768(%rax), %ymm4
+    movups  832(%rax), %ymm5
+    movups  896(%rax), %ymm6
+    movups  960(%rax), %ymm7
 
     vunpcklps %ymm1, %ymm0, %ymm8
     vunpckhps %ymm1, %ymm0, %ymm9
@@ -662,30 +662,30 @@ transpose_th16:
 
     vperm2f128 $0x20, %ymm4, %ymm0, %ymm8
     vperm2f128 $0x31, %ymm4, %ymm0, %ymm12
-    vmovaps %ymm8,   32(%rdi)
+    movups %ymm8,   32(%rdi)
     vperm2f128 $0x20, %ymm5, %ymm1, %ymm9
     vperm2f128 $0x31, %ymm5, %ymm1, %ymm13
-    vmovaps %ymm9,   96(%rdi)
+    movups %ymm9,   96(%rdi)
     vperm2f128 $0x20, %ymm6, %ymm2, %ymm10
     vperm2f128 $0x31, %ymm6, %ymm2, %ymm14
-    vmovaps %ymm10, 160(%rdi)
+    movups %ymm10, 160(%rdi)
     vperm2f128 $0x20, %ymm7, %ymm3, %ymm11
     vperm2f128 $0x31, %ymm7, %ymm3, %ymm15
-    vmovaps %ymm11, 224(%rdi)
-    vmovaps %ymm12, 288(%rdi)
-    vmovaps %ymm13, 352(%rdi)
-    vmovaps %ymm14, 416(%rdi)
-    vmovaps %ymm15, 480(%rdi)
+    movups %ymm11, 224(%rdi)
+    movups %ymm12, 288(%rdi)
+    movups %ymm13, 352(%rdi)
+    movups %ymm14, 416(%rdi)
+    movups %ymm15, 480(%rdi)
 
     # ===== Quadrant BL: src rows 8-15, cols 0-7 -> dst cols 8-15, rows 0-7 =====
-    vmovaps   32(%rax), %ymm0
-    vmovaps   96(%rax), %ymm1
-    vmovaps  160(%rax), %ymm2
-    vmovaps  224(%rax), %ymm3
-    vmovaps  288(%rax), %ymm4
-    vmovaps  352(%rax), %ymm5
-    vmovaps  416(%rax), %ymm6
-    vmovaps  480(%rax), %ymm7
+    movups   32(%rax), %ymm0
+    movups   96(%rax), %ymm1
+    movups  160(%rax), %ymm2
+    movups  224(%rax), %ymm3
+    movups  288(%rax), %ymm4
+    movups  352(%rax), %ymm5
+    movups  416(%rax), %ymm6
+    movups  480(%rax), %ymm7
 
     vunpcklps %ymm1, %ymm0, %ymm8
     vunpckhps %ymm1, %ymm0, %ymm9
@@ -707,30 +707,30 @@ transpose_th16:
 
     vperm2f128 $0x20, %ymm4, %ymm0, %ymm8
     vperm2f128 $0x31, %ymm4, %ymm0, %ymm12
-    vmovaps %ymm8,  512(%rdi)
+    movups %ymm8,  512(%rdi)
     vperm2f128 $0x20, %ymm5, %ymm1, %ymm9
     vperm2f128 $0x31, %ymm5, %ymm1, %ymm13
-    vmovaps %ymm9,  576(%rdi)
+    movups %ymm9,  576(%rdi)
     vperm2f128 $0x20, %ymm6, %ymm2, %ymm10
     vperm2f128 $0x31, %ymm6, %ymm2, %ymm14
-    vmovaps %ymm10, 640(%rdi)
+    movups %ymm10, 640(%rdi)
     vperm2f128 $0x20, %ymm7, %ymm3, %ymm11
     vperm2f128 $0x31, %ymm7, %ymm3, %ymm15
-    vmovaps %ymm11, 704(%rdi)
-    vmovaps %ymm12, 768(%rdi)
-    vmovaps %ymm13, 832(%rdi)
-    vmovaps %ymm14, 896(%rdi)
-    vmovaps %ymm15, 960(%rdi)
+    movups %ymm11, 704(%rdi)
+    movups %ymm12, 768(%rdi)
+    movups %ymm13, 832(%rdi)
+    movups %ymm14, 896(%rdi)
+    movups %ymm15, 960(%rdi)
 
     # ===== Quadrant BR: src rows 8-15, cols 8-15 -> dst cols 8-15, rows 8-15 =====
-    vmovaps  544(%rax), %ymm0
-    vmovaps  608(%rax), %ymm1
-    vmovaps  672(%rax), %ymm2
-    vmovaps  736(%rax), %ymm3
-    vmovaps  800(%rax), %ymm4
-    vmovaps  864(%rax), %ymm5
-    vmovaps  928(%rax), %ymm6
-    vmovaps  992(%rax), %ymm7
+    movups  544(%rax), %ymm0
+    movups  608(%rax), %ymm1
+    movups  672(%rax), %ymm2
+    movups  736(%rax), %ymm3
+    movups  800(%rax), %ymm4
+    movups  864(%rax), %ymm5
+    movups  928(%rax), %ymm6
+    movups  992(%rax), %ymm7
 
     vunpcklps %ymm1, %ymm0, %ymm8
     vunpckhps %ymm1, %ymm0, %ymm9
@@ -752,20 +752,20 @@ transpose_th16:
 
     vperm2f128 $0x20, %ymm4, %ymm0, %ymm8
     vperm2f128 $0x31, %ymm4, %ymm0, %ymm12
-    vmovaps %ymm8,  544(%rdi)
+    movups %ymm8,  544(%rdi)
     vperm2f128 $0x20, %ymm5, %ymm1, %ymm9
     vperm2f128 $0x31, %ymm5, %ymm1, %ymm13
-    vmovaps %ymm9,  608(%rdi)
+    movups %ymm9,  608(%rdi)
     vperm2f128 $0x20, %ymm6, %ymm2, %ymm10
     vperm2f128 $0x31, %ymm6, %ymm2, %ymm14
-    vmovaps %ymm10, 672(%rdi)
+    movups %ymm10, 672(%rdi)
     vperm2f128 $0x20, %ymm7, %ymm3, %ymm11
     vperm2f128 $0x31, %ymm7, %ymm3, %ymm15
-    vmovaps %ymm11, 736(%rdi)
-    vmovaps %ymm12, 800(%rdi)
-    vmovaps %ymm13, 864(%rdi)
-    vmovaps %ymm14, 928(%rdi)
-    vmovaps %ymm15, 992(%rdi)
+    movups %ymm11, 736(%rdi)
+    movups %ymm12, 800(%rdi)
+    movups %ymm13, 864(%rdi)
+    movups %ymm14, 928(%rdi)
+    movups %ymm15, 992(%rdi)
 
     # ---- Next column tile ----
     incq %r11
@@ -789,62 +789,52 @@ transpose_th16:
 
 
 # ============================================================================
-# memreadwrite_th16
+# memcpy_64
 #
-# A simple routine that reads from src and writes to dst. Used
-# to address performance of memory bound routines.
-#
-# void memreadwrite_th16(f32* dst, f32* src, u64 nrows, u64 ncols);
-#
-# Total bytes = nrows * ncols * 4  (read from src, written to dst).
+# Copies a vector of fp32 numbers from a source address to a destination address.
+# It assumes that the number of elements of the vector is a multiple of 64.
 # ============================================================================
-    .global memreadwrite_th16
-    .type memreadwrite_th16, @function
+    .global memcpy_64
+    .type memcpy_64, @function
     .p2align 5
 
-memreadwrite_th16:
+memcpy_64:
     # rdi = dst
     # rsi = src
-    # rdx = nrows
-    # rcx = ncols
+    # rdx = n
 
-    # Compute total bytes = nrows * ncols * 4
-    movq %rdx, %rax
-    imulq %rcx, %rax
-    shlq $2, %rax               # rax = total bytes
-
-    # Set up end pointers
-    movq %rsi, %r8
-    addq %rax, %r8              # r8 = src + total_bytes (end of src)
+    # Compute end pointer rdx = dst + n * 4
+    shlq $2, %rdx
+    addq %rdi, %rdx
 
     .p2align 4
-.Lrw_loop:
+.Lrw_64_loop:
     # Read 256 bytes from src
-    vmovaps    0(%rsi), %ymm0
-    vmovaps   32(%rsi), %ymm1
-    vmovaps   64(%rsi), %ymm2
-    vmovaps   96(%rsi), %ymm3
-    vmovaps  128(%rsi), %ymm4
-    vmovaps  160(%rsi), %ymm5
-    vmovaps  192(%rsi), %ymm6
-    vmovaps  224(%rsi), %ymm7
+    movups    0(%rsi), %ymm0
+    movups   32(%rsi), %ymm1
+    movups   64(%rsi), %ymm2
+    movups   96(%rsi), %ymm3
+    movups  128(%rsi), %ymm4
+    movups  160(%rsi), %ymm5
+    movups  192(%rsi), %ymm6
+    movups  224(%rsi), %ymm7
 
     # Write 256 bytes to dst
-    vmovaps %ymm0,    0(%rdi)
-    vmovaps %ymm1,   32(%rdi)
-    vmovaps %ymm2,   64(%rdi)
-    vmovaps %ymm3,   96(%rdi)
-    vmovaps %ymm4,  128(%rdi)
-    vmovaps %ymm5,  160(%rdi)
-    vmovaps %ymm6,  192(%rdi)
-    vmovaps %ymm7,  224(%rdi)
+    movups %ymm0,    0(%rdi)
+    movups %ymm1,   32(%rdi)
+    movups %ymm2,   64(%rdi)
+    movups %ymm3,   96(%rdi)
+    movups %ymm4,  128(%rdi)
+    movups %ymm5,  160(%rdi)
+    movups %ymm6,  192(%rdi)
+    movups %ymm7,  224(%rdi)
 
     addq $256, %rsi
     addq $256, %rdi
-    cmpq %r8, %rsi
-    jb .Lrw_loop
+    cmpq %rdx, %rdi
+    jb .Lrw_64_loop
 
     vzeroupper
     ret
 
-    .size memreadwrite_th16, .-memreadwrite_th16
+    .size memcpy_64, .-memcpy_64

@@ -39,7 +39,7 @@ static void test_identity_th8() {
         u64 nbytes = n * n * sizeof(f32);
 
         mempool pool;
-        mempool_init(&pool, 2 * nbytes, 1);
+        mempool_init(&pool, 2 * nbytes + 8 * 64, 1);
 
         f32* buf = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
         f32* ref = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
@@ -76,7 +76,7 @@ static void test_identity_th16() {
         u64 nbytes = n * n * sizeof(f32);
 
         mempool pool;
-        mempool_init(&pool, 2 * nbytes, 1);
+        mempool_init(&pool, 2 * nbytes + 8 * 64, 1);
 
         f32* buf = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
         f32* ref = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
@@ -116,7 +116,7 @@ static void test_add_32() {
         u64 nbytes = n * sizeof(f32);
 
         mempool pool;
-        mempool_init(&pool, 4 * nbytes, 1);
+        mempool_init(&pool, 4 * nbytes + 8 * 64, 1);
 
         f32* x     = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
         f32* y     = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
@@ -159,7 +159,7 @@ static void test_axpy_32() {
         f32 b = -0.5f;
 
         mempool pool;
-        mempool_init(&pool, 4 * nbytes, 1);
+        mempool_init(&pool, 4 * nbytes + 8 * 64, 1);
 
         f32* x     = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
         f32* y     = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
@@ -191,6 +191,54 @@ static void test_axpy_32() {
     }
 }
 
+static void test_memcpy_64() {
+    cout << "=== memcpy_64 ===\n";
+    u64 sizes[] = {64, 128, 192, 256, 512, 1024};
+
+    for (u64 si = 0; si < sizeof(sizes)/sizeof(sizes[0]); si++) {
+        u64 n = sizes[si];
+        u64 nbytes = n * sizeof(f32);
+
+        mempool pool;
+        mempool_init(&pool, 4 * nbytes + 8 * 64, 1);
+
+        f32* src      = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
+        f32* dst      = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
+        f32* src_copy = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
+        f32* ref      = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
+
+        for (u64 i = 0; i < n; i++) src[i] = (f32) rand() / RAND_MAX;
+
+        memcpy(src_copy, src, nbytes);
+        memcpy(ref, src, nbytes);
+        memset(dst, 0xCC, nbytes);
+
+        memcpy_64(dst, src, n);
+
+        char label_dst[64];
+        snprintf(label_dst, sizeof(label_dst), "dst n=%4lu", (unsigned long)n);
+        i32 cmp_dst = equal_within_tol(dst, ref, n);
+        if (cmp_dst != -1) {
+            cout << "    dst mismatch at idx " << cmp_dst
+                 << ": got " << dst[cmp_dst]
+                 << ", expected " << ref[cmp_dst] << "\n";
+        }
+        report(label_dst, cmp_dst == -1);
+
+        char label_src[64];
+        snprintf(label_src, sizeof(label_src), "src n=%4lu", (unsigned long)n);
+        i32 cmp_src = equal_within_tol(src, src_copy, n);
+        if (cmp_src != -1) {
+            cout << "    src mismatch at idx " << cmp_src
+                 << ": got " << src[cmp_src]
+                 << ", expected " << src_copy[cmp_src] << "\n";
+        }
+        report(label_src, cmp_src == -1);
+
+        mempool_free(&pool);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // TRSM right tests  (X L' = B)
 // ---------------------------------------------------------------------------
@@ -206,7 +254,7 @@ static void test_trsm_right_th16() {
             u64 pool_sz  = (L_elems * 3 + BX_elems * 4) * sizeof(f32);
 
             mempool pool;
-            mempool_init(&pool, pool_sz, 1);
+            mempool_init(&pool, pool_sz + 8 * 64, 1);
 
             f32* H      = (f32*) mempool_alloc_64B_aligned(&pool, L_elems  * sizeof(f32));
             f32* P      = (f32*) mempool_alloc_64B_aligned(&pool, L_elems  * sizeof(f32));
@@ -329,6 +377,8 @@ int main() {
     test_add_32();
     cout << "\n";
     test_axpy_32();
+    cout << "\n";
+    test_memcpy_64();
     cout << "\n";
     test_trsm_right_th16();
     cout << "\n";
