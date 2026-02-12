@@ -1,0 +1,125 @@
+#include <chrono>
+#include <iostream>
+#include <cstring>
+#include <linalg.h>
+#include <utils.h>
+
+using namespace std;
+
+static void printUsage(const char* progName) {
+    cout << "Usage: " << progName << " [options]\n"
+         << "Options:\n"
+         << "  --n <uint>      (log2 of) matrix dimension n\n"
+         << "  --k <uint>      (log2 of) inner dimension k\n"
+         << "  --N <uint>      Direct n (must be multiple of 16)\n"
+         << "  --K <uint>      Direct k (must be multiple of 4)\n"
+         << "  --nreps <uint>  (log2 of) repetitions for timing\n"
+         << "  --check <0/1>   Enable correctness check (default: 1)\n"
+         << "  --help          Show this message\n";
+}
+
+int main(int argc, char** argv) {
+    u64 n = 32;
+    u64 k = 32;
+    u64 nreps = 1 << 20;
+    bool check_correctness = true;
+
+    for (int i = 1; i < argc; ++i) {
+        string arg = argv[i];
+        if (arg == "--help") { printUsage(argv[0]); return 0; }
+        else if (arg == "--n" && i + 1 < argc) n = 1ULL << stoull(argv[++i]);
+        else if (arg == "--k" && i + 1 < argc) k = 1ULL << stoull(argv[++i]);
+        else if (arg == "--nreps" && i + 1 < argc) nreps = 1ULL << stoull(argv[++i]);
+        else if (arg == "--check" && i + 1 < argc) check_correctness = stoi(argv[++i]) != 0;
+        else { cerr << "Unknown argument: " << arg << "\n"; printUsage(argv[0]); return 1; }
+    }
+
+    if ((n % 16) != 0) {
+        cerr << "Error: n must be a multiple of 16, got " << n << "\n";
+        return 1;
+    }
+    if ((k % 4) != 0) {
+        cerr << "Error: k must be a multiple of 4, got " << k << "\n";
+        return 1;
+    }
+
+    cout << "=== SYRK benchmark (TH=16 tiled) ===\n";
+    cout << "Computing C = B - A*A' with n=" << n << ", k=" << k << ", nreps=" << nreps << "\n\n";
+
+    u64 nn = n * n;
+    u64 nk = n * k;
+
+    mempool pool;
+    mempool_init(&pool, (nn * 6 + nk * 3) * sizeof(f32), 1);
+
+    f32* A       = (f32*)mempool_alloc_64B_aligned(&pool, nk * sizeof(f32));
+    f32* A_neg   = (f32*)mempool_alloc_64B_aligned(&pool, nk * sizeof(f32));
+    f32* B       = (f32*)mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
+    f32* dst     = (f32*)mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
+    f32* dst_mm  = (f32*)mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
+    f32* ref     = (f32*)mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
+
+    zero_64(A, nk);
+    zero_64(A_neg, nk);
+    zero_64(B, nn);
+
+    // Fill A with deterministic data in tiled layout.
+    for (u64 i = 0; i < n; ++i)
+        for (u64 j = 0; j < k; ++j)
+            A[to_tiled_idx(16, k, i, j)] = ((f32)((i * 131 + j * 17) & 255) / 255.0f) - 0.5f;
+
+    // Fill symmetric B in tiled layout.
+    for (u64 i = 0; i < n; ++i) {
+        for (u64 j = i; j < n; ++j) {
+            f32 v = ((f32)(((i + 3) * 97 + (j + 5) * 57) & 255) / 255.0f) - 0.5f;
+            B[to_tiled_idx(16, n, i, j)] = v;
+            B[to_tiled_idx(16, n, j, i)] = v;
+        }
+    }
+
+    memcpy_64(A_neg, A, nk);
+    scalar_multiply_64(A_neg, -1.0f, nk);
+
+    if (check_correctness) {
+        cout << "Checking correctness ... ";
+        syrk_nt_baseline(ref, B, A, n, k, 16);
+
+        syrk_nt_16x4_th16(dst, B, A, n, k);
+        i32 mismatch_idx = equal_within_tol(ref, dst, nn);
+        if (mismatch_idx >= 0) {
+            u64 row = 0, col = 0;
+            linear_tiled_idx_to_row_major(16, n, (u64)mismatch_idx, &row, &col);
+            cerr << "FAILED (syrk kernel)\n";
+            cerr << "  mismatch at row=" << row << " col=" << col
+                 << " got=" << dst[mismatch_idx] << " expected=" << ref[mismatch_idx] << "\n";
+            return 1;
+        }
+        cout << "OK\n";
+    } else {
+        cout << "Skipping correctness check.\n";
+    }
+
+    // Warm-up
+    syrk_nt_16x4_th16(dst, B, A, n, k);
+    fma_mm_nt_16x4_th16(dst_mm, B, A, A_neg, n, n, k);
+
+    auto t0 = chrono::high_resolution_clock::now();
+    for (u64 r = 0; r < nreps; ++r) syrk_nt_16x4_th16(dst, B, A, n, k);
+    auto t1 = chrono::high_resolution_clock::now();
+
+    auto t2 = chrono::high_resolution_clock::now();
+    for (u64 r = 0; r < nreps; ++r) fma_mm_nt_16x4_th16(B, B, A, A, n, n, k);
+    auto t3 = chrono::high_resolution_clock::now();
+
+    f64 syrk_ns = chrono::duration<f64, nano>(t1 - t0).count() / nreps;
+    f64 mm_ns   = chrono::duration<f64, nano>(t3 - t2).count() / nreps;
+
+    u64 nfmas = n * n * k;
+    cout << "\nResults:\n";
+    cout << "  syrk_nt_16x4_th16: " << syrk_ns / 1e3 << " us\n";
+    cout << "  fma_mm_nt_16x4_th16 (B - A*A'): " << mm_ns / 1e3 << " us, " << (nfmas / mm_ns) << " Gfma/s\n";
+    cout << "  speedup (fma_mm / syrk): " << (mm_ns / syrk_ns) << "x\n";
+
+    mempool_free(&pool);
+    return 0;
+}

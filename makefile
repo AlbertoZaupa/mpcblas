@@ -33,7 +33,7 @@ CXXFLAGS      := -std=c++17 -I$(INC_DIR)
 # ==========================================
 
 # The default target when you just run 'make'
-all: membw fptp fma_mv fma_mm cholesky libcholesky testrunner trsm spdinv_UUt spdinv transpose time_riccati time_lqr
+all: membw fptp fma_mv fma_mm syrk cholesky libcholesky testrunner trsm spdinv_UUt spdinv transpose time_riccati time_lqr
 
 # Rule 1: membw (Depends on membw.cpp and membw.o from src)
 membw: test/probe/membw.cpp $(BUILD_DIR)/asm_membw.o $(BUILD_DIR)/utils.o
@@ -52,6 +52,11 @@ fma_mv: test/fma_mv.cpp $(BUILD_DIR)/asm_fma_mv.o $(BUILD_DIR)/baselines.o $(BUI
 
 # Rule 4: fma_mm (Depends on fma_mm.cpp and fma_mm.o from src)
 fma_mm: test/fma_mm.cpp $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/baselines.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/misc.o
+	@mkdir -p $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
+
+# Rule 4b: syrk (symmetric rank-k update benchmark)
+syrk: test/syrk.cpp $(BUILD_DIR)/asm_syrk.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/baselines.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/misc.o $(BUILD_DIR)/asm_misc.o
 	@mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
 

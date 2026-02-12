@@ -54,6 +54,21 @@ void fma_mm_nt_baseline(f32* dst, f32* C, f32* A, f32* B, u64 n, u64 m, u64 k, u
                         dst[i*m + j*TH + iB*TH + iA] += A[i*k + l*TH + iA] * B[j*k + l*TH + iB];
 }
 
+// dst = B - A @ A'
+// A is n x k, B and dst are n x n, all in tiled format with tile height TH.
+void syrk_nt_baseline(f32* dst, f32* B, f32* A, u64 n, u64 k, u64 TH) {
+    for (u64 i = 0; i < n; ++i) {
+        for (u64 j = 0; j <= i; ++j) {
+            f32 acc = B[to_tiled_idx(TH, n, i, j)];
+            for (u64 l = 0; l < k; ++l) {
+                acc -= A[to_tiled_idx(TH, k, i, l)] * A[to_tiled_idx(TH, k, j, l)];
+            }
+            dst[to_tiled_idx(TH, n, i, j)] = acc;
+            if (i != j) dst[to_tiled_idx(TH, n, j, i)] = acc;
+        }
+    }
+}
+
 void cholesky_reference(f32* L, f32* P, u64 n, u64 th) {
     for (u64 i = 0; i < n; ++i) {
         for (u64 j = 0; j <= i; ++j) {
