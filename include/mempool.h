@@ -18,8 +18,9 @@ typedef struct {
 
 void mempool_init(mempool* pool, u64 nbytes, u64 _64B_aligned) {
     pool->data = (u8*) malloc(nbytes + ((_64B_aligned == 1) ? 64 : 0));
-    pool->size = nbytes;
+    pool->size = nbytes + ((_64B_aligned == 1) ? 64 : 0);
     pool->curr = pool->data;
+    for (u64 i=0; i<pool->size; ++i) pool->data[i] = 0;
 }
 
 /*

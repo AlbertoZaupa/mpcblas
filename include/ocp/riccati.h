@@ -1,0 +1,32 @@
+#ifndef RICCATI_H
+#define RICCATI_H
+
+#include <ocp/common.h>
+
+struct riccatiws {
+    mempool pool;
+    u64 n; 
+    u64 m;
+    u64 N;
+    f32* Bt;
+    f32* B;
+    f32* Ft;
+    f32* Kt;
+    f32* S;
+    f32* D;
+    f32* R;
+    f32* Q;
+    f32* P;
+    f32* tmp1;
+    f32* tmp2;
+    f32* tmp3;
+    f32* zeros;
+};
+
+
+void init_riccati_ws(struct riccatiws* ws, f32* At, f32* B, f32* Bt,
+                    f32* Q, f32* R, u64 n, u64 m, u64 N);
+void riccati_ws_dealloc(struct riccatiws* ws);
+void riccati_solve(struct riccatiws* ws);
+
+#endif

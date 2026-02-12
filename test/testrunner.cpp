@@ -239,6 +239,46 @@ static void test_memcpy_64() {
     }
 }
 
+static void test_scalar_multiply_64() {
+    cout << "=== scalar_multiply_64 ===\n";
+    u64 sizes[] = {64, 128, 192, 256, 512, 1024};
+    f32 scalars[] = {0.0f, 1.0f, -1.5f, 2.25f};
+
+    for (u64 si = 0; si < sizeof(sizes)/sizeof(sizes[0]); si++) {
+        for (u64 ai = 0; ai < sizeof(scalars)/sizeof(scalars[0]); ai++) {
+            u64 n = sizes[si];
+            f32 a = scalars[ai];
+            u64 nbytes = n * sizeof(f32);
+
+            mempool pool;
+            mempool_init(&pool, 3 * nbytes + 8 * 64, 1);
+
+            f32* dst = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
+            f32* in  = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
+            f32* ref = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
+
+            for (u64 i = 0; i < n; i++) dst[i] = (f32) rand() / RAND_MAX;
+
+            memcpy(in, dst, nbytes);
+            for (u64 i = 0; i < n; i++) ref[i] = in[i] * a;
+
+            scalar_multiply_64(dst, a, n);
+
+            char label[96];
+            snprintf(label, sizeof(label), "n=%4lu a=% .2f", (unsigned long)n, a);
+            i32 cmp = equal_within_tol(dst, ref, n);
+            if (cmp != -1) {
+                cout << "    mismatch at idx " << cmp
+                     << ": got " << dst[cmp]
+                     << ", expected " << ref[cmp] << "\n";
+            }
+            report(label, cmp == -1);
+
+            mempool_free(&pool);
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // TRSM right tests  (X L' = B)
 // ---------------------------------------------------------------------------
@@ -379,6 +419,8 @@ int main() {
     test_axpy_32();
     cout << "\n";
     test_memcpy_64();
+    cout << "\n";
+    test_scalar_multiply_64();
     cout << "\n";
     test_trsm_right_th16();
     cout << "\n";
