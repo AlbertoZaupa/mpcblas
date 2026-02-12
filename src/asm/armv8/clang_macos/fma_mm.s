@@ -18,6 +18,13 @@
 // ============================================================================
     .p2align 2
 _fma_mm_nt_16x4_th16:
+    stp x19, x20, [sp, #-16]!
+    mov x19, x1
+    mov x1, x2
+    mov x2, x3
+    mov x3, x4
+    mov x4, x5
+    mov x5, x6
     // Save callee-saved v8-v15 (we use them for subtiles 1-3 context)
     // Actually, we process subtiles sequentially and only need v0-v7,v16-v23
     // which are all caller-saved. No need to save v8-v15.
@@ -50,14 +57,14 @@ L_TileloopB_16x4:
     mov x11, x1               // A_ptr
 
     // Load C subtile (4 cols × 16 rows = 16 q-regs)
-    ldp q0, q1, [x0]          // col0: rows 0-7
-    ldp q2, q3, [x0, #32]     // col0: rows 8-15
-    ldp q4, q5, [x0, #64]     // col1: rows 0-7
-    ldp q6, q7, [x0, #96]     // col1: rows 8-15
-    ldp q16, q17, [x0, #128]  // col2: rows 0-7
-    ldp q18, q19, [x0, #160]  // col2: rows 8-15
-    ldp q20, q21, [x0, #192]  // col3: rows 0-7
-    ldp q22, q23, [x0, #224]  // col3: rows 8-15
+    ldp q0, q1, [x19]          // col0: rows 0-7
+    ldp q2, q3, [x19, #32]     // col0: rows 8-15
+    ldp q4, q5, [x19, #64]     // col1: rows 0-7
+    ldp q6, q7, [x19, #96]     // col1: rows 8-15
+    ldp q16, q17, [x19, #128]  // col2: rows 0-7
+    ldp q18, q19, [x19, #160]  // col2: rows 8-15
+    ldp q20, q21, [x19, #192]  // col3: rows 0-7
+    ldp q22, q23, [x19, #224]  // col3: rows 8-15
 
     mov x12, xzr
 
@@ -106,14 +113,14 @@ L_Kloop_s0:
     add x10, x9, #16          // B_ptr offset to col4 of tile
     mov x11, x1
 
-    ldp q0, q1, [x0, #256]
-    ldp q2, q3, [x0, #288]
-    ldp q4, q5, [x0, #320]
-    ldp q6, q7, [x0, #352]
-    ldp q16, q17, [x0, #384]
-    ldp q18, q19, [x0, #416]
-    ldp q20, q21, [x0, #448]
-    ldp q22, q23, [x0, #480]
+    ldp q0, q1, [x19, #256]
+    ldp q2, q3, [x19, #288]
+    ldp q4, q5, [x19, #320]
+    ldp q6, q7, [x19, #352]
+    ldp q16, q17, [x19, #384]
+    ldp q18, q19, [x19, #416]
+    ldp q20, q21, [x19, #448]
+    ldp q22, q23, [x19, #480]
 
     mov x12, xzr
 
@@ -157,14 +164,14 @@ L_Kloop_s1:
     add x10, x9, #32
     mov x11, x1
 
-    ldp q0, q1, [x0, #512]
-    ldp q2, q3, [x0, #544]
-    ldp q4, q5, [x0, #576]
-    ldp q6, q7, [x0, #608]
-    ldp q16, q17, [x0, #640]
-    ldp q18, q19, [x0, #672]
-    ldp q20, q21, [x0, #704]
-    ldp q22, q23, [x0, #736]
+    ldp q0, q1, [x19, #512]
+    ldp q2, q3, [x19, #544]
+    ldp q4, q5, [x19, #576]
+    ldp q6, q7, [x19, #608]
+    ldp q16, q17, [x19, #640]
+    ldp q18, q19, [x19, #672]
+    ldp q20, q21, [x19, #704]
+    ldp q22, q23, [x19, #736]
 
     mov x12, xzr
 
@@ -208,14 +215,14 @@ L_Kloop_s2:
     add x10, x9, #48
     mov x11, x1
 
-    ldp q0, q1, [x0, #768]
-    ldp q2, q3, [x0, #800]
-    ldp q4, q5, [x0, #832]
-    ldp q6, q7, [x0, #864]
-    ldp q16, q17, [x0, #896]
-    ldp q18, q19, [x0, #928]
-    ldp q20, q21, [x0, #960]
-    ldp q22, q23, [x0, #992]
+    ldp q0, q1, [x19, #768]
+    ldp q2, q3, [x19, #800]
+    ldp q4, q5, [x19, #832]
+    ldp q6, q7, [x19, #864]
+    ldp q16, q17, [x19, #896]
+    ldp q18, q19, [x19, #928]
+    ldp q20, q21, [x19, #960]
+    ldp q22, q23, [x19, #992]
 
     mov x12, xzr
 
@@ -258,6 +265,7 @@ L_Kloop_s3:
     // Advance B to next tile and C past 16x16 block
     add x9, x9, x8           // B += k * 64
     add x0, x0, #1024        // C += 16x16 * 4 bytes
+    add x19, x19, #1024      // C_src += 16x16 * 4 bytes
 
     cmp x9, x7               // B_ptr < B_end?
     b.lt L_TileloopB_16x4
@@ -268,6 +276,7 @@ L_Kloop_s3:
     cmp x0, x6               // C < C_end?
     b.lt L_RowloopA_16x4
 
+    ldp x19, x20, [sp], #16
     ret
 
 
@@ -734,6 +743,13 @@ L_rank16_end:
 // x0=C, x1=A, x2=B, x3=n, x4=m, x5=k
 // ============================================================================
 _fma_mm_nt_8x8_th8:
+    stp x19, x20, [sp, #-16]!
+    mov x19, x1
+    mov x1, x2
+    mov x2, x3
+    mov x3, x4
+    mov x4, x5
+    mov x5, x6
     mul x6, x3, x4      
     lsl x6, x6, #2      
     add x6, x0, x6           // x6 = C_end
@@ -749,14 +765,14 @@ L_RowloopA:
     mov x10, x2
 
 L_RowloopB:
-    ldp q0, q1, [x0]
-    ldp q2, q3, [x0, #32]
-    ldp q4, q5, [x0, #64]
-    ldp q6, q7, [x0, #96]
-    ldp q16, q17, [x0, #128]
-    ldp q18, q19, [x0, #160]
-    ldp q20, q21, [x0, #192]
-    ldp q22, q23, [x0, #224]
+    ldp q0, q1, [x19]
+    ldp q2, q3, [x19, #32]
+    ldp q4, q5, [x19, #64]
+    ldp q6, q7, [x19, #96]
+    ldp q16, q17, [x19, #128]
+    ldp q18, q19, [x19, #160]
+    ldp q20, q21, [x19, #192]
+    ldp q22, q23, [x19, #224]
 
     mov x11, x1
     mov x12, xzr
@@ -857,6 +873,7 @@ L_Kloop_unrolled_4:
     stp q20, q21, [x0, #192]
     stp q22, q23, [x0, #224]
     add x0, x0, #256
+    add x19, x19, #256
 
     cmp x10, x7
     b.ne L_RowloopB
@@ -865,4 +882,5 @@ L_Kloop_unrolled_4:
     cmp x0, x6
     b.ne L_RowloopA
 
+    ldp x19, x20, [sp], #16
     ret
