@@ -9,8 +9,7 @@ static inline void vector_fma_n_th16_r32(f32* dst,
         u64 n,
         u64 m)
 {
-    memcpy_32(dst, y, n);
-    fma_mv_n_th16_r32(dst, A, x, n, m);
+    fma_mv_n_th16_r32(dst, y, A, x, n, m);
 }
 
 void init_lqrws(struct lqrws *ws, f32* A, f32* B,

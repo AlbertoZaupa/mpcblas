@@ -3,12 +3,23 @@
     .type fma_mm_nt_8x8_th8, @function
 
 fma_mm_nt_8x8_th8:
-    # rdi = C
-    # rsi = A
-    # rdx = B (to be transposed during operation)
-    # rcx = n 
-    # r8 = m
-    # r9 = k
+    # rdi = dst
+    # rsi = C (additive input)
+    # rdx = A
+    # rcx = B (to be transposed during operation)
+    # r8 = n 
+    # r9 = m
+    # [rsp+8] = k
+
+    pushq %r12
+
+    # Remap args to legacy register roles; keep additive input pointer in r12
+    movq %rsi, %r12
+    movq %rdx, %rsi
+    movq %rcx, %rdx
+    movq %r8, %rcx
+    movq %r9, %r8
+    movq 16(%rsp), %r9
     
     # We will store in rcx the "barrier" pointer
     # for C, and in r8 the barrier pointer for B.
@@ -34,14 +45,14 @@ fma_mm_nt_8x8_th8:
     # or in other words over tiles of B.
 .RowloopB:
     # Load 8x8 block of C into registers.
-    vmovaps (%rdi), %ymm0
-    vmovaps 32(%rdi), %ymm1
-    vmovaps 64(%rdi), %ymm2
-    vmovaps 96(%rdi), %ymm3
-    vmovaps 128(%rdi), %ymm4
-    vmovaps 160(%rdi), %ymm5
-    vmovaps 192(%rdi), %ymm6
-    vmovaps 224(%rdi), %ymm7
+    vmovaps (%r12), %ymm0
+    vmovaps 32(%r12), %ymm1
+    vmovaps 64(%r12), %ymm2
+    vmovaps 96(%r12), %ymm3
+    vmovaps 128(%r12), %ymm4
+    vmovaps 160(%r12), %ymm5
+    vmovaps 192(%r12), %ymm6
+    vmovaps 224(%r12), %ymm7
 
     # Set up innermost loop. 
     # rax will hold the index over k.
@@ -143,6 +154,7 @@ fma_mm_nt_8x8_th8:
     vmovaps %ymm6, 192(%rdi)
     vmovaps %ymm7, 224(%rdi)
     addq $256, %rdi
+    addq $256, %r12
 
     # We check if we reached the end of B,
     # and if so move to the next row.
@@ -154,6 +166,7 @@ fma_mm_nt_8x8_th8:
     leaq (%rsi, %r9, 8), %rsi
     cmpq %rdi, %rcx
     jne .RowloopA
+    popq %r12
     vzeroupper
     ret
 
@@ -184,7 +197,16 @@ fma_mm_nt_16x4_th16:
     pushq %r15
     pushq %rbx
     
-    # rdi = C, rsi = A, rdx = B, rcx = n, r8 = m, r9 = k
+    # rdi = dst, rsi = C, rdx = A, rcx = B, r8 = n, r9 = m, [rsp+8] = k
+    subq $8, %rsp
+
+    # Save additive input pointer and remap args to legacy register roles
+    movq %rsi, (%rsp)
+    movq %rdx, %rsi
+    movq %rcx, %rdx
+    movq %r8, %rcx
+    movq %r9, %r8
+    movq 56(%rsp), %r9
     
     # r12 = A tile stride = k * 64 (TH=16, 16 floats per column = 64 bytes)
     movq %r9, %r12
@@ -213,14 +235,15 @@ fma_mm_nt_16x4_th16:
     # ---------------------------------------------------------------------
     leaq 0(%r10), %rcx
     # Load 16×4 C block (in TH=16 layout: each column is 64 bytes contiguous)
-    vmovaps (%r11), %ymm0           # C[0:8, col+0]
-    vmovaps 32(%r11), %ymm4         # C[8:16, col+0]
-    vmovaps 64(%r11), %ymm1         # C[0:8, col+1]
-    vmovaps 96(%r11), %ymm5         # C[8:16, col+1]
-    vmovaps 128(%r11), %ymm2        # C[0:8, col+2]
-    vmovaps 160(%r11), %ymm6        # C[8:16, col+2]
-    vmovaps 192(%r11), %ymm3        # C[0:8, col+3]
-    vmovaps 224(%r11), %ymm7        # C[8:16, col+3]
+    movq (%rsp), %rax
+    vmovaps (%rax), %ymm0           # C[0:8, col+0]
+    vmovaps 32(%rax), %ymm4         # C[8:16, col+0]
+    vmovaps 64(%rax), %ymm1         # C[0:8, col+1]
+    vmovaps 96(%rax), %ymm5         # C[8:16, col+1]
+    vmovaps 128(%rax), %ymm2        # C[0:8, col+2]
+    vmovaps 160(%rax), %ymm6        # C[8:16, col+2]
+    vmovaps 192(%rax), %ymm3        # C[0:8, col+3]
+    vmovaps 224(%rax), %ymm7        # C[8:16, col+3]
 
     leaq (%rcx, %r15, 1), %rax       # rax = B end pointer for this subtile
     movq %rsi, %r13                  # r13 = A pointer
@@ -306,19 +329,21 @@ fma_mm_nt_16x4_th16:
     vmovaps %ymm7, 224(%r11)
 
     addq $256, %r11                 # C += 4 cols * 64 bytes
+    addq $256, (%rsp)
 
     # ---------------------------------------------------------------------
     # Subtile 1 (rows 4-7 of B tile)
     # ---------------------------------------------------------------------
     leaq 16(%r10), %rcx
-    vmovaps (%r11), %ymm0
-    vmovaps 32(%r11), %ymm4
-    vmovaps 64(%r11), %ymm1
-    vmovaps 96(%r11), %ymm5
-    vmovaps 128(%r11), %ymm2
-    vmovaps 160(%r11), %ymm6
-    vmovaps 192(%r11), %ymm3
-    vmovaps 224(%r11), %ymm7
+    movq (%rsp), %rax
+    vmovaps (%rax), %ymm0
+    vmovaps 32(%rax), %ymm4
+    vmovaps 64(%rax), %ymm1
+    vmovaps 96(%rax), %ymm5
+    vmovaps 128(%rax), %ymm2
+    vmovaps 160(%rax), %ymm6
+    vmovaps 192(%rax), %ymm3
+    vmovaps 224(%rax), %ymm7
 
     leaq (%rcx, %r15, 1), %rax
     movq %rsi, %r13
@@ -399,19 +424,21 @@ fma_mm_nt_16x4_th16:
     vmovaps %ymm7, 224(%r11)
 
     addq $256, %r11
+    addq $256, (%rsp)
 
     # ---------------------------------------------------------------------
     # Subtile 2 (rows 8-11 of B tile)
     # ---------------------------------------------------------------------
     leaq 32(%r10), %rcx
-    vmovaps (%r11), %ymm0
-    vmovaps 32(%r11), %ymm4
-    vmovaps 64(%r11), %ymm1
-    vmovaps 96(%r11), %ymm5
-    vmovaps 128(%r11), %ymm2
-    vmovaps 160(%r11), %ymm6
-    vmovaps 192(%r11), %ymm3
-    vmovaps 224(%r11), %ymm7
+    movq (%rsp), %rax
+    vmovaps (%rax), %ymm0
+    vmovaps 32(%rax), %ymm4
+    vmovaps 64(%rax), %ymm1
+    vmovaps 96(%rax), %ymm5
+    vmovaps 128(%rax), %ymm2
+    vmovaps 160(%rax), %ymm6
+    vmovaps 192(%rax), %ymm3
+    vmovaps 224(%rax), %ymm7
 
     leaq (%rcx, %r15, 1), %rax
     movq %rsi, %r13
@@ -492,19 +519,21 @@ fma_mm_nt_16x4_th16:
     vmovaps %ymm7, 224(%r11)
 
     addq $256, %r11
+    addq $256, (%rsp)
 
     # ---------------------------------------------------------------------
     # Subtile 3 (rows 12-15 of B tile)
     # ---------------------------------------------------------------------
     leaq 48(%r10), %rcx
-    vmovaps (%r11), %ymm0
-    vmovaps 32(%r11), %ymm4
-    vmovaps 64(%r11), %ymm1
-    vmovaps 96(%r11), %ymm5
-    vmovaps 128(%r11), %ymm2
-    vmovaps 160(%r11), %ymm6
-    vmovaps 192(%r11), %ymm3
-    vmovaps 224(%r11), %ymm7
+    movq (%rsp), %rax
+    vmovaps (%rax), %ymm0
+    vmovaps 32(%rax), %ymm4
+    vmovaps 64(%rax), %ymm1
+    vmovaps 96(%rax), %ymm5
+    vmovaps 128(%rax), %ymm2
+    vmovaps 160(%rax), %ymm6
+    vmovaps 192(%rax), %ymm3
+    vmovaps 224(%rax), %ymm7
 
     leaq (%rcx, %r15, 1), %rax
     movq %rsi, %r13
@@ -585,6 +614,7 @@ fma_mm_nt_16x4_th16:
     vmovaps %ymm7, 224(%r11)
 
     addq $256, %r11
+    addq $256, (%rsp)
 
     # Advance to next B tile (16 columns) and C block group
     addq %r12, %r10                 # B += k*64
@@ -599,6 +629,7 @@ fma_mm_nt_16x4_th16:
     cmpq %rbx, %rdi                 # Compare C with C_end
     jb .RowloopA_16x4_th16
     
+    addq $8, %rsp
     popq %rbx
     popq %r15
     popq %r14

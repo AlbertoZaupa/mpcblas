@@ -1,10 +1,11 @@
 #include <misc.h>
 #include <math.h>
 
-// y += A * x
+// dst = y + A * x
 // A: rows x cols. Tiled (tile_height).
-// y: rows. x: cols.
-void fma_mv_n_baseline(f32* y, f32* A, f32* x, u64 rows, u64 cols, u64 tile_height) {
+// y,dst: rows. x: cols.
+void fma_mv_n_baseline(f32* dst, f32* y, f32* A, f32* x, u64 rows, u64 cols, u64 tile_height) {
+    for (u64 i = 0; i < rows; i++) dst[i] = y[i];
     // Iterate over vertical tiles
     for (u64 r = 0; r < rows; r += tile_height) {
         u64 tile_offset = r * cols; // (r / TH) * (TH * cols)
@@ -14,17 +15,18 @@ void fma_mv_n_baseline(f32* y, f32* A, f32* x, u64 rows, u64 cols, u64 tile_heig
                 u64 i = r + tr;
                 // check bounds if rows not multiple of tile_height (implied multiple however)
                 if (i < rows) {
-                    y[i] += A[tile_offset + c * tile_height + tr] * x[c];
+                    dst[i] += A[tile_offset + c * tile_height + tr] * x[c];
                 }
             }
         }
     }
 }
 
-// y += A^T * x
+// dst = y + A^T * x
 // A: rows x cols. Tiled (tile_height).
-// y: cols. x: rows.
-void fma_mv_t_baseline(f32* y, f32* A, f32* x, u64 rows, u64 cols, u64 tile_height) {
+// y,dst: cols. x: rows.
+void fma_mv_t_baseline(f32* dst, f32* y, f32* A, f32* x, u64 rows, u64 cols, u64 tile_height) {
+    for (u64 i = 0; i < cols; i++) dst[i] = y[i];
     // Iterate over vertical tiles
     for (u64 r = 0; r < rows; r += tile_height) {
         u64 tile_offset = r * cols;
@@ -33,22 +35,23 @@ void fma_mv_t_baseline(f32* y, f32* A, f32* x, u64 rows, u64 cols, u64 tile_heig
             for (u64 tr = 0; tr < tile_height; tr++) {
                 u64 i = r + tr;
                 if (i < rows) {
-                    y[c] += A[tile_offset + c * tile_height + tr] * x[i];
+                    dst[c] += A[tile_offset + c * tile_height + tr] * x[i];
                 }
             }
         }
     }
 }
 
-// C+= A @ B.T
+// dst = C + A @ B.T
 // A, B, C tiled with configurable tile height
-void fma_mm_nt_baseline(f32* C, f32* A, f32* B, u64 n, u64 m, u64 k, u64 TH) {
+void fma_mm_nt_baseline(f32* dst, f32* C, f32* A, f32* B, u64 n, u64 m, u64 k, u64 TH) {
+    for (u64 i = 0; i < n * m; i++) dst[i] = C[i];
     for (u64 i=0; i<n; i+= TH)
         for (u64 j=0; j<m; j+=TH)
             for (u64 l=0; l<k; l++)
                 for (u64 iB=0; iB<TH; iB++)
                     for (u64 iA=0; iA<TH; iA++) 
-                        C[i*m + j*TH + iB*TH + iA] += A[i*k + l*TH + iA] * B[j*k + l*TH + iB];
+                        dst[i*m + j*TH + iB*TH + iA] += A[i*k + l*TH + iA] * B[j*k + l*TH + iB];
 }
 
 void cholesky_reference(f32* L, f32* P, u64 n, u64 th) {

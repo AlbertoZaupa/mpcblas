@@ -11,8 +11,7 @@ static inline void matrix_fma_nt_16x16_th16(
     u64 m,
     u64 k)
 {
-    memcpy_64(dst, init, n * m);
-    fma_mm_nt_16x4_th16(dst, A, B, n, m, k);
+    fma_mm_nt_16x4_th16(dst, init, A, B, n, m, k);
 }
 
 void init_riccati_ws(struct riccatiws* ws, f32* A, f32* B,

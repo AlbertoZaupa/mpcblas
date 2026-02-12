@@ -12,15 +12,23 @@
     .global fma_mv_t_th16
 
 fma_mv_t_th8_r64:
-    # Arguments: y, A, x, n
-    # rdi=y, rsi=A, rdx=x, rcx=n
+    # Arguments: dst, y, A, x, n, m
+    # rdi=dst, rsi=y, rdx=A, rcx=x, r8=n, r9=m
 
 fma_mv_t_th8_r64:
-    # Arguments: y, A, x, n
-    # rdi=y, rsi=A, rdx=x, rcx=n
+    # Arguments: dst, y, A, x, n, m
+    # rdi=dst, rsi=y, rdx=A, rcx=x, r8=n, r9=m
     
-    # Preserve callee-saved r12
+    # Preserve callee-saved r12/r13
     pushq %r12
+    pushq %r13
+
+    # Remap arguments to legacy register roles and keep y source pointer in r13
+    movq %rsi, %r13
+    movq %rdx, %rsi
+    movq %rcx, %rdx
+    movq %r8, %rcx
+    movq %r9, %r8
 
     # Calculate Stride using r12
     movq %r8, %r12      # r12 = m
@@ -167,28 +175,28 @@ fma_mv_t_th8_r64:
     vaddps %xmm15, %xmm7, %xmm7
     vshufps $0x55, %xmm0, %xmm0, %xmm8
     vaddss %xmm8, %xmm0, %xmm0
-    vaddss (%rdi), %xmm0, %xmm0
+    vaddss (%r13), %xmm0, %xmm0
     vshufps $0x55, %xmm1, %xmm1, %xmm9
     vaddss %xmm9, %xmm1, %xmm1
-    vaddss 4(%rdi), %xmm1, %xmm1
+    vaddss 4(%r13), %xmm1, %xmm1
     vshufps $0x55, %xmm2, %xmm2, %xmm10
     vaddss %xmm10, %xmm2, %xmm2
-    vaddss 8(%rdi), %xmm2, %xmm2
+    vaddss 8(%r13), %xmm2, %xmm2
     vshufps $0x55, %xmm3, %xmm3, %xmm11
     vaddss %xmm11, %xmm3, %xmm3
-    vaddss 12(%rdi), %xmm3, %xmm3
+    vaddss 12(%r13), %xmm3, %xmm3
     vshufps $0x55, %xmm4, %xmm4, %xmm12
     vaddss %xmm12, %xmm4, %xmm4
-    vaddss 16(%rdi), %xmm4, %xmm4
+    vaddss 16(%r13), %xmm4, %xmm4
     vshufps $0x55, %xmm5, %xmm5, %xmm13
     vaddss %xmm13, %xmm5, %xmm5
-    vaddss 20(%rdi), %xmm5, %xmm5
+    vaddss 20(%r13), %xmm5, %xmm5
     vshufps $0x55, %xmm6, %xmm6, %xmm14
     vaddss %xmm14, %xmm6, %xmm6
-    vaddss 24(%rdi), %xmm6, %xmm6
+    vaddss 24(%r13), %xmm6, %xmm6
     vshufps $0x55, %xmm7, %xmm7, %xmm15
     vaddss %xmm15, %xmm7, %xmm7
-    vaddss 28(%rdi), %xmm7, %xmm7
+    vaddss 28(%r13), %xmm7, %xmm7
     vmovss %xmm0, (%rdi)
     vmovss %xmm1, 4(%rdi)
     vmovss %xmm2, 8(%rdi)
@@ -198,6 +206,7 @@ fma_mv_t_th8_r64:
     vmovss %xmm6, 24(%rdi)
     vmovss %xmm7, 28(%rdi)
     addq $32, %rdi 
+    addq $32, %r13
     addq $256, %rsi
     
     # Check bounds
@@ -211,6 +220,7 @@ fma_mv_t_th8_r64:
     jmp .Rloop0
     
 .End_t_th8:
+    popq %r13
     popq %r12
     vzeroupper
     ret
@@ -219,6 +229,13 @@ fma_mv_t_th8_r64:
 
 
 fma_mv_n_th64:
+    # Arguments: dst, y, A, x, rows, cols
+    # rdi=dst, rsi=y, rdx=A, rcx=x, r8=rows, r9=cols
+    movq %rsi, %r10
+    movq %rdx, %rsi
+    movq %rcx, %rdx
+    movq %r8, %rcx
+    movq %r9, %r8
     movq %rdi, %rax
     movq %rcx, %r9
     shl $2, %r9
@@ -229,17 +246,17 @@ fma_mv_n_th64:
     movq %rdx, %r11
     
     # Set column counter to 0
-    movq $0, %r10
+    movq $0, %r9
     
     # load y into the accumulators
-    vmovaps (%rdi), %ymm0
-    vmovaps 32(%rdi), %ymm1
-    vmovaps 64(%rdi), %ymm2
-    vmovaps 96(%rdi), %ymm3
-    vmovaps 128(%rdi), %ymm4
-    vmovaps 160(%rdi), %ymm5
-    vmovaps 192(%rdi), %ymm6
-    vmovaps 224(%rdi), %ymm7
+    vmovaps (%r10), %ymm0
+    vmovaps 32(%r10), %ymm1
+    vmovaps 64(%r10), %ymm2
+    vmovaps 96(%r10), %ymm3
+    vmovaps 128(%r10), %ymm4
+    vmovaps 160(%r10), %ymm5
+    vmovaps 192(%r10), %ymm6
+    vmovaps 224(%r10), %ymm7
     
     # Loop over columns
     .p2align 4
@@ -326,10 +343,10 @@ fma_mv_n_th64:
     addq $256, %rsi
 
     # Increment pointers/counters
-    addq $8, %r10 # col_count += 8
+    addq $8, %r9 # col_count += 8
     addq $32, %r11 # x_Cloop += 8 * sizeof(f32)
     # Continue iterating if col_counter < cols (r8)
-    cmpq %r8, %r10
+    cmpq %r8, %r9
     jl .Cloop1
 
 .Cloop1_End:
@@ -346,6 +363,7 @@ fma_mv_n_th64:
 
     # Increment row counters/pointer
     addq $256, %rdi # y += 64 * sizeof(f32)
+    addq $256, %r10
     # Continue iterating if y < y_end (rax)
     cmpq %rax, %rdi
     jl .Rloop1
@@ -353,13 +371,20 @@ fma_mv_n_th64:
     ret
 
 fma_mv_n_th8:
-    # Arguments: rdi=y, rsi=A, rdx=x, rcx=rows, r8=cols
+    # Arguments: rdi=dst, rsi=y, rdx=A, rcx=x, r8=rows, r9=cols
     pushq %rbx
     pushq %rbp
     pushq %r12
     pushq %r13
     pushq %r14
     pushq %r15
+
+    # Remap argument registers; keep additive source pointer in rbx
+    movq %rsi, %rbx
+    movq %rdx, %rsi
+    movq %rcx, %rdx
+    movq %r8, %rcx
+    movq %r9, %r8
 
     # Compute Stride = cols * 32
     movq %r8, %r11
@@ -383,7 +408,7 @@ fma_mv_n_th8:
     leaq (%rsi, %rbp), %r13   # P4 = P0 + 4S
     leaq (%r9, %rbp), %r14    # P5 = P1 + 4S = P0 + 5S
     leaq (%r10, %rbp), %r15   # P6 = P2 + 4S = P0 + 6S
-    leaq (%r12, %rbp), %rbx   # P7 = P3 + 4S = P0 + 7S
+    leaq (%r12, %rbp), %rcx   # P7 = P3 + 4S = P0 + 7S
 
     # Zero accumulators
     vxorps %ymm0, %ymm0, %ymm0
@@ -488,37 +513,39 @@ fma_mv_n_th8:
     addq $256, %r15
 
     # Tile 7 (ymm7)
-    vfmadd231ps   (%rbx), %ymm8, %ymm7
-    vfmadd231ps  32(%rbx), %ymm9, %ymm7
-    vfmadd231ps  64(%rbx), %ymm10, %ymm7
-    vfmadd231ps  96(%rbx), %ymm11, %ymm7
-    vfmadd231ps 128(%rbx), %ymm12, %ymm7
-    vfmadd231ps 160(%rbx), %ymm13, %ymm7
-    vfmadd231ps 192(%rbx), %ymm14, %ymm7
-    vfmadd231ps 224(%rbx), %ymm15, %ymm7
-    addq $256, %rbx
+    vfmadd231ps   (%rcx), %ymm8, %ymm7
+    vfmadd231ps  32(%rcx), %ymm9, %ymm7
+    vfmadd231ps  64(%rcx), %ymm10, %ymm7
+    vfmadd231ps  96(%rcx), %ymm11, %ymm7
+    vfmadd231ps 128(%rcx), %ymm12, %ymm7
+    vfmadd231ps 160(%rcx), %ymm13, %ymm7
+    vfmadd231ps 192(%rcx), %ymm14, %ymm7
+    vfmadd231ps 224(%rcx), %ymm15, %ymm7
+    addq $256, %rcx
 
     addq $8, %rbp
     cmpq %r8, %rbp
     jl .L_n_th8_ColLoop
 
     # Add to y and store
-    vaddps (%rdi), %ymm0, %ymm0
+    vaddps (%rbx), %ymm0, %ymm0
     vmovaps %ymm0, (%rdi)
-    vaddps 32(%rdi), %ymm1, %ymm1
+    vaddps 32(%rbx), %ymm1, %ymm1
     vmovaps %ymm1, 32(%rdi)
-    vaddps 64(%rdi), %ymm2, %ymm2
+    vaddps 64(%rbx), %ymm2, %ymm2
     vmovaps %ymm2, 64(%rdi)
-    vaddps 96(%rdi), %ymm3, %ymm3
+    vaddps 96(%rbx), %ymm3, %ymm3
     vmovaps %ymm3, 96(%rdi)
-    vaddps 128(%rdi), %ymm4, %ymm4
+    vaddps 128(%rbx), %ymm4, %ymm4
     vmovaps %ymm4, 128(%rdi)
-    vaddps 160(%rdi), %ymm5, %ymm5
+    vaddps 160(%rbx), %ymm5, %ymm5
     vmovaps %ymm5, 160(%rdi)
-    vaddps 192(%rdi), %ymm6, %ymm6
+    vaddps 192(%rbx), %ymm6, %ymm6
     vmovaps %ymm6, 192(%rdi)
-    vaddps 224(%rdi), %ymm7, %ymm7
+    vaddps 224(%rbx), %ymm7, %ymm7
     vmovaps %ymm7, 224(%rdi)
+
+    addq $256, %rbx
 
     addq $256, %rdi
     
@@ -548,6 +575,12 @@ fma_mv_n_th8_r32:
     pushq %r13
     pushq %r14
     pushq %r15
+
+    movq %rsi, %r14
+    movq %rdx, %rsi
+    movq %rcx, %rdx
+    movq %r8, %rcx
+    movq %r9, %r8
 
     movq %r8, %r11
     shl $5, %r11
@@ -586,16 +619,17 @@ fma_mv_n_th8_r32:
     cmpq %r8, %rbp
     jl .L_r32_ColLoop
 
-    vaddps (%rdi), %ymm0, %ymm0
+    vaddps (%r14), %ymm0, %ymm0
     vmovaps %ymm0, (%rdi)
-    vaddps 32(%rdi), %ymm1, %ymm1
+    vaddps 32(%r14), %ymm1, %ymm1
     vmovaps %ymm1, 32(%rdi)
-    vaddps 64(%rdi), %ymm2, %ymm2
+    vaddps 64(%r14), %ymm2, %ymm2
     vmovaps %ymm2, 64(%rdi)
-    vaddps 96(%rdi), %ymm3, %ymm3
+    vaddps 96(%r14), %ymm3, %ymm3
     vmovaps %ymm3, 96(%rdi)
 
     addq $128, %rdi
+    addq $128, %r14
     
     # rsi is now at Tile 1 (Start). We want Tile 4 (Start).
     # Need to add 3*Stride. 
@@ -625,6 +659,12 @@ fma_mv_n_th8_r24:
     pushq %r13
     pushq %r14
     pushq %r15
+
+    movq %rsi, %r14
+    movq %rdx, %rsi
+    movq %rcx, %rdx
+    movq %r8, %rcx
+    movq %r9, %r8
 
     movq %r8, %r11
     shl $5, %r11
@@ -658,14 +698,15 @@ fma_mv_n_th8_r24:
     cmpq %r8, %rbp
     jl .L_r24_ColLoop
 
-    vaddps (%rdi), %ymm0, %ymm0
+    vaddps (%r14), %ymm0, %ymm0
     vmovaps %ymm0, (%rdi)
-    vaddps 32(%rdi), %ymm1, %ymm1
+    vaddps 32(%r14), %ymm1, %ymm1
     vmovaps %ymm1, 32(%rdi)
-    vaddps 64(%rdi), %ymm2, %ymm2
+    vaddps 64(%r14), %ymm2, %ymm2
     vmovaps %ymm2, 64(%rdi)
 
     addq $96, %rdi
+    addq $96, %r14
     # rsi is at Tile 1 (Start). We want Tile 3 (Start).
     # Need +2 Stride.
     lea (%rsi, %r11, 2), %rsi
@@ -688,6 +729,12 @@ fma_mv_n_th8_r16:
     pushq %rbp
     # Only need 2 pointers. rsi and r9.
     
+    movq %rsi, %rbx
+    movq %rdx, %rsi
+    movq %rcx, %rdx
+    movq %r8, %rcx
+    movq %r9, %r8
+
     movq %r8, %r11
     shl $5, %r11
 
@@ -712,9 +759,9 @@ fma_mv_n_th8_r16:
     cmpq %r8, %rbp
     jl .L_r16_ColLoop
 
-    vaddps (%rdi), %ymm0, %ymm0
+    vaddps (%rbx), %ymm0, %ymm0
     vmovaps %ymm0, (%rdi)
-    vaddps 32(%rdi), %ymm1, %ymm1
+    vaddps 32(%rbx), %ymm1, %ymm1
     vmovaps %ymm1, 32(%rdi)
 
     popq %rbp
@@ -723,12 +770,20 @@ fma_mv_n_th8_r16:
     ret
 
 fma_mv_t_th8:
-    # Arguments: y, A, x, n
-    # rdi=y, rsi=A, rdx=x, rcx=n
+    # Arguments: dst, y, A, x, n, m
+    # rdi=dst, rsi=y, rdx=A, rcx=x, r8=n, r9=m
     # Assume: m (cols) multiple of 8 (in y/outer loop).
     # Assume: n (rows) multiple of 8 (in x/inner loop).
     
     pushq %r12
+    pushq %r13
+
+    # Remap arguments and keep y source pointer in r13
+    movq %rsi, %r13
+    movq %rdx, %rsi
+    movq %rcx, %rdx
+    movq %r8, %rcx
+    movq %r9, %r8
 
     # Calculate Stride
     movq %r8, %r12      # r12 = m
@@ -808,28 +863,28 @@ fma_mv_t_th8:
     vaddps %xmm15, %xmm7, %xmm7
     vshufps $0x55, %xmm0, %xmm0, %xmm8
     vaddss %xmm8, %xmm0, %xmm0
-    vaddss (%rdi), %xmm0, %xmm0
+    vaddss (%r13), %xmm0, %xmm0
     vshufps $0x55, %xmm1, %xmm1, %xmm9
     vaddss %xmm9, %xmm1, %xmm1
-    vaddss 4(%rdi), %xmm1, %xmm1
+    vaddss 4(%r13), %xmm1, %xmm1
     vshufps $0x55, %xmm2, %xmm2, %xmm10
     vaddss %xmm10, %xmm2, %xmm2
-    vaddss 8(%rdi), %xmm2, %xmm2
+    vaddss 8(%r13), %xmm2, %xmm2
     vshufps $0x55, %xmm3, %xmm3, %xmm11
     vaddss %xmm11, %xmm3, %xmm3
-    vaddss 12(%rdi), %xmm3, %xmm3
+    vaddss 12(%r13), %xmm3, %xmm3
     vshufps $0x55, %xmm4, %xmm4, %xmm12
     vaddss %xmm12, %xmm4, %xmm4
-    vaddss 16(%rdi), %xmm4, %xmm4
+    vaddss 16(%r13), %xmm4, %xmm4
     vshufps $0x55, %xmm5, %xmm5, %xmm13
     vaddss %xmm13, %xmm5, %xmm5
-    vaddss 20(%rdi), %xmm5, %xmm5
+    vaddss 20(%r13), %xmm5, %xmm5
     vshufps $0x55, %xmm6, %xmm6, %xmm14
     vaddss %xmm14, %xmm6, %xmm6
-    vaddss 24(%rdi), %xmm6, %xmm6
+    vaddss 24(%r13), %xmm6, %xmm6
     vshufps $0x55, %xmm7, %xmm7, %xmm15
     vaddss %xmm15, %xmm7, %xmm7
-    vaddss 28(%rdi), %xmm7, %xmm7
+    vaddss 28(%r13), %xmm7, %xmm7
     vmovss %xmm0, (%rdi)
     vmovss %xmm1, 4(%rdi)
     vmovss %xmm2, 8(%rdi)
@@ -839,22 +894,30 @@ fma_mv_t_th8:
     vmovss %xmm6, 24(%rdi)
     vmovss %xmm7, 28(%rdi)
     addq $32, %rdi
+    addq $32, %r13
     addq $256, %rsi # Next block of 8 columns
     
     cmpq %rax, %rdi
     jl .L_t_th8_Rloop
     
+    popq %r13
     popq %r12
     vzeroupper
     ret
 
 fma_mv_n_th16_r32:
-    # y += A * x.  A is rows x cols, TH=16.  rows multiple of 32.
-    # rdi=y, rsi=A, rdx=x, rcx=rows, r8=cols
+    # dst = y + A * x.  A is rows x cols, TH=16.  rows multiple of 32.
+    # rdi=dst, rsi=y, rdx=A, rcx=x, r8=rows, r9=cols
     # 2 tiles of TH=16 per row-group (32 rows).
     # Stride = cols * 64 (one tile = TH * cols * 4 bytes)
 
     pushq %rbp
+
+    movq %rsi, %r10
+    movq %rdx, %rsi
+    movq %rcx, %rdx
+    movq %r8, %rcx
+    movq %r9, %r8
 
     # Compute Stride = cols * 64
     movq %r8, %r11
@@ -893,16 +956,17 @@ fma_mv_n_th16_r32:
     jl .L_n_th16_r32_ColLoop
 
     # Add to y and store (32 floats = 128 bytes)
-    vaddps    (%rdi), %ymm0, %ymm0
+    vaddps    (%r10), %ymm0, %ymm0
     vmovaps %ymm0,    (%rdi)
-    vaddps  32(%rdi), %ymm1, %ymm1
+    vaddps  32(%r10), %ymm1, %ymm1
     vmovaps %ymm1,  32(%rdi)
-    vaddps  64(%rdi), %ymm2, %ymm2
+    vaddps  64(%r10), %ymm2, %ymm2
     vmovaps %ymm2,  64(%rdi)
-    vaddps  96(%rdi), %ymm3, %ymm3
+    vaddps  96(%r10), %ymm3, %ymm3
     vmovaps %ymm3,  96(%rdi)
 
     addq $128, %rdi
+    addq $128, %r10
     # rsi is at tile1_start. Skip over tile 1 to reach tile2_start.
     addq %r11, %rsi
 
@@ -914,13 +978,21 @@ fma_mv_n_th16_r32:
     ret
 
 fma_mv_t_th16:
-    # y += A^T * x.  A is rows x cols, TH=16.
-    # rdi=y, rsi=A, rdx=x, rcx=rows, r8=cols
+    # dst = y + A^T * x.  A is rows x cols, TH=16.
+    # rdi=dst, rsi=y, rdx=A, rcx=x, r8=rows, r9=cols
     # Processes 8 output y elements per outer iteration.
     # Inner loop processes 16 rows (1 tile) per iteration.
     # Stride = cols * 64
 
     pushq %r12
+    pushq %r13
+
+    # Remap arguments and keep y source pointer in r13
+    movq %rsi, %r13
+    movq %rdx, %rsi
+    movq %rcx, %rdx
+    movq %r8, %rcx
+    movq %r9, %r8
 
     # Stride = cols * 64
     movq %r8, %r12
@@ -1012,28 +1084,28 @@ fma_mv_t_th16:
     # 2 lanes -> 1 lane, add to y, store
     vshufps $0x55, %xmm0, %xmm0, %xmm8
     vaddss %xmm8, %xmm0, %xmm0
-    vaddss (%rdi), %xmm0, %xmm0
+    vaddss (%r13), %xmm0, %xmm0
     vshufps $0x55, %xmm1, %xmm1, %xmm9
     vaddss %xmm9, %xmm1, %xmm1
-    vaddss 4(%rdi), %xmm1, %xmm1
+    vaddss 4(%r13), %xmm1, %xmm1
     vshufps $0x55, %xmm2, %xmm2, %xmm10
     vaddss %xmm10, %xmm2, %xmm2
-    vaddss 8(%rdi), %xmm2, %xmm2
+    vaddss 8(%r13), %xmm2, %xmm2
     vshufps $0x55, %xmm3, %xmm3, %xmm11
     vaddss %xmm11, %xmm3, %xmm3
-    vaddss 12(%rdi), %xmm3, %xmm3
+    vaddss 12(%r13), %xmm3, %xmm3
     vshufps $0x55, %xmm4, %xmm4, %xmm12
     vaddss %xmm12, %xmm4, %xmm4
-    vaddss 16(%rdi), %xmm4, %xmm4
+    vaddss 16(%r13), %xmm4, %xmm4
     vshufps $0x55, %xmm5, %xmm5, %xmm13
     vaddss %xmm13, %xmm5, %xmm5
-    vaddss 20(%rdi), %xmm5, %xmm5
+    vaddss 20(%r13), %xmm5, %xmm5
     vshufps $0x55, %xmm6, %xmm6, %xmm14
     vaddss %xmm14, %xmm6, %xmm6
-    vaddss 24(%rdi), %xmm6, %xmm6
+    vaddss 24(%r13), %xmm6, %xmm6
     vshufps $0x55, %xmm7, %xmm7, %xmm15
     vaddss %xmm15, %xmm7, %xmm7
-    vaddss 28(%rdi), %xmm7, %xmm7
+    vaddss 28(%r13), %xmm7, %xmm7
     vmovss %xmm0, (%rdi)
     vmovss %xmm1, 4(%rdi)
     vmovss %xmm2, 8(%rdi)
@@ -1043,11 +1115,13 @@ fma_mv_t_th16:
     vmovss %xmm6, 24(%rdi)
     vmovss %xmm7, 28(%rdi)
     addq $32, %rdi
+    addq $32, %r13
     addq $512, %rsi
 
     cmpq %rax, %rdi
     jl .L_t_th16_Rloop
 
+    popq %r13
     popq %r12
     vzeroupper
     ret

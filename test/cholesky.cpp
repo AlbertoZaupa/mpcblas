@@ -54,7 +54,7 @@ int main(int argc, char** argv) {
     void (*materialize_identity)(f32*, u64) = (th == 8) ? materialize_identity_th8 : materialize_identity_th16;
 
     mempool pool;
-    mempool_init(&pool, (n*n * 5) * 4, 4); // Allocate enough space
+    mempool_init(&pool, (n*n * 5) * 4, 1); // Allocate enough space
 
     // pointers
     f32* H = (f32*) mempool_alloc_64B_aligned(&pool, n*n*sizeof(f32));
@@ -68,7 +68,7 @@ int main(int argc, char** argv) {
     // Construct P = H * H^T + I
     materialize_identity(P, n);
     memset(L, 0, n*n*sizeof(f32));
-    fma_mm_nt_baseline(P, H, H, n, n, n, th); // P is TH=8 here (assumed default from fma)
+    fma_mm_nt_baseline(P, P, H, H, n, n, n, th); // P is TH=8 here (assumed default from fma)
 
     // Save P to P_copy because cholesky destroys P
     memcpy(P_copy, P, n*n*sizeof(f32));
