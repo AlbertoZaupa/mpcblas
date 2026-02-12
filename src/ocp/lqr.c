@@ -2,16 +2,6 @@
 #include <misc.h>
 #include <ocp/lqr.h>
 
-static inline void vector_fma_n_th16_r32(f32* dst,
-        f32* y,
-        f32* A,
-        f32* x,
-        u64 n,
-        u64 m)
-{
-    fma_mv_n_th16_r32(dst, y, A, x, n, m);
-}
-
 void init_lqrws(struct lqrws *ws, f32* A, f32* B,
                 f32* Ft, f32* Kt, f32* S, 
                 f32* q, f32* r, f32* x0,
@@ -85,10 +75,10 @@ void lqrsolve(struct lqrws *ws) {
     u64 idx_mm = (N-1)*m*m;
     u64 idx_nn = (N-1)*n*n;
     for (i32 t=N-1; t>0; t--) {
-        vector_fma_n_th16_r32(tmp, r + idx_m, Bt + idx_nm, q + idx_n+n, m, n);
-        vector_fma_n_th16_r32(u + idx_m, zeros, S + idx_mm, tmp, m, m);
-        vector_fma_n_th16_r32(q + idx_n, q + idx_n, Kt + idx_nm, r + idx_m, n, m);
-        vector_fma_n_th16_r32(q + idx_n, q + idx_n, Ft + idx_nn, q + idx_n+n, n, n);
+        fma_mv_n_th16_r32(tmp, r + idx_m, Bt + idx_nm, q + idx_n+n, m, n);
+        fma_mv_n_th16_r32(u + idx_m, zeros, S + idx_mm, tmp, m, m);
+        fma_mv_n_th16_r32(q + idx_n, q + idx_n, Kt + idx_nm, r + idx_m, n, m);
+        fma_mv_n_th16_r32(q + idx_n, q + idx_n, Ft + idx_nn, q + idx_n+n, n, n);
         
         idx_m -= m;
         idx_n -= n;
@@ -96,13 +86,13 @@ void lqrsolve(struct lqrws *ws) {
         idx_nn -= n*n;
         idx_mm -= m*m;
     } 
-    vector_fma_n_th16_r32(tmp, r, Bt, q + n, m, n);
-    vector_fma_n_th16_r32(u, zeros, S, tmp, m, m);
+    fma_mv_n_th16_r32(tmp, r, Bt, q + n, m, n);
+    fma_mv_n_th16_r32(u, zeros, S, tmp, m, m);
 
     for (u64 t=0; t<N; t++) {
-        vector_fma_n_th16_r32(u + idx_m, u + idx_m, K + idx_nm, x + idx_n, m, n);
-        vector_fma_n_th16_r32(x + idx_n+n, zeros, A + idx_nn, x + idx_n, n, n);
-        vector_fma_n_th16_r32(x + idx_n+n, x + idx_n+n, B + idx_nm, u + idx_m, n, m);
+        fma_mv_n_th16_r32(u + idx_m, u + idx_m, K + idx_nm, x + idx_n, m, n);
+        fma_mv_n_th16_r32(x + idx_n+n, zeros, A + idx_nn, x + idx_n, n, n);
+        fma_mv_n_th16_r32(x + idx_n+n, x + idx_n+n, B + idx_nm, u + idx_m, n, m);
 
         idx_m += m;
         idx_n += n;
