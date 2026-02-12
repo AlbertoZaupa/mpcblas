@@ -16,7 +16,7 @@ const char* fma_mv_names[] = {
     "fma_mv_n_th16_r32",
     "fma_mv_t_th16",
     "fma_mv_n_th16_r32_c2",
-    "fma_mv_n_th16_r32_c4"
+    "fma_mv_n_th16_c4"
 };
 
 void printUsage(const char* progName) {
@@ -157,7 +157,7 @@ i32 main(i32 argc, char** argv) {
             tile_height = 16;
             break;
         case 10:
-            fma_mv = fma_mv_n_th16_r32_c4;
+            fma_mv = fma_mv_n_th16_c4;
             fma_mv_baseline = fma_mv_n_baseline;
             tile_height = 16;
             break;

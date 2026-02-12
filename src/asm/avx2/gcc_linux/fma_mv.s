@@ -10,7 +10,7 @@
     .global fma_mv_t_th8
     .global fma_mv_n_th16_r32
     .global fma_mv_n_th16_r32_c2
-    .global fma_mv_n_th16_r32_c4
+    .global fma_mv_n_th16_c4
     .global fma_mv_t_th16
 
 fma_mv_t_th8_r64:
@@ -934,11 +934,11 @@ fma_mv_n_th16_r32:
     movq %rsi, %r9
     addq %r11, %r9
 
-    # Zero accumulators
-    vxorps %ymm0, %ymm0, %ymm0
-    vxorps %ymm1, %ymm1, %ymm1
-    vxorps %ymm2, %ymm2, %ymm2
-    vxorps %ymm3, %ymm3, %ymm3
+    # Preload y into accumulators
+    vmovaps   (%r10), %ymm0
+    vmovaps  32(%r10), %ymm1
+    vmovaps  64(%r10), %ymm2
+    vmovaps  96(%r10), %ymm3
 
     xorq %rbp, %rbp
 
@@ -957,14 +957,10 @@ fma_mv_n_th16_r32:
     cmpq %r8, %rbp
     jl .L_n_th16_r32_ColLoop
 
-    # Add to y and store (32 floats = 128 bytes)
-    vaddps    (%r10), %ymm0, %ymm0
+    # Store (32 floats = 128 bytes)
     vmovaps %ymm0,    (%rdi)
-    vaddps  32(%r10), %ymm1, %ymm1
     vmovaps %ymm1,  32(%rdi)
-    vaddps  64(%r10), %ymm2, %ymm2
     vmovaps %ymm2,  64(%rdi)
-    vaddps  96(%r10), %ymm3, %ymm3
     vmovaps %ymm3,  96(%rdi)
 
     addq $128, %rdi
@@ -1006,15 +1002,15 @@ fma_mv_n_th16_r32_c2:
     movq %rsi, %r9
     leaq (%rsi, %r11), %rcx
 
-    # Zero accumulators: even -> ymm0..ymm3, odd -> ymm4..ymm7
+    # Zero even accumulators, preload odd accumulators with y
     vxorps %ymm0, %ymm0, %ymm0
     vxorps %ymm1, %ymm1, %ymm1
     vxorps %ymm2, %ymm2, %ymm2
     vxorps %ymm3, %ymm3, %ymm3
-    vxorps %ymm4, %ymm4, %ymm4
-    vxorps %ymm5, %ymm5, %ymm5
-    vxorps %ymm6, %ymm6, %ymm6
-    vxorps %ymm7, %ymm7, %ymm7
+    vmovaps   (%r10), %ymm4
+    vmovaps  32(%r10), %ymm5
+    vmovaps  64(%r10), %ymm6
+    vmovaps  96(%r10), %ymm7
 
     xorq %rbp, %rbp
 
@@ -1042,21 +1038,16 @@ fma_mv_n_th16_r32_c2:
     cmpq %r8, %rbp
     jl .L_n_th16_r32_c2_ColLoop
 
-    # Reduce even/odd accumulators
-    vaddps %ymm4, %ymm0, %ymm0
-    vaddps %ymm5, %ymm1, %ymm1
-    vaddps %ymm6, %ymm2, %ymm2
-    vaddps %ymm7, %ymm3, %ymm3
+    # Reduce into preloaded y accumulators and store
+    vaddps %ymm0, %ymm4, %ymm4
+    vaddps %ymm1, %ymm5, %ymm5
+    vaddps %ymm2, %ymm6, %ymm6
+    vaddps %ymm3, %ymm7, %ymm7
 
-    # Add to y and store
-    vaddps    (%r10), %ymm0, %ymm0
-    vmovaps %ymm0,    (%rdi)
-    vaddps  32(%r10), %ymm1, %ymm1
-    vmovaps %ymm1,  32(%rdi)
-    vaddps  64(%r10), %ymm2, %ymm2
-    vmovaps %ymm2,  64(%rdi)
-    vaddps  96(%r10), %ymm3, %ymm3
-    vmovaps %ymm3,  96(%rdi)
+    vmovaps %ymm4,    (%rdi)
+    vmovaps %ymm5,  32(%rdi)
+    vmovaps %ymm6,  64(%rdi)
+    vmovaps %ymm7,  96(%rdi)
 
     addq $128, %rdi
     addq $128, %r10
@@ -1070,11 +1061,10 @@ fma_mv_n_th16_r32_c2:
     vzeroupper
     ret
 
-fma_mv_n_th16_r32_c4:
-    # dst = y + A * x. A is rows x cols, TH=16, rows multiple of 32.
+fma_mv_n_th16_c4:
+    # dst = y + A * x. A is rows x cols, TH=16, rows multiple of 16.
     # Assumption: cols is a multiple of 4.
     # Keeps 4 accumulators per output component (column classes mod 4).
-    # Due to AVX register pressure, process the two TH=16 tiles sequentially.
     # rdi=dst, rsi=y, rdx=A, rcx=x, r8=rows, r9=cols
 
     pushq %rbp
@@ -1093,21 +1083,20 @@ fma_mv_n_th16_r32_c4:
     leaq (%rdi, %rcx, 4), %rax
 
     .p2align 4
-.L_n_th16_r32_c4_Rloop:
-    # ---------- Tile 0 (rows 0..15) ----------
+    .L_n_th16_c4_Rloop:
     movq %rsi, %r9
+        vmovaps   (%r10), %ymm3
+        vmovaps 32(%r10), %ymm7
     vxorps %ymm0, %ymm0, %ymm0
     vxorps %ymm1, %ymm1, %ymm1
     vxorps %ymm2, %ymm2, %ymm2
-    vxorps %ymm3, %ymm3, %ymm3
     vxorps %ymm4, %ymm4, %ymm4
     vxorps %ymm5, %ymm5, %ymm5
     vxorps %ymm6, %ymm6, %ymm6
-    vxorps %ymm7, %ymm7, %ymm7
     xorq %rbp, %rbp
 
     .p2align 4
-.L_n_th16_r32_c4_ColLoop_t0:
+    .L_n_th16_c4_ColLoop:
     vbroadcastss   (%rdx, %rbp, 4), %ymm15
     vfmadd231ps   (%r9), %ymm15, %ymm0
     vfmadd231ps 32(%r9), %ymm15, %ymm4
@@ -1130,7 +1119,7 @@ fma_mv_n_th16_r32_c4:
 
     addq $4, %rbp
     cmpq %r8, %rbp
-    jl .L_n_th16_r32_c4_ColLoop_t0
+    jl .L_n_th16_c4_ColLoop
 
     # Reduce 4 accumulators per vector
     vaddps %ymm1, %ymm0, %ymm0
@@ -1140,71 +1129,16 @@ fma_mv_n_th16_r32_c4:
     vaddps %ymm7, %ymm6, %ymm6
     vaddps %ymm6, %ymm4, %ymm4
 
-    # Add y and store rows 0..15
-    vaddps    (%r10), %ymm0, %ymm0
+    # Store rows 0..15
     vmovaps %ymm0,    (%rdi)
-    vaddps  32(%r10), %ymm4, %ymm4
     vmovaps %ymm4,  32(%rdi)
 
-    # ---------- Tile 1 (rows 16..31) ----------
-    leaq (%rsi, %r11), %r9
-    vxorps %ymm0, %ymm0, %ymm0
-    vxorps %ymm1, %ymm1, %ymm1
-    vxorps %ymm2, %ymm2, %ymm2
-    vxorps %ymm3, %ymm3, %ymm3
-    vxorps %ymm4, %ymm4, %ymm4
-    vxorps %ymm5, %ymm5, %ymm5
-    vxorps %ymm6, %ymm6, %ymm6
-    vxorps %ymm7, %ymm7, %ymm7
-    xorq %rbp, %rbp
-
-    .p2align 4
-.L_n_th16_r32_c4_ColLoop_t1:
-    vbroadcastss   (%rdx, %rbp, 4), %ymm15
-    vfmadd231ps   (%r9), %ymm15, %ymm0
-    vfmadd231ps 32(%r9), %ymm15, %ymm4
-    addq $64, %r9
-
-    vbroadcastss  4(%rdx, %rbp, 4), %ymm15
-    vfmadd231ps   (%r9), %ymm15, %ymm1
-    vfmadd231ps 32(%r9), %ymm15, %ymm5
-    addq $64, %r9
-
-    vbroadcastss  8(%rdx, %rbp, 4), %ymm15
-    vfmadd231ps   (%r9), %ymm15, %ymm2
-    vfmadd231ps 32(%r9), %ymm15, %ymm6
-    addq $64, %r9
-
-    vbroadcastss 12(%rdx, %rbp, 4), %ymm15
-    vfmadd231ps   (%r9), %ymm15, %ymm3
-    vfmadd231ps 32(%r9), %ymm15, %ymm7
-    addq $64, %r9
-
-    addq $4, %rbp
-    cmpq %r8, %rbp
-    jl .L_n_th16_r32_c4_ColLoop_t1
-
-    # Reduce 4 accumulators per vector
-    vaddps %ymm1, %ymm0, %ymm0
-    vaddps %ymm3, %ymm2, %ymm2
-    vaddps %ymm2, %ymm0, %ymm0
-    vaddps %ymm5, %ymm4, %ymm4
-    vaddps %ymm7, %ymm6, %ymm6
-    vaddps %ymm6, %ymm4, %ymm4
-
-    # Add y and store rows 16..31
-    vaddps  64(%r10), %ymm0, %ymm0
-    vmovaps %ymm0,  64(%rdi)
-    vaddps  96(%r10), %ymm4, %ymm4
-    vmovaps %ymm4,  96(%rdi)
-
-    addq $128, %rdi
-    addq $128, %r10
-    addq %r11, %rsi
+    addq $64, %rdi
+    addq $64, %r10
     addq %r11, %rsi
 
     cmpq %rax, %rdi
-    jl .L_n_th16_r32_c4_Rloop
+    jl .L_n_th16_c4_Rloop
 
     popq %rbp
     vzeroupper
