@@ -355,7 +355,7 @@ static void test_trsm_right_th16() {
             // Build random PD matrix P = H H^T + I
             for (u64 i = 0; i < L_elems; i++) H[i] = (f32) rand() / RAND_MAX;
             materialize_identity_th16(P, n);
-            fma_mm_nt_baseline(P, H, H, m, m, m, th);
+            fma_mm_nt_baseline(P, P, H, H, m, m, m, th);
 
             // Cholesky factor
             memset(L, 0, L_elems * sizeof(f32));

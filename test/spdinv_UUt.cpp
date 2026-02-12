@@ -17,7 +17,7 @@ struct KernelInfo {
 static void wrap_fma_mm(f32* dst, f32* U, u64 n) {
     // Zero dst first since fma_mm_nt accumulates
     zero_64(dst, n*n);
-    fma_mm_nt_16x4_th16(dst, U, U, n, n, n);
+    fma_mm_nt_16x4_th16(dst, dst, U, U, n, n, n);
 }
 
 KernelInfo kernels[] = {

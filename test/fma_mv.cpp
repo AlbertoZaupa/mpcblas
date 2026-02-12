@@ -100,8 +100,8 @@ i32 main(i32 argc, char** argv) {
         }
     }
 
-    void (*fma_mv)(f32*, f32*, f32*, u64, u64);
-    void (*fma_mv_baseline)(f32*, f32*, f32*, u64, u64, u64);
+    void (*fma_mv)(f32*, f32*, f32*, f32*, u64, u64);
+    void (*fma_mv_baseline)(f32*, f32*, f32*, f32*, u64, u64, u64);
     u64 tile_height = 8;
     
     // Default assignments
@@ -178,8 +178,8 @@ i32 main(i32 argc, char** argv) {
         }
 
         std::cout << "Checking correctness ... ";
-        fma_mv(y, A, x, rows, cols);
-        fma_mv_baseline(y_cmp, A, x, rows, cols, tile_height);
+        fma_mv(y, y, A, x, rows, cols);
+        fma_mv_baseline(y_cmp, y_cmp, A, x, rows, cols, tile_height);
 
         // Result dimension depends on routine. 
         // n routines -> rows. t routines -> cols.
@@ -197,7 +197,7 @@ i32 main(i32 argc, char** argv) {
     else std::cout << "Skipping correctness check.\n";
 
     auto start = chrono::high_resolution_clock::now();
-    for (u32 r=0; r<nreps; r++) fma_mv(y, A, x, rows, cols);
+    for (u32 r=0; r<nreps; r++) fma_mv(y, y, A, x, rows, cols);
     auto end = chrono::high_resolution_clock::now();
 
     f64 avg_time_ns = chrono::duration<f64, std::nano>(end - start).count() / nreps;

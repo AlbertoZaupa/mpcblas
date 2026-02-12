@@ -87,7 +87,7 @@ int main(int argc, char** argv) {
 
     f32* P = L; // reuse L buffer temporarily for P
     materialize_identity(P, n);
-    fma_mm_nt_baseline(P, H, H, m, m, m, th);
+    fma_mm_nt_baseline(P, P, H, H, m, m, m, th);
 
     // Factor: L <- chol(P).  cholesky_th16 overwrites P into L in-place.
     memset(L, 0, L_elems * sizeof(f32));

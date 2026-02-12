@@ -68,7 +68,7 @@ int main(int argc, char** argv) {
 
     // Construct P = H * H' + I (in tiled format)
     materialize_identity(P, n);
-    fma_mm_nt_baseline(P, H, H, n, n, n, th);
+    fma_mm_nt_baseline(P, P, H, H, n, n, n, th);
 
     // Save P for benchmarking (pinv_th16 destroys P)
     memcpy(P_copy, P, nn * sizeof(f32));

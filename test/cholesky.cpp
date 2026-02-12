@@ -68,7 +68,7 @@ int main(int argc, char** argv) {
     // Construct P = H * H^T + I
     materialize_identity(P, n);
     memset(L, 0, n*n*sizeof(f32));
-    fma_mm_nt_baseline(P, H, H, n, n, n, th); // P is TH=8 here (assumed default from fma)
+    fma_mm_nt_baseline(P, P, H, H, n, n, n, th); // P is TH=8 here (assumed default from fma)
 
     // Save P to P_copy because cholesky destroys P
     memcpy(P_copy, P, n*n*sizeof(f32));

@@ -12,12 +12,25 @@
     .global fma_mv_t_th16
 
 fma_mv_t_th8_r64:
-    # Arguments: y, A, x, n
-    # rdi=y, rsi=A, rdx=x, rcx=n
+    # New ABI:
+    # rdi = dst, rsi = y, rdx = A, rcx = x, r8 = rows, r9 = cols
+    # Copy y -> dst when pointers differ, then remap to legacy ABI.
+    cmpq %rdi, %rsi
+    je .L_fma_mv_t_th8_r64_no_copy
 
-fma_mv_t_th8_r64:
-    # Arguments: y, A, x, n
-    # rdi=y, rsi=A, rdx=x, rcx=n
+    xorq %rax, %rax
+.L_fma_mv_t_th8_r64_copy_loop:
+    vmovaps (%rsi, %rax, 4), %ymm15
+    vmovaps %ymm15, (%rdi, %rax, 4)
+    addq $8, %rax
+    cmpq %r9, %rax
+    jl .L_fma_mv_t_th8_r64_copy_loop
+
+.L_fma_mv_t_th8_r64_no_copy:
+    movq %rdx, %rsi
+    movq %rcx, %rdx
+    movq %r8, %rcx
+    movq %r9, %r8
     
     # Preserve callee-saved r12
     pushq %r12
@@ -219,6 +232,26 @@ fma_mv_t_th8_r64:
 
 
 fma_mv_n_th64:
+    # New ABI:
+    # rdi = dst, rsi = y, rdx = A, rcx = x, r8 = rows, r9 = cols
+    # Copy y -> dst when pointers differ, then remap to legacy ABI.
+    cmpq %rdi, %rsi
+    je .L_fma_mv_n_th64_no_copy
+
+    xorq %rax, %rax
+.L_fma_mv_n_th64_copy_loop:
+    vmovaps (%rsi, %rax, 4), %ymm15
+    vmovaps %ymm15, (%rdi, %rax, 4)
+    addq $8, %rax
+    cmpq %r8, %rax
+    jl .L_fma_mv_n_th64_copy_loop
+
+.L_fma_mv_n_th64_no_copy:
+    movq %rdx, %rsi
+    movq %rcx, %rdx
+    movq %r8, %rcx
+    movq %r9, %r8
+
     movq %rdi, %rax
     movq %rcx, %r9
     shl $2, %r9
@@ -353,7 +386,26 @@ fma_mv_n_th64:
     ret
 
 fma_mv_n_th8:
-    # Arguments: rdi=y, rsi=A, rdx=x, rcx=rows, r8=cols
+    # New ABI:
+    # rdi = dst, rsi = y, rdx = A, rcx = x, r8 = rows, r9 = cols
+    # Copy y -> dst when pointers differ, then remap to legacy ABI.
+    cmpq %rdi, %rsi
+    je .L_fma_mv_n_th8_no_copy
+
+    xorq %rax, %rax
+.L_fma_mv_n_th8_copy_loop:
+    vmovaps (%rsi, %rax, 4), %ymm15
+    vmovaps %ymm15, (%rdi, %rax, 4)
+    addq $8, %rax
+    cmpq %r8, %rax
+    jl .L_fma_mv_n_th8_copy_loop
+
+.L_fma_mv_n_th8_no_copy:
+    movq %rdx, %rsi
+    movq %rcx, %rdx
+    movq %r8, %rcx
+    movq %r9, %r8
+
     pushq %rbx
     pushq %rbp
     pushq %r12
@@ -541,6 +593,26 @@ fma_mv_n_th8:
     ret
 
 fma_mv_n_th8_r32:
+    # New ABI:
+    # rdi = dst, rsi = y, rdx = A, rcx = x, r8 = rows, r9 = cols
+    # Copy y -> dst when pointers differ, then remap to legacy ABI.
+    cmpq %rdi, %rsi
+    je .L_fma_mv_n_th8_r32_no_copy
+
+    xorq %rax, %rax
+.L_fma_mv_n_th8_r32_copy_loop:
+    vmovaps (%rsi, %rax, 4), %ymm15
+    vmovaps %ymm15, (%rdi, %rax, 4)
+    addq $8, %rax
+    cmpq %r8, %rax
+    jl .L_fma_mv_n_th8_r32_copy_loop
+
+.L_fma_mv_n_th8_r32_no_copy:
+    movq %rdx, %rsi
+    movq %rcx, %rdx
+    movq %r8, %rcx
+    movq %r9, %r8
+
     # 32 rows fixed (4 tiles)
     pushq %rbx
     pushq %rbp
@@ -618,6 +690,26 @@ fma_mv_n_th8_r32:
     ret
 
 fma_mv_n_th8_r24:
+    # New ABI:
+    # rdi = dst, rsi = y, rdx = A, rcx = x, r8 = rows, r9 = cols
+    # Copy y -> dst when pointers differ, then remap to legacy ABI.
+    cmpq %rdi, %rsi
+    je .L_fma_mv_n_th8_r24_no_copy
+
+    xorq %rax, %rax
+.L_fma_mv_n_th8_r24_copy_loop:
+    vmovaps (%rsi, %rax, 4), %ymm15
+    vmovaps %ymm15, (%rdi, %rax, 4)
+    addq $8, %rax
+    cmpq %r8, %rax
+    jl .L_fma_mv_n_th8_r24_copy_loop
+
+.L_fma_mv_n_th8_r24_no_copy:
+    movq %rdx, %rsi
+    movq %rcx, %rdx
+    movq %r8, %rcx
+    movq %r9, %r8
+
     # 24 rows fixed (3 tiles)
     pushq %rbx
     pushq %rbp
@@ -683,6 +775,26 @@ fma_mv_n_th8_r24:
     ret
 
 fma_mv_n_th8_r16:
+    # New ABI:
+    # rdi = dst, rsi = y, rdx = A, rcx = x, r8 = rows, r9 = cols
+    # Copy y -> dst when pointers differ, then remap to legacy ABI.
+    cmpq %rdi, %rsi
+    je .L_fma_mv_n_th8_r16_no_copy
+
+    xorq %rax, %rax
+.L_fma_mv_n_th8_r16_copy_loop:
+    vmovaps (%rsi, %rax, 4), %ymm15
+    vmovaps %ymm15, (%rdi, %rax, 4)
+    addq $8, %rax
+    cmpq %r8, %rax
+    jl .L_fma_mv_n_th8_r16_copy_loop
+
+.L_fma_mv_n_th8_r16_no_copy:
+    movq %rdx, %rsi
+    movq %rcx, %rdx
+    movq %r8, %rcx
+    movq %r9, %r8
+
     # 16 rows fixed (2 tiles)
     pushq %rbx
     pushq %rbp
@@ -723,7 +835,27 @@ fma_mv_n_th8_r16:
     ret
 
 fma_mv_t_th8:
-    # Arguments: y, A, x, n
+    # New ABI:
+    # rdi = dst, rsi = y, rdx = A, rcx = x, r8 = rows, r9 = cols
+    # Copy y -> dst when pointers differ, then remap to legacy ABI.
+    cmpq %rdi, %rsi
+    je .L_fma_mv_t_th8_no_copy
+
+    xorq %rax, %rax
+.L_fma_mv_t_th8_copy_loop:
+    vmovaps (%rsi, %rax, 4), %ymm15
+    vmovaps %ymm15, (%rdi, %rax, 4)
+    addq $8, %rax
+    cmpq %r9, %rax
+    jl .L_fma_mv_t_th8_copy_loop
+
+.L_fma_mv_t_th8_no_copy:
+    movq %rdx, %rsi
+    movq %rcx, %rdx
+    movq %r8, %rcx
+    movq %r9, %r8
+
+    # Legacy kernel assumptions:
     # rdi=y, rsi=A, rdx=x, rcx=n
     # Assume: m (cols) multiple of 8 (in y/outer loop).
     # Assume: n (rows) multiple of 8 (in x/inner loop).
@@ -849,6 +981,26 @@ fma_mv_t_th8:
     ret
 
 fma_mv_n_th16_r32:
+    # New ABI:
+    # rdi = dst, rsi = y, rdx = A, rcx = x, r8 = rows, r9 = cols
+    # Copy y -> dst when pointers differ, then remap to legacy ABI.
+    cmpq %rdi, %rsi
+    je .L_fma_mv_n_th16_r32_no_copy
+
+    xorq %rax, %rax
+.L_fma_mv_n_th16_r32_copy_loop:
+    vmovaps (%rsi, %rax, 4), %ymm15
+    vmovaps %ymm15, (%rdi, %rax, 4)
+    addq $8, %rax
+    cmpq %r8, %rax
+    jl .L_fma_mv_n_th16_r32_copy_loop
+
+.L_fma_mv_n_th16_r32_no_copy:
+    movq %rdx, %rsi
+    movq %rcx, %rdx
+    movq %r8, %rcx
+    movq %r9, %r8
+
     # y += A * x.  A is rows x cols, TH=16.  rows multiple of 32.
     # rdi=y, rsi=A, rdx=x, rcx=rows, r8=cols
     # 2 tiles of TH=16 per row-group (32 rows).
@@ -914,6 +1066,26 @@ fma_mv_n_th16_r32:
     ret
 
 fma_mv_t_th16:
+    # New ABI:
+    # rdi = dst, rsi = y, rdx = A, rcx = x, r8 = rows, r9 = cols
+    # Copy y -> dst when pointers differ, then remap to legacy ABI.
+    cmpq %rdi, %rsi
+    je .L_fma_mv_t_th16_no_copy
+
+    xorq %rax, %rax
+.L_fma_mv_t_th16_copy_loop:
+    vmovaps (%rsi, %rax, 4), %ymm15
+    vmovaps %ymm15, (%rdi, %rax, 4)
+    addq $8, %rax
+    cmpq %r9, %rax
+    jl .L_fma_mv_t_th16_copy_loop
+
+.L_fma_mv_t_th16_no_copy:
+    movq %rdx, %rsi
+    movq %rcx, %rdx
+    movq %r8, %rcx
+    movq %r9, %r8
+
     # y += A^T * x.  A is rows x cols, TH=16.
     # rdi=y, rsi=A, rdx=x, rcx=rows, r8=cols
     # Processes 8 output y elements per outer iteration.

@@ -7,7 +7,7 @@ using namespace std;
 
 struct KernelInfo {
     const char* name;
-    void (*kernel)(f32*, f32*, f32*, u64, u64, u64);
+    void (*kernel)(f32*, f32*, f32*, f32*, u64, u64, u64);
     u32 TH;          // Tile height for this kernel
     u32 n_div;       // n must be divisible by this
     u32 m_div;       // m must be divisible by this
@@ -101,8 +101,8 @@ i32 main(i32 argc, char** argv) {
         for (u32 i=0; i<n*m; i++) C_cmp[i] = C[i];
 
         std::cout << "Checking correctness ... ";
-        info.kernel(C, A, B, n, m, k);
-        fma_mm_nt_baseline(C_cmp, A, B, n, m, k, info.TH);
+        info.kernel(C, C, A, B, n, m, k);
+        fma_mm_nt_baseline(C_cmp, C_cmp, A, B, n, m, k, info.TH);
 
         i32 mismatch_idx;
         if ((mismatch_idx = equal_within_tol(C_cmp, C, n*m)) >= 0) {
@@ -116,7 +116,7 @@ i32 main(i32 argc, char** argv) {
     else std::cout << "Skipping correctness check.\n";
 
     auto start = chrono::high_resolution_clock::now();
-    for (u32 r=0; r<nreps; r++) info.kernel(C, A, B, n, m, k);
+    for (u32 r=0; r<nreps; r++) info.kernel(C, C, A, B, n, m, k);
     auto end = chrono::high_resolution_clock::now();
 
     f64 avg_time_ns = chrono::duration<f64, std::nano>(end - start).count() / nreps;

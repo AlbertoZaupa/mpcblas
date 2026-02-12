@@ -3,12 +3,32 @@
     .type fma_mm_nt_8x8_th8, @function
 
 fma_mm_nt_8x8_th8:
-    # rdi = C
-    # rsi = A
-    # rdx = B (to be transposed during operation)
-    # rcx = n 
-    # r8 = m
-    # r9 = k
+    # New ABI:
+    # rdi = dst, rsi = C, rdx = A, rcx = B, r8 = n, r9 = m, [rsp+8] = k
+    #
+    # Fast-path matches old in-place behaviour when dst == C.
+    cmpq %rdi, %rsi
+    je .L_fma_mm_nt_8x8_th8_no_copy
+
+    movq %r8, %rax
+    imulq %r9, %rax
+    xorq %r10, %r10
+.L_fma_mm_nt_8x8_th8_copy_loop:
+    vmovaps (%rsi, %r10, 4), %ymm15
+    vmovaps %ymm15, (%rdi, %r10, 4)
+    addq $8, %r10
+    cmpq %rax, %r10
+    jl .L_fma_mm_nt_8x8_th8_copy_loop
+
+.L_fma_mm_nt_8x8_th8_no_copy:
+    # Remap to old ABI expected by the existing kernel body:
+    # rdi = C(dst), rsi = A, rdx = B, rcx = n, r8 = m, r9 = k
+    movq %r9, %r11
+    movq 8(%rsp), %r9
+    movq %rdx, %rsi
+    movq %rcx, %rdx
+    movq %r8, %rcx
+    movq %r11, %r8
     
     # We will store in rcx the "barrier" pointer
     # for C, and in r8 the barrier pointer for B.
@@ -178,6 +198,33 @@ fma_mm_nt_8x8_th8:
     .type fma_mm_nt_16x4_th16, @function
 
 fma_mm_nt_16x4_th16:
+    # New ABI:
+    # rdi = dst, rsi = C, rdx = A, rcx = B, r8 = n, r9 = m, [rsp+8] = k
+    #
+    # Fast-path matches old in-place behaviour when dst == C.
+    cmpq %rdi, %rsi
+    je .L_fma_mm_nt_16x4_th16_no_copy
+
+    movq %r8, %rax
+    imulq %r9, %rax
+    xorq %r10, %r10
+.L_fma_mm_nt_16x4_th16_copy_loop:
+    vmovaps (%rsi, %r10, 4), %ymm15
+    vmovaps %ymm15, (%rdi, %r10, 4)
+    addq $8, %r10
+    cmpq %rax, %r10
+    jl .L_fma_mm_nt_16x4_th16_copy_loop
+
+.L_fma_mm_nt_16x4_th16_no_copy:
+    # Remap to old ABI expected by the existing kernel body:
+    # rdi = C(dst), rsi = A, rdx = B, rcx = n, r8 = m, r9 = k
+    movq %r9, %r11
+    movq 8(%rsp), %r9
+    movq %rdx, %rsi
+    movq %rcx, %rdx
+    movq %r8, %rcx
+    movq %r11, %r8
+
     pushq %r12
     pushq %r13
     pushq %r14
