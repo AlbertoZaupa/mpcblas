@@ -18,6 +18,22 @@
 // ============================================================================
     .p2align 2
 _fma_mm_nt_16x4_th16:
+    cmp x0, x1
+    b.eq L_mm16_copy_done
+    mul x12, x4, x5
+    mov x13, xzr
+L_mm16_copy_loop:
+    ldr s24, [x1, x13, lsl #2]
+    str s24, [x0, x13, lsl #2]
+    add x13, x13, #1
+    cmp x13, x12
+    b.ne L_mm16_copy_loop
+L_mm16_copy_done:
+    mov x1, x2
+    mov x2, x3
+    mov x3, x4
+    mov x4, x5
+    mov x5, x6
     // Save callee-saved v8-v15 (we use them for subtiles 1-3 context)
     // Actually, we process subtiles sequentially and only need v0-v7,v16-v23
     // which are all caller-saved. No need to save v8-v15.
@@ -734,6 +750,22 @@ L_rank16_end:
 // x0=C, x1=A, x2=B, x3=n, x4=m, x5=k
 // ============================================================================
 _fma_mm_nt_8x8_th8:
+    cmp x0, x1
+    b.eq L_mm8_copy_done
+    mul x12, x4, x5
+    mov x13, xzr
+L_mm8_copy_loop:
+    ldr s24, [x1, x13, lsl #2]
+    str s24, [x0, x13, lsl #2]
+    add x13, x13, #1
+    cmp x13, x12
+    b.ne L_mm8_copy_loop
+L_mm8_copy_done:
+    mov x1, x2
+    mov x2, x3
+    mov x3, x4
+    mov x4, x5
+    mov x5, x6
     mul x6, x3, x4      
     lsl x6, x6, #2      
     add x6, x0, x6           // x6 = C_end
