@@ -17,7 +17,7 @@ typedef struct {
 } mempool;
 
 
-void mempool_init(mempool* pool, u64 nbytes, u64 _64B_aligned) {
+static inline void mempool_init(mempool* pool, u64 nbytes, u64 _64B_aligned) {
     pool->data = (u8*) malloc(nbytes + ((_64B_aligned == 1) ? 64 : 0));
     pool->size = nbytes + ((_64B_aligned == 1) ? 64 : 0);
     pool->curr = pool->data;
@@ -27,7 +27,7 @@ void mempool_init(mempool* pool, u64 nbytes, u64 _64B_aligned) {
 /*
 Kill the program if allocation cannot be carried out.
 */
-void kill_if_allocation_exceeds_size(mempool* pool, u64 nbytes) {
+static inline void kill_if_allocation_exceeds_size(mempool* pool, u64 nbytes) {
     if ((u64)pool->curr + nbytes > (u64)(pool->data + pool->size)) {
         printf("Memory pool is not large enough to host required allocation.\n");
         printf("Remaining size: %lu B\n", (long unsigned int)(pool->data + pool->size - pool->curr));
@@ -39,7 +39,7 @@ void kill_if_allocation_exceeds_size(mempool* pool, u64 nbytes) {
 /*
 Query an amount of memory to be provided by the pool.
 */
-u8* mempool_alloc(mempool* pool, u64 nbytes) {
+static inline u8* mempool_alloc(mempool* pool, u64 nbytes) {
     kill_if_allocation_exceeds_size(pool, nbytes);
     u8* tmp = pool->curr;
     pool->curr += nbytes;
@@ -49,7 +49,7 @@ u8* mempool_alloc(mempool* pool, u64 nbytes) {
 /*
 Same as above, but returns 64B aligned pointer.
 */
-u8* mempool_alloc_64B_aligned(mempool* pool, u64 nbytes) {
+static inline u8* mempool_alloc_64B_aligned(mempool* pool, u64 nbytes) {
     u64 padding = 0;
     if (((u64)pool->curr) & 63) {
         padding = 64 - (((u64)pool->curr) & 63);
@@ -62,7 +62,7 @@ u8* mempool_alloc_64B_aligned(mempool* pool, u64 nbytes) {
     return tmp;
 }
 
-void mempool_free(mempool* pool) {
+static inline void mempool_free(mempool* pool) {
     free(pool->data);
 }
 

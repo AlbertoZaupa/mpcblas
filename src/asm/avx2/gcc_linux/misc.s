@@ -788,6 +788,49 @@ transpose_th16:
 
 
 # ============================================================================
+# memcpy_32
+#
+# Copies a vector of fp32 numbers from a source address to a destination address.
+# It assumes that the number of elements of the vector is a multiple of 32.
+# ============================================================================
+    .global memcpy_32
+    .type memcpy_32, @function
+    .p2align 5
+
+memcpy_32:
+    # rdi = dst
+    # rsi = src
+    # rdx = n
+
+    # Compute end pointer rdx = dst + n * 4
+    shlq $2, %rdx
+    addq %rdi, %rdx
+
+    .p2align 4
+.Lrw_32_loop:
+    # Read 128 bytes from src
+    vmovaps    0(%rsi), %ymm0
+    vmovaps   32(%rsi), %ymm1
+    vmovaps   64(%rsi), %ymm2
+    vmovaps   96(%rsi), %ymm3
+
+    # Write 128 bytes to dst
+    vmovaps %ymm0,    0(%rdi)
+    vmovaps %ymm1,   32(%rdi)
+    vmovaps %ymm2,   64(%rdi)
+    vmovaps %ymm3,   96(%rdi)
+
+    addq $128, %rsi
+    addq $128, %rdi
+    cmpq %rdx, %rdi
+    jb .Lrw_32_loop
+
+    vzeroupper
+    ret
+
+    .size memcpy_32, .-memcpy_32
+
+# ============================================================================
 # memcpy_64
 #
 # Copies a vector of fp32 numbers from a source address to a destination address.

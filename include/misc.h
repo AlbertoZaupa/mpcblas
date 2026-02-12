@@ -18,6 +18,7 @@ void tiled_to_row_major(f32* src, f32* dst, u64 n, u64 m, u64 th);
 void add_32(f32* x, f32* y, u64 n);
 void axpy_32(f32* x, f32* y, f32 a, f32 b, u64 n);
 void transpose_th16(f32* dst, f32* src, u64 nrows, u64 ncols);
+void memcpy_32(f32* dst, f32* src, u64 n);
 void memcpy_64(f32* dst, f32* src, u64 n);
 void scalar_multiply_64(f32* dst, f32 a, u64 n);
 

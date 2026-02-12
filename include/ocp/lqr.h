@@ -3,6 +3,10 @@
 
 #include <ocp/common.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 struct lqrws {
     mempool pool;
     u64 n;
@@ -24,10 +28,14 @@ struct lqrws {
 };
 
 void init_lqrws(struct lqrws *ws, f32* A, f32* B,
-                f32* Ft, f32* Kt, f32* Bt, f32* K,
-                f32* S, f32* q, f32* r, f32* x0,
+                f32* Ft, f32* Kt, f32* S,
+                f32* q, f32* r, f32* x0,
                 u64 n, u64 m, u64 N);
 void lqrws_dealloc(struct lqrws* ws);
 void lqrsolve(struct lqrws *ws);
 
-#endif LQR_H
+#ifdef __cplusplus
+}
+#endif
+
+#endif

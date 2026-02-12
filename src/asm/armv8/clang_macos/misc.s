@@ -6,9 +6,42 @@
     .globl _add_32
     .globl _transpose_th16
     .globl _memreadwrite_th16
+    .globl _memcpy_32
     .globl _memcpy_64
     .globl _scalar_multiply_64
     .p2align 2
+
+// ============================================================================
+// _memcpy_32
+// Copies an array of floats at a destination address. It assumes that the array
+// in question contains a number of elements that is a multiple of 32.
+// ============================================================================
+_memcpy_32:
+    // x0 = dst
+    // x1 = src
+    // x2 = n
+
+    // Compute end pointer
+    lsl x2, x2, #2
+    add x2, x0, x2
+
+L_memcpy_32_loop:
+    ldp q0, q1, [x1]
+    ldp q2, q3, [x1, #32]
+    ldp q4, q5, [x1, #64]
+    ldp q6, q7, [x1, #96]
+    stp q0, q1, [x0]
+    stp q2, q3, [x0, #32]
+    stp q4, q5, [x0, #64]
+    stp q6, q7, [x0, #96]
+
+    // Loop epilogue
+    add x0, x0, #128
+    add x1, x1, #128
+    cmp x0, x2
+    b.ne L_memcpy_32_loop
+
+    ret
 
 // ============================================================================
 // _memcpy_64
