@@ -22,7 +22,7 @@ int main(int argc, char** argv) {
     u64 N = 30;
     u64 n = 64;
     u64 m = 32;
-    u64 nreps = 1ULL << 12;
+    u64 nreps = 1ULL << 16;
 
     for (int i = 1; i < argc; ++i) {
         string arg = argv[i];
@@ -123,7 +123,7 @@ int main(int argc, char** argv) {
     riccati_solve(&ric_ws);
 
     lqrws lqr_ws;
-    init_lqrws(&lqr_ws, A, B, ric_ws.Ft, ric_ws.Kt, ric_ws.S,
+    init_lqrws(&lqr_ws, B, ric_ws.Ft, ric_ws.Kt, ric_ws.S,
                qv, rv, x0, n, m, N);
 
     lqrsolve(&lqr_ws);

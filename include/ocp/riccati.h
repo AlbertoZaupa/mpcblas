@@ -17,7 +17,6 @@ struct riccatiws {
     f32* Ft;
     f32* Kt;
     f32* S;
-    f32* D;
     f32* R;
     f32* Q;
     f32* P;
