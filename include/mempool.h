@@ -3,6 +3,7 @@
 
 #include <defs.h>
 #include <stdlib.h>
+#include <stdio.h>
 
 /*
 Utility for allocating chunks of memory with the same lifetime.

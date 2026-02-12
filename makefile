@@ -33,7 +33,7 @@ CXXFLAGS      := -std=c++17 -I$(INC_DIR)
 # ==========================================
 
 # The default target when you just run 'make'
-all: membw fptp fma_mv fma_mm cholesky libcholesky testrunner trsm spdinv_UUt spdinv transpose
+all: membw fptp fma_mv fma_mm cholesky libcholesky testrunner trsm spdinv_UUt spdinv transpose time_riccati
 
 # Rule 1: membw (Depends on membw.cpp and membw.o from src)
 membw: test/probe/membw.cpp $(BUILD_DIR)/asm_membw.o $(BUILD_DIR)/utils.o
@@ -87,6 +87,11 @@ spdinv: test/spdinv.cpp $(BUILD_DIR)/spdinv.o $(BUILD_DIR)/asm_spdinv.o $(BUILD_
 
 # Rule 12: transpose benchmark
 transpose: test/transpose.cpp $(BUILD_DIR)/asm_misc.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/baselines.o $(BUILD_DIR)/misc.o
+	@mkdir -p $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
+
+# Rule 13: time_riccati (OCP Riccati recursion benchmark)
+time_riccati: test/ocp/time_riccati.cpp $(BUILD_DIR)/ocp/riccati.o $(BUILD_DIR)/spdinv.o $(BUILD_DIR)/asm_spdinv.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/baselines.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/trsm.o $(BUILD_DIR)/intrins_cholesky.o $(BUILD_DIR)/misc.o $(BUILD_DIR)/asm_misc.o
 	@mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
 

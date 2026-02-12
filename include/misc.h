@@ -3,6 +3,10 @@
 
 #include <defs.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 void materialize_identity_th8(f32* dst, u64 n);
 void materialize_identity_th16(f32* dst, u64 n);
 void zero_64(f32* dst, u64 n);
@@ -16,5 +20,9 @@ void axpy_32(f32* x, f32* y, f32 a, f32 b, u64 n);
 void transpose_th16(f32* dst, f32* src, u64 nrows, u64 ncols);
 void memcpy_64(f32* dst, f32* src, u64 n);
 void scalar_multiply_64(f32* dst, f32 a, u64 n);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif
