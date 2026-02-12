@@ -43,6 +43,57 @@ void lqrws_dealloc(struct lqrws* ws) {
     mempool_free(&ws->pool);
 }
 
+// void lqrsolve(struct lqrws *ws) {
+//     u64 n = ws->n;
+//     u64 m = ws->m;
+//     u64 N = ws->N;
+//     f32* x = ws->x;
+//     f32* u = ws->u;
+//     f32* q = ws->q;
+//     f32* r = ws->r;
+//     f32* A = ws->A;
+//     f32* B = ws->B;
+//     f32* Ft = ws->Ft;
+//     f32* Kt = ws->Kt;
+//     f32* K = ws->K;
+//     f32* Bt = ws->Bt;
+//     f32* S = ws->S;
+//     f32* tmp = ws->tmp;
+//     f32* zeros = ws->zeros;
+
+//     u64 idx_m = (N-1)*m;
+//     u64 idx_n = (N-1)*n;
+//     u64 idx_nm = (N-1)*n*m;
+//     u64 idx_mm = (N-1)*m*m;
+//     u64 idx_nn = (N-1)*n*n;
+//     for (i32 t=N-1; t>0; t--) {
+//         fma_mv_n_th16_r32(tmp, r + idx_m, Bt + idx_nm, q + idx_n+n, m, n);
+//         fma_mv_n_th16_r32(u + idx_m, zeros, S + idx_mm, tmp, m, m);
+//         fma_mv_n_th16_r32(q + idx_n, q + idx_n, Kt + idx_nm, r + idx_m, n, m);
+//         fma_mv_n_th16_r32(q + idx_n, q + idx_n, Ft + idx_nn, q + idx_n+n, n, n);
+        
+//         idx_m -= m;
+//         idx_n -= n;
+//         idx_nm -= n*m;
+//         idx_nn -= n*n;
+//         idx_mm -= m*m;
+//     } 
+//     fma_mv_n_th16_r32(tmp, r, Bt, q + n, m, n);
+//     fma_mv_n_th16_r32(u, zeros, S, tmp, m, m);
+
+//     for (u64 t=0; t<N; t++) {
+//         fma_mv_n_th16_r32(u + idx_m, u + idx_m, K + idx_nm, x + idx_n, m, n);
+//         fma_mv_n_th16_r32(x + idx_n+n, zeros, A + idx_nn, x + idx_n, n, n);
+//         fma_mv_n_th16_r32(x + idx_n+n, x + idx_n+n, B + idx_nm, u + idx_m, n, m);
+
+//         idx_m += m;
+//         idx_n += n;
+//         idx_nm += n*m;
+//         idx_mm += m*m;
+//         idx_nn += n*n;
+//     }
+// }
+
 void lqrsolve(struct lqrws *ws) {
     u64 n = ws->n;
     u64 m = ws->m;
