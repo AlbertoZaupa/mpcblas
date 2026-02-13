@@ -64,7 +64,7 @@ void lqrsolve(struct lqrws *ws) {
     u64 idx_mm = (N-1)*m*m;
     u64 idx_nn = (N-1)*n*n;
     for (i32 t=N-1; t>0; t--) {
-        fma_mv_t_th16(tmp, r + idx_m, B + idx_nm, q + idx_n+n, m, n);
+        fma_mv_t_th16(tmp, r + idx_m, B + idx_nm, q + idx_n+n, n, m);
         fma_mv_n_th16_r32_c2(u + idx_m, zeros, S + idx_mm, tmp, m, m);
         fma_mv_n_th16_r32_c2(x + idx_n+n, zeros, B + idx_nm, u + idx_m, n, m);
         fma_mv_n_th16_r32_c2(q + idx_n, q + idx_n, Kt + idx_nm, r + idx_m, n, m);
@@ -76,12 +76,13 @@ void lqrsolve(struct lqrws *ws) {
         idx_nn -= n*n;
         idx_mm -= m*m;
     } 
-    fma_mv_t_th16(tmp, r, B, q + n, m, n);
+    fma_mv_t_th16(tmp, r, B, q + n, n, m);
     fma_mv_n_th16_r32_c2(u, zeros, S, tmp, m, m);
+    fma_mv_n_th16_r32_c2(x + n, zeros, B, u, n, m);
 
     for (u64 t=0; t<N; t++) {
-        fma_mv_t_th16(u + idx_m, u + idx_m, Kt + idx_nm, x + idx_n, m, n);
-        fma_mv_t_th16(x + idx_n+n, zeros, Ft + idx_nn, x + idx_n, n, n);
+        fma_mv_t_th16(u + idx_m, u + idx_m, Kt + idx_nm, x + idx_n, n, m);
+        fma_mv_t_th16(x + idx_n+n, x + idx_n+n, Ft + idx_nn, x + idx_n, n, n);
 
         idx_m += m;
         idx_n += n;

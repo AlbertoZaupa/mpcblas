@@ -8,7 +8,7 @@ void init_riccati_ws(struct riccatiws* ws, f32* A, f32* B,
     ws->N = N;
     ws->n = n;
     ws->m = m;
-    u64 n_f32s = 3 * N * n * m + // B, Bt, Kt
+    u64 n_f32s = 3 * N * n * m + // B, Bt, K
         2 * N * n * n + // Ft, Q
         2 * N * m * m + // S, R
         4 * n * n; // tmp1, tmp2, tmp3, zeros
@@ -58,12 +58,12 @@ void riccati_solve(struct riccatiws* ws) {
     for (i64 t = N-1; t>=1; t--) {
         fma_mm_nt_16x4_th16(tmp1, zeros, Bt + t*n*m, Q + t*n*n, m, n, n);
         fma_mm_nt_16x4_th16(tmp2, zeros, Ft + t*n*n, Q + t*n*n, n, n, n);
-        fma_mm_nt_16x4_th16(tmp3, R + t*m*m, tmp1, Bt + t*n*m, m, n, m);
+        fma_mm_nt_16x4_th16(tmp3, R + t*m*m, tmp1, Bt + t*n*m, m, m, n);
         spdinv_th16(S + t*m*m, tmp3, m);
         scalar_multiply_64(S + t*m*m, -1.0f, m*m);
-        fma_mm_nt_16x4_th16(tmp3, zeros, S + t*m*m, B + t*n*m, m, m, n);
-        fma_mm_nt_16x4_th16(Kt + t*n*m, zeros, tmp2, tmp3, n, n, m);
-        fma_mm_nt_16x4_th16(Ft + t*n*n, Ft + t*n*n, Kt + t*n*m, B + t*n*m, n, m, n);
+        fma_mm_nt_16x4_th16(tmp3, zeros, S + t*m*m, B + t*n*m, m, n, m);
+        fma_mm_nt_16x4_th16(Kt + t*n*m, zeros, tmp2, tmp3, n, m, n);
+        fma_mm_nt_16x4_th16(Ft + t*n*n, Ft + t*n*n, Kt + t*n*m, B + t*n*m, n, n, m);
         fma_mm_nt_16x4_th16(Q + (t-1)*n*n, Q + (t-1)*n*n, tmp2, Ft + t*n*n, n, n, n);
         transpose_th16(tmp2, Q + (t-1)*n*n, n, n);
         axpy_32(tmp2, Q + (t-1)*n*n, 0.5, 0.5, n*n);
@@ -71,9 +71,10 @@ void riccati_solve(struct riccatiws* ws) {
 
     fma_mm_nt_16x4_th16(tmp1, zeros, Bt, Q, m, n, n);
     fma_mm_nt_16x4_th16(tmp2, zeros, Ft, Q, n, n, n);
-    fma_mm_nt_16x4_th16(tmp3, R, tmp1, Bt, m, n, m);
+    fma_mm_nt_16x4_th16(tmp3, R, tmp1, Bt, m, m, n);
     spdinv_th16(S, tmp3, m);
     scalar_multiply_64(S, -1.0f, m*m);
-    fma_mm_nt_16x4_th16(tmp3, zeros, S, B, m, m, n);
-    fma_mm_nt_16x4_th16(Kt, zeros, tmp2, tmp3, n, n, m);
+    fma_mm_nt_16x4_th16(tmp3, zeros, S, B, m, n, m);
+    fma_mm_nt_16x4_th16(Kt, zeros, tmp2, tmp3, n, m, n);
+    fma_mm_nt_16x4_th16(Ft, Ft, Kt, B, n, n, m);
 }
