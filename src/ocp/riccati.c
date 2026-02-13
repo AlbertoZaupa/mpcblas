@@ -58,6 +58,18 @@ void riccati_ws_dealloc(struct riccatiws* ws) {
     mempool_free(&ws->pool); 
 }
 
+/*
+Recall the Riccati:
+P[k] = Q[k] + A[k]' P[k+1] A[k] - 
+       A[k]' P[k+1] B[k] (R[k] + B[k]' P[k+1] B[k])⁻1 B[k]' P[k] A[k]
+where P[N] = Q[N]
+
+Defining:
+S[k] = - (R[k] + B[k]' P[k+1] B[k])⁻1
+K[k] = - S[k] B[k]' P[k] A[k]
+Ft[k] = (A[k] + B[k] K[k])'
+=> P[k] = Q[k] + A[k]' P[k+1] F[k]
+*/
 void riccati_solve_inv(struct riccatiws* ws) {
     enable_ftz_daz();
 
@@ -101,10 +113,6 @@ void riccati_solve_inv(struct riccatiws* ws) {
 }
 
 /*
-Recall the Riccati:
-P[k] = Q[k] + A[k]' P[k+1] A[k] - 
-       A[k]' P[k+1] B[k] (R[k] + B[k]' P[k+1] B[k])⁻1 B[k]' P[k] A[k]
-
 We define:
 Lam[k] = chol(R[k] + B[k]' P[k+1] B[k])
 L[k] = A[k]' P[k+1] B[k] Lam[k]⁻1
@@ -165,11 +173,12 @@ void riccati_solve_chol(struct riccatiws* ws) {
 Same overall algorithm as riccati_solve_chol, with the only
 difference being that here we want to output
 S[k] = - (R[k] + B[k]' P[k+1] B[k])⁻1
-Kt[k] = - A[k]' P[k+1] B[k] (R[k] + B[k]' P[k+1] B[k])⁻1
+K[k]' = - A[k]' P[k+1] B[k] (R[k] + B[k]' P[k+1] B[k])⁻1
+Differently from riccati_solve_inv, we won't compute (A[k] - B[k]K[k])'.
 
-Therefore we must perform some extra computation. Specifically
-we first compute (Lam[k]')⁻1, and then we obtain:
-Kt[k] = - L[k] ((Lam[k]')⁻1)'
+We must perform some extra computation compared to riccati_solve_inv. 
+Specifically, we first compute (Lam[k]')⁻1, and then we obtain:
+K[k]' = - L[k] ((Lam[k]')⁻1)'
 we then compute S[k] = - (Lam[k]')⁻1 ((Lam[k]')⁻1)'
 */
 
@@ -209,7 +218,6 @@ void riccati_solve_hybrid(struct riccatiws* ws) {
         fma_mm_nt_16x4_th16(Kt + t*n*m, zeros, tmp3, tmp2, n, m, m);
         spdinv_UUt_kernel_th16(S + t*m*m, tmp2, m);
         scalar_multiply_64(S + t*m*m, -1.0f, m*m);
-        fma_mm_nt_16x4_th16(At + t*n*n, At + t*n*n, Kt + t*n*m, B + t*n*m, n, n, m);
     }
 
     fma_mm_nt_16x4_th16(tmp1, zeros, At, Q, n, n, n);
@@ -225,5 +233,4 @@ void riccati_solve_hybrid(struct riccatiws* ws) {
     fma_mm_nt_16x4_th16(Kt, zeros, tmp3, tmp2, n, m, m);
     spdinv_UUt_kernel_th16(S, tmp2, m);
     scalar_multiply_64(S, -1.0f, m*m);
-    fma_mm_nt_16x4_th16(At, At, Kt, B, n, n, m);
 }

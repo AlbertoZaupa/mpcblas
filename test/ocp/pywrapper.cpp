@@ -69,8 +69,8 @@ static py::tuple c_riccati(
 
     if (algo_id > 2) throw std::runtime_error("algo_id must be one of {0,1,2}");
     void (*riccati_solver)(struct riccatiws*) = riccati_solve_inv;
-    if (algo_id == 1) riccati_solver = riccati_solve_chol;
-    else if (algo_id == 2) riccati_solver = riccati_solve_hybrid;
+    if (algo_id == 1) riccati_solver = riccati_solve_hybrid;
+    else if (algo_id == 2) riccati_solver = riccati_solve_chol;
 
     /* Allocate tiled input arrays ---------------------------------------- */
     mempool pool;
@@ -148,8 +148,8 @@ static py::array_t<f32> c_riccati_P(
 
     if (algo_id > 2) throw std::runtime_error("algo_id must be one of {0,1,2}");
     void (*riccati_solver)(struct riccatiws*) = riccati_solve_inv;
-    if (algo_id == 1) riccati_solver = riccati_solve_chol;
-    else if (algo_id == 2) riccati_solver = riccati_solve_hybrid;
+    if (algo_id == 1) riccati_solver = riccati_solve_hybrid;
+    else if (algo_id == 2) riccati_solver = riccati_solve_chol;
 
     mempool pool;
     u64 total = (N * nn + N * nm + N * nn + N * mm) * sizeof(f32);
@@ -203,8 +203,12 @@ static py::tuple c_lqr(
     py::array_t<f32, py::array::c_style | py::array::forcecast> q_in,
     py::array_t<f32, py::array::c_style | py::array::forcecast> r_in,
     py::array_t<f32, py::array::c_style | py::array::forcecast> x0_in,
-    u64 n, u64 m, u64 N)
+    u64 n, u64 m, u64 N, u64 algo_id = 0)
 {
+    if (algo_id > 1) throw std::runtime_error("algo_id must be one of {0,1}");
+    void (*lqr_solver)(struct lqrws*) = lqrsolve_inv;
+    if (algo_id == 1) lqr_solver = lqrsolve_hybrid;
+
     u64 nn = n * n, nm = n * m, mm = m * m;
 
     /* Padded sizes (multiples of 64 floats) for memcpy_64 safety */
@@ -230,9 +234,22 @@ static py::tuple c_lqr(
     f32* r_buf  = (f32*) mempool_alloc_64B_aligned(&pool, r_pad * sizeof(f32));
     f32* x0_buf = (f32*) mempool_alloc_64B_aligned(&pool, x0_pad * sizeof(f32));
 
-    /* Convert B list to tiled */
-    for (u64 t = 0; t < N; ++t)
-        np_to_tiled(B_list[t], B_t + t * nm, n, m);
+    /* Convert B list to tiled.
+       algo_id=0 (inv):    B is n×m
+       algo_id=1 (hybrid): Bt is m×n */
+    if (algo_id == 0) {
+        for (u64 t = 0; t < N; ++t)
+            np_to_tiled(B_list[t], B_t + t * nm, n, m);
+    } else {
+        std::vector<f32> Bt_rm(nm);
+        for (u64 t = 0; t < N; ++t) {
+            f32* B_rm = static_cast<f32*>(B_list[t].request().ptr);
+            for (u64 i = 0; i < n; ++i)
+                for (u64 j = 0; j < m; ++j)
+                    Bt_rm[j * n + i] = B_rm[i * m + j];
+            row_major_to_tiled(Bt_rm.data(), B_t + t * nm, m, n, TH);
+        }
+    }
 
     /* Convert Ft (n*N, n) → N stages of n×n tiled */
     {
@@ -278,7 +295,7 @@ static py::tuple c_lqr(
     /* Solve -------------------------------------------------------------- */
     lqrws ws;
     init_lqrws(&ws, B_t, Ft_t, Kt_t, S_t, q_buf, r_buf, x0_buf, n, m, N);
-    lqrsolve(&ws);
+    lqr_solver(&ws);
 
     /* Extract results --------------------------------------------------- */
     auto x_out = py::array_t<f32>((py::ssize_t)((N + 1) * n));
@@ -301,11 +318,14 @@ PYBIND11_MODULE(ocp, mod) {
     mod.def("c_riccati", &c_riccati,
         py::arg("A_list"), py::arg("B_list"), py::arg("Q_list"), py::arg("R_list"),
         py::arg("n"), py::arg("m"), py::arg("N"), py::arg("algo_id") = 0,
-        "Solve Riccati recursion. Returns (K, Ft, S). algo_id: 0=inv, 1=chol, 2=hybrid.");
+        "Solve Riccati recursion. Returns (K, Ft, S). algo_id: 0=inv, 1=hybrid, 2=chol.");
         mod.def("c_riccati_P", &c_riccati_P,
             py::arg("A_list"), py::arg("B_list"), py::arg("Q_list"), py::arg("R_list"),
             py::arg("n"), py::arg("m"), py::arg("N"), py::arg("algo_id") = 0,
-            "Solve Riccati recursion and return stacked P matrices. algo_id: 0=inv, 1=chol, 2=hybrid.");
+            "Solve Riccati recursion and return stacked P matrices. algo_id: 0=inv, 1=hybrid, 2=chol.");
     mod.def("c_lqr", &c_lqr,
+            py::arg("B_list"), py::arg("S"), py::arg("Ft"), py::arg("K"),
+            py::arg("q"), py::arg("r"), py::arg("x0"),
+            py::arg("n"), py::arg("m"), py::arg("N"), py::arg("algo_id") = 0,
             "Solve LQR problem. Returns (x, u).");
 }

@@ -29,7 +29,8 @@ void init_lqrws(struct lqrws *ws, f32* B,
                 f32* q, f32* r, f32* x0,
                 u64 n, u64 m, u64 N);
 void lqrws_dealloc(struct lqrws* ws);
-void lqrsolve(struct lqrws *ws);
+void lqrsolve_inv(struct lqrws *ws);
+void lqrsolve_hybrid(struct lqrws *ws);
 
 #ifdef __cplusplus
 }

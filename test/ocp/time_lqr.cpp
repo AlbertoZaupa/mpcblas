@@ -23,6 +23,7 @@ int main(int argc, char** argv) {
     u64 n = 64;
     u64 m = 32;
     u64 nreps = 1ULL << 16;
+    u64 id = 0;
 
     for (int i = 1; i < argc; ++i) {
         string arg = argv[i];
@@ -37,6 +38,8 @@ int main(int argc, char** argv) {
             m = (u64) stoull(argv[++i]);
         } else if (arg == "--nreps" && i + 1 < argc) {
             nreps = 1ULL << ((u64) stoull(argv[++i]));
+        } else if (arg == "--id" && i + 1 < argc) {
+            id = (u64) stoull(argv[++i]);
         } else {
             cerr << "Unknown argument: " << arg << "\n";
             print_usage(argv[0]);
@@ -51,6 +54,20 @@ int main(int argc, char** argv) {
     if ((n % 16) != 0 || (m % 16) != 0) {
         cerr << "Error: n and m must be multiples of 16 (TH=16).\n";
         return 1;
+    }
+    if (id > 1) {
+        std::cout << "Unrecognized lqr id " << id << "\n";
+        exit(1);
+    }
+
+    void (*lqr_solver)(struct lqrws*);
+    void (*riccati_solver)(struct riccatiws*);
+    if (id == 0) {
+        lqr_solver = lqrsolve_inv;
+        riccati_solver = riccati_solve_inv;
+    } else if (id == 1) {
+        lqr_solver = lqrsolve_hybrid;
+        riccati_solver = riccati_solve_hybrid;
     }
 
     cout << "=== LQR Timing Utility ===\n";
@@ -120,17 +137,17 @@ int main(int argc, char** argv) {
     init_riccati_ws(&ric_ws, A, B, Q, R, n, m, N);
 
     // As requested: run Riccati once to produce Ft/Kt/S used by LQR.
-    riccati_solve_inv(&ric_ws);
+    riccati_solver(&ric_ws);
 
     lqrws lqr_ws;
     init_lqrws(&lqr_ws, B, ric_ws.Ft, ric_ws.Kt, ric_ws.S,
                qv, rv, x0, n, m, N);
 
-    lqrsolve(&lqr_ws);
+    lqr_solver(&lqr_ws);
 
     auto start = chrono::high_resolution_clock::now();
     for (u64 r = 0; r < nreps; ++r)
-        lqrsolve(&lqr_ws);
+        lqr_solver(&lqr_ws);
     auto end = chrono::high_resolution_clock::now();
 
     f64 total_ns = chrono::duration<f64, nano>(end - start).count();

@@ -65,6 +65,39 @@ def solve_lqr(B, S, Ft, K, q, r, x0, n, m, N):
 
     return x, u
 
+def solve_lqr_hybrid(A, B, S, At, K, q, r, x0, n, m, N):
+    """Hybrid LQR recursion coupled with riccati_solve_hybrid outputs."""
+    x = np.zeros(n * (N + 1), dtype=np.float32)
+    u = np.zeros(m * N, dtype=np.float32)
+    x[:n] = x0.copy()
+    p = q[-n:].copy()
+
+    for t in range(N - 1, -1, -1):
+        St = S[t * m : (t + 1) * m, :]
+        Kt = K[t * m : (t + 1) * m, :]
+        At_t = At[t * n : (t + 1) * n, :]
+        l = r[t * m : (t + 1) * m] + B[t].T @ p
+        u[t * m : (t + 1) * m] = St @ l
+        p = q[t * n : (t + 1) * n] + At_t @ p + Kt.T @ l
+
+    for t in range(N):
+        Kt = K[t * m : (t + 1) * m, :]
+        At_t = At[t * n : (t + 1) * n, :]
+        xt = x[t * n : (t + 1) * n]
+        ut = u[t * m : (t + 1) * m]
+        u[t * m : (t + 1) * m] = ut + Kt @ xt
+        x[(t + 1) * n : (t + 2) * n] = At_t.T @ xt + B[t] @ u[t * m : (t + 1) * m]
+
+    return x, u
+
+def call_c_lqr(ocp_mod, B_list, S, Ft, K, q, r, x0, n, m, N, algo_id):
+    """Call c_lqr with optional algo_id (backward compatible)."""
+    try:
+        return ocp_mod.c_lqr(B_list, S, Ft, K, q, r, x0, n, m, N, algo_id)
+    except TypeError:
+        # Older wrappers expose c_lqr without solver id.
+        return ocp_mod.c_lqr(B_list, S, Ft, K, q, r, x0, n, m, N)
+
 # ─── test data generation ────────────────────────────────────────────
 
 def make_test_data(n, m, N, rng):
@@ -119,15 +152,23 @@ def main():
     P_py = solve_riccati_P(A_list, B_list, Q_list, R_list, n, m, N)
 
     riccati_ok_all = True
-    K_c = Ft_c = S_c = None
+    riccati_outputs = {}
+    At_stack = np.vstack([A.T for A in A_list])
 
-    for algo_id, algo_name in [(0, "inv"), (1, "chol"), (2, "hybrid")]:
+    # IDs: 0=inv, 1=hybrid, 2=chol
+    for algo_id, algo_name in [(0, "inv"), (1, "hybrid"), (2, "chol")]:
         print(f"Testing Riccati/{algo_name:6s} (n={n}, m={m}, N={N}) ... ", end="", flush=True)
         K_tmp, Ft_tmp, S_tmp = ocp.c_riccati(A_list, B_list, Q_list, R_list, n, m, N, algo_id)
         P_tmp = ocp.c_riccati_P(A_list, B_list, Q_list, R_list, n, m, N, algo_id)
 
-        if algo_id in (0, 2):
+        if algo_id == 0:
             refK, refFt, refS = K_py, Ft_py, S_py
+            lblK, lblS = "K", "S"
+            ok_K  = np.allclose(refK, K_tmp, atol=atol, rtol=0)
+            ok_Ft = np.allclose(refFt, Ft_tmp, atol=atol, rtol=0)
+            ok_S  = np.allclose(refS, S_tmp, atol=atol, rtol=0)
+        elif algo_id == 1:
+            refK, refFt, refS = K_py, At_stack, S_py
             lblK, lblS = "K", "S"
             ok_K  = np.allclose(refK, K_tmp, atol=atol, rtol=0)
             ok_Ft = np.allclose(refFt, Ft_tmp, atol=atol, rtol=0)
@@ -143,49 +184,64 @@ def main():
         else:
             print("FAIL")
             riccati_ok_all = False
-            if not ok_K and algo_id in (0, 2):
+            if not ok_K and algo_id in (0, 1):
                 diff = np.abs(refK - K_tmp)
                 print(f"  {lblK:3s} max diff = {diff.max():.6e}  (max |{lblK}|={np.abs(refK).max():.4f})")
-            if not ok_Ft and algo_id in (0, 2):
+            if not ok_Ft and algo_id in (0, 1):
                 diff = np.abs(refFt - Ft_tmp)
                 print(f"  Ft  max diff = {diff.max():.6e}  (max |Ft|={np.abs(refFt).max():.4f})")
-            if not ok_S and algo_id in (0, 2):
+            if not ok_S and algo_id in (0, 1):
                 diff = np.abs(refS - S_tmp)
                 print(f"  {lblS:3s} max diff = {diff.max():.6e}  (max |{lblS}|={np.abs(refS).max():.4f})")
             if not ok_P:
                 diff = np.abs(P_py - P_tmp)
                 print(f"  P   max diff = {diff.max():.6e}  (max |P|={np.abs(P_py).max():.4f})")
 
-        if algo_id == 0:
-            K_c, Ft_c, S_c = K_tmp, Ft_tmp, S_tmp
+        riccati_outputs[algo_name] = (K_tmp, Ft_tmp, S_tmp)
 
     # ─── LQR ──────────────────────────────────────────────────────────
-    # Feed the SAME riccati output to both solvers for a fair comparison.
-    print(f"Testing LQR      (n={n}, m={m}, N={N}) ... ", end="", flush=True)
+    lqr_ok_all = True
 
-    # Python reference using C riccati output (ensures same inputs)
-    x_py, u_py = solve_lqr(B_list, S_c, Ft_c, K_c,
-                            q, r, x0, n, m, N)
-
-    # C implementation using C riccati output
-    x_c, u_c = ocp.c_lqr(B_list, S_c, Ft_c, K_c, q, r, x0, n, m, N)
-
-    ok_x = np.allclose(x_py, x_c, atol=atol, rtol=0)
-    ok_u = np.allclose(u_py, u_c, atol=atol, rtol=0)
-
-    if ok_x and ok_u:
+    # inv coupling: lqrsolve_inv <-> riccati_solve_inv
+    print(f"Testing LQR/inv   (n={n}, m={m}, N={N}) ... ", end="", flush=True)
+    K_inv, Ft_inv, S_inv = riccati_outputs["inv"]
+    x_py_inv, u_py_inv = solve_lqr(B_list, S_inv, Ft_inv, K_inv, q, r, x0, n, m, N)
+    x_c_inv, u_c_inv = call_c_lqr(ocp, B_list, S_inv, Ft_inv, K_inv, q, r, x0, n, m, N, 0)
+    ok_x_inv = np.allclose(x_py_inv, x_c_inv, atol=atol, rtol=0)
+    ok_u_inv = np.allclose(u_py_inv, u_c_inv, atol=atol, rtol=0)
+    if ok_x_inv and ok_u_inv:
         print("PASS")
     else:
         print("FAIL")
-        if not ok_x:
-            diff = np.abs(x_py - x_c)
-            print(f"  x max diff = {diff.max():.6e}  (max |x|={np.abs(x_py).max():.4f})")
-        if not ok_u:
-            diff = np.abs(u_py - u_c)
-            print(f"  u max diff = {diff.max():.6e}  (max |u|={np.abs(u_py).max():.4f})")
+        lqr_ok_all = False
+        if not ok_x_inv:
+            diff = np.abs(x_py_inv - x_c_inv)
+            print(f"  x max diff = {diff.max():.6e}  (max |x|={np.abs(x_py_inv).max():.4f})")
+        if not ok_u_inv:
+            diff = np.abs(u_py_inv - u_c_inv)
+            print(f"  u max diff = {diff.max():.6e}  (max |u|={np.abs(u_py_inv).max():.4f})")
+
+    # hybrid coupling: lqrsolve_hybrid <-> riccati_solve_hybrid
+    print(f"Testing LQR/hybrid(n={n}, m={m}, N={N}) ... ", end="", flush=True)
+    K_hyb, At_hyb, S_hyb = riccati_outputs["hybrid"]
+    x_py_hyb, u_py_hyb = solve_lqr_hybrid(A_list, B_list, S_hyb, At_hyb, K_hyb, q, r, x0, n, m, N)
+    x_c_hyb, u_c_hyb = call_c_lqr(ocp, B_list, S_hyb, At_hyb, K_hyb, q, r, x0, n, m, N, 1)
+    ok_x_hyb = np.allclose(x_py_hyb, x_c_hyb, atol=atol, rtol=0)
+    ok_u_hyb = np.allclose(u_py_hyb, u_c_hyb, atol=atol, rtol=0)
+    if ok_x_hyb and ok_u_hyb:
+        print("PASS")
+    else:
+        print("FAIL")
+        lqr_ok_all = False
+        if not ok_x_hyb:
+            diff = np.abs(x_py_hyb - x_c_hyb)
+            print(f"  x max diff = {diff.max():.6e}  (max |x|={np.abs(x_py_hyb).max():.4f})")
+        if not ok_u_hyb:
+            diff = np.abs(u_py_hyb - u_c_hyb)
+            print(f"  u max diff = {diff.max():.6e}  (max |u|={np.abs(u_py_hyb).max():.4f})")
 
     # ── summary ──────────────────────────────────────────────────────
-    passed = (riccati_ok_all and ok_x and ok_u)
+    passed = (riccati_ok_all and lqr_ok_all)
     print("\n" + ("ALL TESTS PASSED" if passed else "SOME TESTS FAILED"))
     sys.exit(0 if passed else 1)
 

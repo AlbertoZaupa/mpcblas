@@ -44,8 +44,8 @@ int main(int argc, char** argv) {
                 printf("Unknown identifier for riccati solver: %d.\n", (int) id);
                 exit(1);
             }
-            if (id == 1) riccati_solver = riccati_solve_chol;
-            else if (id == 2) riccati_solver = riccati_solve_hybrid;
+            if (id == 1) riccati_solver = riccati_solve_hybrid;
+            else if (id == 2) riccati_solver = riccati_solve_chol;
         }
         else {
             cerr << "Unknown argument: " << arg << "\n";
