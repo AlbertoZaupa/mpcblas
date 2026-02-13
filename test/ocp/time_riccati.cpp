@@ -14,7 +14,8 @@ void print_usage(const char* prog_name) {
          << "  --n <uint>      State dimension, multiple of 16 (default: 64)\n"
          << "  --m <uint>      Input dimension, multiple of 16 (default: 32)\n"
          << "  --nreps <uint>  (log2 of) number of repetitions (default: 4096 = 2^12)\n"
-         << "  --id <uint>     Identifier of Riccati algorithm (default: 0)"
+         << "  --id <uint>     Identifier of Riccati algorithm (default: 0)\n"
+         << "  --ti <0|1>      Use time-invariant A,B kernels (default: 0)\n"
          << "  --help          Show this message\n";
 }
 
@@ -23,6 +24,8 @@ int main(int argc, char** argv) {
     u64 n = 64;
     u64 m = 32;
     u64 nreps = 1ULL << 12;
+    u64 id = 0;
+    u64 ti = 0;
     void (*riccati_solver)(struct riccatiws*) = riccati_solve_inv;
 
     for (int i = 1; i < argc; ++i) {
@@ -39,20 +42,28 @@ int main(int argc, char** argv) {
         } else if (arg == "--nreps" && i + 1 < argc) {
             nreps = 1 << ((u64) stoull(argv[++i]));
         } else if (arg == "--id" && i + 1 < argc) {
-            u64 id = (u64) stoull(argv[++i]);
-            if (id > 2) {
-                printf("Unknown identifier for riccati solver: %d.\n", (int) id);
-                exit(1);
-            }
-            if (id == 1) riccati_solver = riccati_solve_hybrid;
-            else if (id == 2) riccati_solver = riccati_solve_chol;
-        }
-        else {
+            id = (u64) stoull(argv[++i]);
+        } else if (arg == "--ti" && i + 1 < argc) {
+            ti = (u64) stoull(argv[++i]);
+        } else {
             cerr << "Unknown argument: " << arg << "\n";
             print_usage(argv[0]);
             return 1;
         }
     }
+
+    if (id > 2) {
+        printf("Unknown identifier for riccati solver: %d.\n", (int) id);
+        return 1;
+    }
+    if (ti > 1) {
+        printf("Invalid --ti value %d. Expected 0 or 1.\n", (int) ti);
+        return 1;
+    }
+
+    if (id == 0) riccati_solver = ti ? riccati_solve_inv_time_invariant : riccati_solve_inv;
+    else if (id == 1) riccati_solver = ti ? riccati_solve_hybrid_time_invariant : riccati_solve_hybrid;
+    else if (id == 2) riccati_solver = ti ? riccati_solve_chol_time_invariant : riccati_solve_chol;
 
     if (N == 0 || n == 0 || m == 0 || nreps == 0) {
         cerr << "Error: N, n, m, nreps must all be positive.\n";
@@ -64,7 +75,8 @@ int main(int argc, char** argv) {
     }
 
     cout << "=== Riccati Timing Utility ===\n";
-    cout << "N=" << N << ", n=" << n << ", m=" << m << ", nreps=" << nreps << "\n";
+        cout << "N=" << N << ", n=" << n << ", m=" << m << ", nreps=" << nreps
+            << ", id=" << id << ", ti=" << ti << "\n";
 
     u64 a_stage = n * n;
     u64 b_stage = n * m;

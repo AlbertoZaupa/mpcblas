@@ -112,6 +112,54 @@ void lqrsolve_inv(struct lqrws *ws) {
     }
 }
 
+void lqrsolve_inv_time_invariant(struct lqrws *ws) {
+    u64 n = ws->n;
+    u64 m = ws->m;
+    u64 N = ws->N;
+    f32* x = ws->x;
+    f32* u = ws->u;
+    f32* q = ws->q;
+    f32* r = ws->r;
+    f32* B = ws->B;
+    f32* Ft = ws->Ft;
+    f32* Kt = ws->Kt;
+    f32* S = ws->S;
+    f32* tmp = ws->tmp;
+    f32* zeros = ws->zeros;
+
+    u64 idx_m = (N-1)*m;
+    u64 idx_n = (N-1)*n;
+    u64 idx_nm = (N-1)*n*m;
+    u64 idx_mm = (N-1)*m*m;
+    u64 idx_nn = (N-1)*n*n;
+    for (i32 t=N-1; t>0; t--) {
+        fma_mv_t_th16(tmp, r + idx_m, B, q + idx_n+n, n, m);
+        fma_mv_n_th16_r32_c2(u + idx_m, zeros, S + idx_mm, tmp, m, m);
+        fma_mv_n_th16_r32_c2(x + idx_n+n, zeros, B, u + idx_m, n, m);
+        fma_mv_n_th16_r32_c2(q + idx_n, q + idx_n, Kt + idx_nm, r + idx_m, n, m);
+        fma_mv_n_th16_r32_c2(q + idx_n, q + idx_n, Ft + idx_nn, q + idx_n+n, n, n);
+        
+        idx_m -= m;
+        idx_n -= n;
+        idx_nm -= n*m;
+        idx_nn -= n*n;
+        idx_mm -= m*m;
+    } 
+    fma_mv_t_th16(tmp, r, B, q + n, n, m);
+    fma_mv_n_th16_r32_c2(u, zeros, S, tmp, m, m);
+    fma_mv_n_th16_r32_c2(x + n, zeros, B, u, n, m);
+
+    for (u64 t=0; t<N; t++) {
+        fma_mv_t_th16(u + idx_m, u + idx_m, Kt + idx_nm, x + idx_n, n, m);
+        fma_mv_t_th16(x + idx_n+n, x + idx_n+n, Ft + idx_nn, x + idx_n, n, n);
+
+        idx_m += m;
+        idx_n += n;
+        idx_nm += n*m;
+        idx_nn += n*n;
+    }
+}
+
 /*
 Here we rewrite the LQR recursion as:
 
@@ -163,6 +211,56 @@ void lqrsolve_hybrid(struct lqrws *ws) {
         fma_mv_t_th16(u + idx_m, u + idx_m, Kt + idx_nm, x + idx_n, n, m);
         fma_mv_t_th16(x + idx_n+n, zeros, Bt + idx_nm, u + idx_m, m, n);
         fma_mv_t_th16(x + idx_n+n, x + idx_n+n, At + idx_nn, x + idx_n, n, n);
+
+        idx_m += m;
+        idx_n += n;
+        idx_nm += n*m;
+        idx_nn += n*n;
+    }
+}
+
+void lqrsolve_hybrid_time_invariant(struct lqrws *ws) {
+    // We are reusing lqrws, so we rename some of 
+    // it's fields.
+
+    u64 n = ws->n;
+    u64 m = ws->m;
+    u64 N = ws->N;
+    f32* x = ws->x;
+    f32* u = ws->u;
+    f32* q = ws->q;
+    f32* r = ws->r;
+    f32* Bt = ws->B;
+    f32* At = ws->Ft;
+    f32* Kt = ws->Kt;
+    f32* S = ws->S;
+    f32* tmp = ws->tmp;
+    f32* zeros = ws->zeros;
+
+    u64 idx_m = (N-1)*m;
+    u64 idx_n = (N-1)*n;
+    u64 idx_nm = (N-1)*n*m;
+    u64 idx_mm = (N-1)*m*m;
+    u64 idx_nn = (N-1)*n*n;
+    for (i32 t=N-1; t>0; t--) {
+        fma_mv_n_th16_r32_c2(tmp, r + idx_m, Bt, q + idx_n+n, m, n);
+        fma_mv_n_th16_r32_c2(u + idx_m, zeros, S + idx_mm, tmp, m, m);
+        fma_mv_n_th16_r32_c2(q + idx_n, q + idx_n, Kt + idx_nm, tmp, n, m);
+        fma_mv_n_th16_r32_c2(q + idx_n, q + idx_n, At, q + idx_n+n, n, n);
+        
+        idx_m -= m;
+        idx_n -= n;
+        idx_nm -= n*m;
+        idx_nn -= n*n;
+        idx_mm -= m*m;
+    } 
+    fma_mv_n_th16_r32_c2(tmp, r, Bt, q + n, n, m);
+    fma_mv_n_th16_r32_c2(u, zeros, S, tmp, m, m);
+
+    for (u64 t=0; t<N; t++) {
+        fma_mv_t_th16(u + idx_m, u + idx_m, Kt + idx_nm, x + idx_n, n, m);
+        fma_mv_t_th16(x + idx_n+n, zeros, Bt, u + idx_m, m, n);
+        fma_mv_t_th16(x + idx_n+n, x + idx_n+n, At, x + idx_n, n, n);
 
         idx_m += m;
         idx_n += n;

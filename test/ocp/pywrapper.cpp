@@ -59,7 +59,7 @@ static py::tuple c_riccati(
     std::vector<py::array_t<f32, py::array::c_style | py::array::forcecast>> B_list,
     std::vector<py::array_t<f32, py::array::c_style | py::array::forcecast>> Q_list,
     std::vector<py::array_t<f32, py::array::c_style | py::array::forcecast>> R_list,
-    u64 n, u64 m, u64 N, u64 algo_id = 0)
+    u64 n, u64 m, u64 N, u64 algo_id = 0, u64 ti = 0)
 {
     if (A_list.size() != N   || B_list.size() != N ||
         Q_list.size() != N || R_list.size() != N)
@@ -68,9 +68,11 @@ static py::tuple c_riccati(
     u64 nn = n * n, nm = n * m, mm = m * m;
 
     if (algo_id > 2) throw std::runtime_error("algo_id must be one of {0,1,2}");
+    if (ti > 1) throw std::runtime_error("ti must be one of {0,1}");
     void (*riccati_solver)(struct riccatiws*) = riccati_solve_inv;
-    if (algo_id == 1) riccati_solver = riccati_solve_hybrid;
-    else if (algo_id == 2) riccati_solver = riccati_solve_chol;
+    if (algo_id == 0) riccati_solver = ti ? riccati_solve_inv_time_invariant : riccati_solve_inv;
+    else if (algo_id == 1) riccati_solver = ti ? riccati_solve_hybrid_time_invariant : riccati_solve_hybrid;
+    else if (algo_id == 2) riccati_solver = ti ? riccati_solve_chol_time_invariant : riccati_solve_chol;
 
     /* Allocate tiled input arrays ---------------------------------------- */
     mempool pool;
@@ -138,7 +140,7 @@ static py::array_t<f32> c_riccati_P(
     std::vector<py::array_t<f32, py::array::c_style | py::array::forcecast>> B_list,
     std::vector<py::array_t<f32, py::array::c_style | py::array::forcecast>> Q_list,
     std::vector<py::array_t<f32, py::array::c_style | py::array::forcecast>> R_list,
-    u64 n, u64 m, u64 N, u64 algo_id = 0)
+    u64 n, u64 m, u64 N, u64 algo_id = 0, u64 ti = 0)
 {
     if (A_list.size() != N || B_list.size() != N ||
         Q_list.size() != N || R_list.size() != N)
@@ -147,9 +149,11 @@ static py::array_t<f32> c_riccati_P(
     u64 nn = n * n, nm = n * m, mm = m * m;
 
     if (algo_id > 2) throw std::runtime_error("algo_id must be one of {0,1,2}");
+    if (ti > 1) throw std::runtime_error("ti must be one of {0,1}");
     void (*riccati_solver)(struct riccatiws*) = riccati_solve_inv;
-    if (algo_id == 1) riccati_solver = riccati_solve_hybrid;
-    else if (algo_id == 2) riccati_solver = riccati_solve_chol;
+    if (algo_id == 0) riccati_solver = ti ? riccati_solve_inv_time_invariant : riccati_solve_inv;
+    else if (algo_id == 1) riccati_solver = ti ? riccati_solve_hybrid_time_invariant : riccati_solve_hybrid;
+    else if (algo_id == 2) riccati_solver = ti ? riccati_solve_chol_time_invariant : riccati_solve_chol;
 
     mempool pool;
     u64 total = (N * nn + N * nm + N * nn + N * mm) * sizeof(f32);
@@ -203,11 +207,13 @@ static py::tuple c_lqr(
     py::array_t<f32, py::array::c_style | py::array::forcecast> q_in,
     py::array_t<f32, py::array::c_style | py::array::forcecast> r_in,
     py::array_t<f32, py::array::c_style | py::array::forcecast> x0_in,
-    u64 n, u64 m, u64 N, u64 algo_id = 0)
+    u64 n, u64 m, u64 N, u64 algo_id = 0, u64 ti = 0)
 {
     if (algo_id > 1) throw std::runtime_error("algo_id must be one of {0,1}");
+    if (ti > 1) throw std::runtime_error("ti must be one of {0,1}");
     void (*lqr_solver)(struct lqrws*) = lqrsolve_inv;
-    if (algo_id == 1) lqr_solver = lqrsolve_hybrid;
+    if (algo_id == 0) lqr_solver = ti ? lqrsolve_inv_time_invariant : lqrsolve_inv;
+    else if (algo_id == 1) lqr_solver = ti ? lqrsolve_hybrid_time_invariant : lqrsolve_hybrid;
 
     u64 nn = n * n, nm = n * m, mm = m * m;
 
@@ -317,15 +323,15 @@ PYBIND11_MODULE(ocp, mod) {
     mod.doc() = "Pybind11 wrapper for Riccati and LQR solvers";
     mod.def("c_riccati", &c_riccati,
         py::arg("A_list"), py::arg("B_list"), py::arg("Q_list"), py::arg("R_list"),
-        py::arg("n"), py::arg("m"), py::arg("N"), py::arg("algo_id") = 0,
-        "Solve Riccati recursion. Returns (K, Ft, S). algo_id: 0=inv, 1=hybrid, 2=chol.");
+        py::arg("n"), py::arg("m"), py::arg("N"), py::arg("algo_id") = 0, py::arg("ti") = 0,
+        "Solve Riccati recursion. Returns (K, Ft, S). algo_id: 0=inv, 1=hybrid, 2=chol. ti: 0=time-varying, 1=time-invariant A/B.");
         mod.def("c_riccati_P", &c_riccati_P,
             py::arg("A_list"), py::arg("B_list"), py::arg("Q_list"), py::arg("R_list"),
-            py::arg("n"), py::arg("m"), py::arg("N"), py::arg("algo_id") = 0,
-            "Solve Riccati recursion and return stacked P matrices. algo_id: 0=inv, 1=hybrid, 2=chol.");
+            py::arg("n"), py::arg("m"), py::arg("N"), py::arg("algo_id") = 0, py::arg("ti") = 0,
+            "Solve Riccati recursion and return stacked P matrices. algo_id: 0=inv, 1=hybrid, 2=chol. ti: 0=time-varying, 1=time-invariant A/B.");
     mod.def("c_lqr", &c_lqr,
             py::arg("B_list"), py::arg("S"), py::arg("Ft"), py::arg("K"),
             py::arg("q"), py::arg("r"), py::arg("x0"),
-            py::arg("n"), py::arg("m"), py::arg("N"), py::arg("algo_id") = 0,
-            "Solve LQR problem. Returns (x, u).");
+            py::arg("n"), py::arg("m"), py::arg("N"), py::arg("algo_id") = 0, py::arg("ti") = 0,
+            "Solve LQR problem. Returns (x, u). ti: 0=time-varying, 1=time-invariant A/B.");
 }
