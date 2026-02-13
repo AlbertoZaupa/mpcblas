@@ -2,6 +2,25 @@
 #include <misc.h>
 #include <ocp/riccati.h>
 
+#if defined(__x86_64__) || defined(__i386__)
+#include <immintrin.h>
+static inline void enable_ftz_daz(void) {
+    _MM_SET_FLUSH_ZERO_MODE(_MM_FLUSH_ZERO_ON);
+    _MM_SET_DENORMALS_ZERO_MODE(_MM_DENORMALS_ZERO_ON);
+}
+#elif defined(__aarch64__)
+static inline void enable_ftz_daz(void) {
+    uint64_t fpcr;
+    __asm__ volatile("mrs %0, fpcr" : "=r"(fpcr));
+    fpcr |= (1ULL << 24); // FZ: flush single/double-precision subnormals to zero
+    fpcr |= (1ULL << 19); // FZ16: flush half-precision subnormals to zero
+    __asm__ volatile("msr fpcr, %0" :: "r"(fpcr));
+    __asm__ volatile("isb");
+}
+#else
+static inline void enable_ftz_daz(void) {}
+#endif
+
 void init_riccati_ws(struct riccatiws* ws, f32* A, f32* B,
                     f32* Q, f32* R, u64 n, u64 m, u64 N)
 {
@@ -40,6 +59,8 @@ void riccati_ws_dealloc(struct riccatiws* ws) {
 }
 
 void riccati_solve(struct riccatiws* ws) {
+    enable_ftz_daz();
+
     u64 n = ws->n;
     u64 m = ws->m;
     u64 N = ws->N;
@@ -99,6 +120,8 @@ P[k] = tmp2 - L[k] L[k]'
 */
 
 void riccati_solve_chol(struct riccatiws* ws) {
+    enable_ftz_daz();
+
     // Reusing riccatiws for now, just renaming fields.
     u64 N = ws->N;
     u64 n = ws->n;
