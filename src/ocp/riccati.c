@@ -78,3 +78,57 @@ void riccati_solve(struct riccatiws* ws) {
     fma_mm_nt_16x4_th16(Kt, zeros, tmp2, tmp3, n, m, n);
     fma_mm_nt_16x4_th16(Ft, Ft, Kt, B, n, n, m);
 }
+
+/*
+// Riccati:
+P[k] = Q[k] + A[k]' P[k+1] A[k] - A[k]' P[k+1] B[k] (R[k] + B[k]' P[k+1] B[k])⁻1 B[k]' P[k] A[k]
+
+// Define:
+L[k] = A[k]' P[k+1] B[k] chol(R[k] + B[k]' P[k+1] B[k])⁻1
+=> P[k] = Q[k] + A[k]' P[k+1] A[k] - L[k] L[k]'
+
+// Ops:
+tmp1 = 0 + A[k]' P[k+1]
+tmp2 = 0 + B[k]' P[k+1]
+tmp3 = R[k] + tmp2 B[k]
+Lam[k] = chol(tmp3)
+tmp3 = 0 + tmp1 B[k]
+L[k] = tmp3 Lam[k]⁻1
+tmp2 = Q[k] + tmp1 A[k]
+P[k] = tmp2 - L[k] L[k]'
+*/
+
+void riccati_solve_chol(struct riccatiws* ws) {
+    // Reusing riccatiws for now, just renaming fields.
+    u64 N = ws->N;
+    u64 n = ws->n;
+    u64 m = ws->m;
+    f32* Q = ws->Q;
+    f32* R = ws->R;
+    f32* At = ws->Ft;
+    f32* Bt = ws->Bt;
+    f32* Lam = ws->S;
+    f32* L = ws->Kt;
+    f32* tmp1 = ws->tmp1;
+    f32* tmp2 = ws->tmp2;
+    f32* tmp3 = ws->tmp3;
+    f32* zeros = ws->zeros;
+
+    for (i32 t = N-1; t>=1; t--) {
+        fma_mm_nt_16x4_th16(tmp1, zeros, At + t*n*n, Q + t*n*n, n, n, n);
+        fma_mm_nt_16x4_th16(tmp2, zeros, Bt + t*n*m, Q + t*n*n, m, n, n);
+        fma_mm_nt_16x4_th16(tmp3, R + t*m*m, tmp2, Bt + t*n*m, m, m, n);
+        cholesky_th16(Lam + t*m*m, tmp3, m);
+        fma_mm_nt_16x4_th16(tmp3, zeros, tmp1, Bt + t*n*m, n, m, n);
+        trsm_right_lower_t_th16(tmp3, L + t*n*m, Lam + t*m*m, n, m);
+        fma_mm_nt_16x4_th16(Q + (t-1)*n*n, Q + (t-1)*n*n, tmp1, At + t*n*n, n, n, n);
+        syrk_nt_16x4_th16(Q + (t-1)*n*n, Q + (t-1)*n*n, tmp3, n, m);
+    }
+
+    fma_mm_nt_16x4_th16(tmp1, zeros, At, Q, n, n, n);
+    fma_mm_nt_16x4_th16(tmp2, zeros, Bt, Q, m, n, n);
+    fma_mm_nt_16x4_th16(tmp3, R, tmp2, Bt, m, m, n);
+    cholesky_th16(Lam, tmp3, m);
+    fma_mm_nt_16x4_th16(tmp3, zeros, tmp1, Bt, n, m, n);
+    trsm_right_lower_t_th16(tmp3, L, Lam, n, m);
+}

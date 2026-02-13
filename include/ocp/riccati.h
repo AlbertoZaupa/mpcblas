@@ -31,6 +31,7 @@ void init_riccati_ws(struct riccatiws* ws, f32* A, f32* B,
                     f32* Q, f32* R, u64 n, u64 m, u64 N);
 void riccati_ws_dealloc(struct riccatiws* ws);
 void riccati_solve(struct riccatiws* ws);
+void riccati_solve_chol(struct riccatiws* ws);
 
 #ifdef __cplusplus
 }

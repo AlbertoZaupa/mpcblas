@@ -14,6 +14,7 @@ void print_usage(const char* prog_name) {
          << "  --n <uint>      State dimension, multiple of 16 (default: 64)\n"
          << "  --m <uint>      Input dimension, multiple of 16 (default: 32)\n"
          << "  --nreps <uint>  (log2 of) number of repetitions (default: 4096 = 2^12)\n"
+         << "  --id <uint>     Identifier of Riccati algorithm (default: 0)"
          << "  --help          Show this message\n";
 }
 
@@ -22,6 +23,7 @@ int main(int argc, char** argv) {
     u64 n = 64;
     u64 m = 32;
     u64 nreps = 1ULL << 12;
+    void (*riccati_solver)(struct riccatiws*) = riccati_solve;
 
     for (int i = 1; i < argc; ++i) {
         string arg = argv[i];
@@ -36,7 +38,15 @@ int main(int argc, char** argv) {
             m = (u64) stoull(argv[++i]);
         } else if (arg == "--nreps" && i + 1 < argc) {
             nreps = 1 << ((u64) stoull(argv[++i]));
-        } else {
+        } else if (arg == "--id" && i + 1 < argc) {
+            u64 id = (u64) stoull(argv[++i]);
+            if (id != 0 && id != 1) {
+                printf("Unknown identifier for riccati solver.\n");
+                exit(1);
+            }
+            if (id == 1) riccati_solver = riccati_solve_chol;
+        }
+        else {
             cerr << "Unknown argument: " << arg << "\n";
             print_usage(argv[0]);
             return 1;
@@ -104,10 +114,10 @@ int main(int argc, char** argv) {
     riccatiws ws;
     init_riccati_ws(&ws, A, B, Q, R, n, m, N);
 
-    riccati_solve(&ws);
+    riccati_solver(&ws);
 
     auto start = chrono::high_resolution_clock::now();
-    for (u64 r = 0; r < nreps; ++r) riccati_solve(&ws);
+    for (u64 r = 0; r < nreps; ++r) riccati_solver(&ws);
     auto end = chrono::high_resolution_clock::now();
 
     f64 total_ns = chrono::duration<f64, nano>(end - start).count();
