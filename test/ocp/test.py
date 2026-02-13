@@ -1,5 +1,9 @@
 import numpy as np
 import sys
+import os
+
+# Add project root to sys.path
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "../..")))
 
 def solve_riccati(A, B, Q, R, n, m, N):
     """A, B, Q, R are lists of N numpy matrices."""
@@ -22,6 +26,22 @@ def solve_riccati(A, B, Q, R, n, m, N):
     Ft_out = np.vstack(Ft)   # (n*N, n)
     S_out  = np.vstack(S)    # (m*N, m)
     return K_out, Ft_out, S_out
+
+def solve_riccati_P(A, B, Q, R, n, m, N):
+    """Reference stacked P matrices with shape (n*N, n)."""
+    P_cur = Q[N - 1].copy()
+    P = [None] * N
+    P[N - 1] = P_cur.copy()
+
+    for t in range(N - 1, 0, -1):
+        gram = R[t] + B[t].T @ P_cur @ B[t]
+        K = -np.linalg.solve(gram, B[t].T) @ P_cur @ A[t]
+        Ft = (A[t] + B[t] @ K).T
+        P_cur = Q[t - 1] + Ft @ P_cur @ A[t]
+        P_cur = (P_cur + P_cur.T) * 0.5
+        P[t - 1] = P_cur.copy()
+
+    return np.vstack(P)
 
 def solve_lqr(B, S, Ft, K, q, r, x0, n, m, N):
     """B is a list of N matrices. S, Ft, K are stacked 2D arrays."""
@@ -92,33 +112,52 @@ def main():
     A_list, B_list, Q_list, R_list, q, r, x0 = make_test_data(n, m, N, rng)
 
     # ── Riccati ──────────────────────────────────────────────────────
-    print(f"Testing Riccati  (n={n}, m={m}, N={N}) ... ", end="", flush=True)
-
-    # Python reference in f32 (same precision as C)
-    K_py, Ft_py, S_py = solve_riccati(A_list, B_list, Q_list, R_list, n, m, N)
-
-    # C implementation
-    K_c, Ft_c, S_c = ocp.c_riccati(A_list, B_list, Q_list, R_list, n, m, N)
-
-    # f32 operations accumulate rounding → relative tolerance
     atol = 1e-2
-    ok_K  = np.allclose(K_py, K_c, atol=atol, rtol=0)
-    ok_Ft = np.allclose(Ft_py, Ft_c, atol=atol, rtol=0)
-    ok_S  = np.allclose(S_py, S_c, atol=atol, rtol=0)
 
-    if ok_K and ok_Ft and ok_S:
-        print("PASS")
-    else:
-        print("FAIL")
-        if not ok_K:
-            diff = np.abs(K_py - K_c)
-            print(f"  K  max diff = {diff.max():.6e}  (max |K|={np.abs(K_py).max():.4f})")
-        if not ok_Ft:
-            diff = np.abs(Ft_py - Ft_c)
-            print(f"  Ft max diff = {diff.max():.6e}  (max |Ft|={np.abs(Ft_py).max():.4f})")
-        if not ok_S:
-            diff = np.abs(S_py - S_c)
-            print(f"  S  max diff = {diff.max():.6e}  (max |S|={np.abs(S_py).max():.4f})")
+    # Python references in f32 (same precision as C)
+    K_py, Ft_py, S_py = solve_riccati(A_list, B_list, Q_list, R_list, n, m, N)
+    P_py = solve_riccati_P(A_list, B_list, Q_list, R_list, n, m, N)
+
+    riccati_ok_all = True
+    K_c = Ft_c = S_c = None
+
+    for algo_id, algo_name in [(0, "inv"), (1, "chol"), (2, "hybrid")]:
+        print(f"Testing Riccati/{algo_name:6s} (n={n}, m={m}, N={N}) ... ", end="", flush=True)
+        K_tmp, Ft_tmp, S_tmp = ocp.c_riccati(A_list, B_list, Q_list, R_list, n, m, N, algo_id)
+        P_tmp = ocp.c_riccati_P(A_list, B_list, Q_list, R_list, n, m, N, algo_id)
+
+        if algo_id in (0, 2):
+            refK, refFt, refS = K_py, Ft_py, S_py
+            lblK, lblS = "K", "S"
+            ok_K  = np.allclose(refK, K_tmp, atol=atol, rtol=0)
+            ok_Ft = np.allclose(refFt, Ft_tmp, atol=atol, rtol=0)
+            ok_S  = np.allclose(refS, S_tmp, atol=atol, rtol=0)
+        else:
+            ok_K, ok_Ft, ok_S = True, True, True
+            lblK, lblS = "K", "S"
+
+        ok_P = np.allclose(P_py, P_tmp, atol=atol, rtol=0)
+
+        if ok_K and ok_Ft and ok_S and ok_P:
+            print("PASS")
+        else:
+            print("FAIL")
+            riccati_ok_all = False
+            if not ok_K and algo_id in (0, 2):
+                diff = np.abs(refK - K_tmp)
+                print(f"  {lblK:3s} max diff = {diff.max():.6e}  (max |{lblK}|={np.abs(refK).max():.4f})")
+            if not ok_Ft and algo_id in (0, 2):
+                diff = np.abs(refFt - Ft_tmp)
+                print(f"  Ft  max diff = {diff.max():.6e}  (max |Ft|={np.abs(refFt).max():.4f})")
+            if not ok_S and algo_id in (0, 2):
+                diff = np.abs(refS - S_tmp)
+                print(f"  {lblS:3s} max diff = {diff.max():.6e}  (max |{lblS}|={np.abs(refS).max():.4f})")
+            if not ok_P:
+                diff = np.abs(P_py - P_tmp)
+                print(f"  P   max diff = {diff.max():.6e}  (max |P|={np.abs(P_py).max():.4f})")
+
+        if algo_id == 0:
+            K_c, Ft_c, S_c = K_tmp, Ft_tmp, S_tmp
 
     # ─── LQR ──────────────────────────────────────────────────────────
     # Feed the SAME riccati output to both solvers for a fair comparison.
@@ -146,7 +185,7 @@ def main():
             print(f"  u max diff = {diff.max():.6e}  (max |u|={np.abs(u_py).max():.4f})")
 
     # ── summary ──────────────────────────────────────────────────────
-    passed = (ok_K and ok_Ft and ok_S and ok_x and ok_u)
+    passed = (riccati_ok_all and ok_x and ok_u)
     print("\n" + ("ALL TESTS PASSED" if passed else "SOME TESTS FAILED"))
     sys.exit(0 if passed else 1)
 

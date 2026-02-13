@@ -120,7 +120,7 @@ int main(int argc, char** argv) {
     init_riccati_ws(&ric_ws, A, B, Q, R, n, m, N);
 
     // As requested: run Riccati once to produce Ft/Kt/S used by LQR.
-    riccati_solve(&ric_ws);
+    riccati_solve_inv(&ric_ws);
 
     lqrws lqr_ws;
     init_lqrws(&lqr_ws, B, ric_ws.Ft, ric_ws.Kt, ric_ws.S,

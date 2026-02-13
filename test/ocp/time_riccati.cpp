@@ -23,7 +23,7 @@ int main(int argc, char** argv) {
     u64 n = 64;
     u64 m = 32;
     u64 nreps = 1ULL << 12;
-    void (*riccati_solver)(struct riccatiws*) = riccati_solve;
+    void (*riccati_solver)(struct riccatiws*) = riccati_solve_inv;
 
     for (int i = 1; i < argc; ++i) {
         string arg = argv[i];
@@ -40,11 +40,12 @@ int main(int argc, char** argv) {
             nreps = 1 << ((u64) stoull(argv[++i]));
         } else if (arg == "--id" && i + 1 < argc) {
             u64 id = (u64) stoull(argv[++i]);
-            if (id != 0 && id != 1) {
-                printf("Unknown identifier for riccati solver.\n");
+            if (id > 2) {
+                printf("Unknown identifier for riccati solver: %d.\n", (int) id);
                 exit(1);
             }
             if (id == 1) riccati_solver = riccati_solve_chol;
+            else if (id == 2) riccati_solver = riccati_solve_hybrid;
         }
         else {
             cerr << "Unknown argument: " << arg << "\n";

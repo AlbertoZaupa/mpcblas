@@ -106,7 +106,7 @@ time_lqr: test/ocp/time_lqr.cpp $(BUILD_DIR)/ocp/lqr.o $(BUILD_DIR)/ocp/riccati.
 	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
 
 # Rule 15: libocp shared library for OCP Python wrapper
-libocp: $(BUILD_DIR)/ocp/riccati.o $(BUILD_DIR)/ocp/lqr.o $(BUILD_DIR)/spdinv.o $(BUILD_DIR)/asm_spdinv.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/asm_fma_mv.o $(BUILD_DIR)/baselines.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/trsm.o $(BUILD_DIR)/intrins_cholesky.o $(BUILD_DIR)/misc.o $(BUILD_DIR)/asm_misc.o
+libocp: $(BUILD_DIR)/ocp/riccati.o $(BUILD_DIR)/ocp/lqr.o $(BUILD_DIR)/spdinv.o $(BUILD_DIR)/asm_spdinv.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/asm_fma_mv.o $(BUILD_DIR)/baselines.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/trsm.o $(BUILD_DIR)/intrins_cholesky.o $(BUILD_DIR)/misc.o $(BUILD_DIR)/asm_misc.o $(BUILD_DIR)/asm_syrk.o
 	@mkdir -p $(LIB_DIR)
 	$(CC) -shared -o $(LIB_DIR)/libocp.so $^
 
