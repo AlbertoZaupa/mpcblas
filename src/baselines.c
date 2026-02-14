@@ -107,6 +107,51 @@ void trsm_right_lower_t_reference(f32* B, f32* X, f32* L, u64 n, u64 m, u64 th) 
     }
 }
 
+// Solves L^T x = y, where L is lower triangular and stored in tiled format
+// with tile height th. For transpose handling we interpret memory as an
+// horizontal stacking of vertical tiles of L^T, each tile being n x th in
+// row-major order.
+//
+// Diagonal elements are assumed to store their inverse.
+//
+// This routine updates y in place during the blocked back-substitution.
+void trsv_lower_t_baseline(f32* y, f32* x, f32* L, u64 n, u64 th) {
+    if (n == 0 || th == 0) return;
+
+    u64 ntiles = n / th;
+
+    for (u64 b = ntiles; b-- > 0;) {
+        u64 start = b * th;
+
+        // One vertical tile-strip of L^T: dimensions n x th, row-major.
+        f32* strip = L + b * (n * th);
+        f32* x_local = x + start;
+
+        // Solve the diagonal th x th block (upper-triangular in L^T view).
+        for (i64 kk = (i64)th - 1; kk >= 0; --kk) {
+            u64 k = (u64)kk;
+            f32 acc = y[start + k];
+            f32* row_k = strip + (start + k) * th;
+
+            for (u64 j = k + 1; j < th; ++j) {
+                acc -= row_k[j] * x_local[j];
+            }
+
+            x_local[k] = acc * row_k[k];
+        }
+
+        // Update previous rows: y_top -= U_top * x_local
+        for (u64 r = 0; r < start; ++r) {
+            f32* row_r = strip + r * th;
+            f32 acc = y[r];
+            for (u64 j = 0; j < th; ++j) {
+                acc -= row_r[j] * x_local[j];
+            }
+            y[r] = acc;
+        }
+    }
+}
+
 // dst = U * U' where U is upper triangular (stored in TH-tiled format).
 // C[i,j] = sum_k U[i,k] * U[j,k]
 // U upper triangular: U[i,k] != 0 only when k >= i, U[j,k] != 0 only when k >= j.

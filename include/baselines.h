@@ -11,6 +11,7 @@ void fma_mv_n_baseline(f32* dst, f32* y, f32* A, f32* x, u64 rows, u64 cols, u64
 void spdinv_UUt_reference(f32* dst, f32* U, u64 n, u64 th);
 void spdinv_reference(f32* dst, f32* P, f32* tmp, u64 n, u64 th);
 void trsm_right_lower_t_reference(f32* B, f32* X, f32* L, u64 n, u64 m, u64 th);
+void trsv_lower_t_baseline(f32* y, f32* x, f32* L, u64 n, u64 th);
 void transpose_reference(f32* dst, f32* src, u64 nrows, u64 ncols, u64 th);
 
 #endif

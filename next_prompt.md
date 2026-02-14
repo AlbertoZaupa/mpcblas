@@ -1,8 +1,8 @@
 Before addressing what I am asking in this prompt, please have a careful read of README.md, which contains essential information about this project.
 
-I recently added a "time_invariant" version for all riccati and lqr solver routines, found in src/ocp/riccati.c and src/ocp/lqr.c. 
-In these versions we assume that matrices A and B are constant.
-I would like you to update the timing utilities to accept a --ti parameter that can either be 0 or 1 and that determines whether we will use the time invariant version of the code or not.
-You should also update test/ocp/test.py to test the new routines, which will probably involve changing the wrapper to also take a ti flag.
+I would like you to implement a triangular solve routine that solves systems of the form L'x = y, where L is a lower triangular fp32 matrix, stored in tiled format with TH=16. The routine should be implemented in avx2 assembly for the gcc linux platform (the platform you are currently running on). 
+The signature of the routine will be void trsv_lower_t(f32* y, f32* x, f32* L, u64 n). Note that L will be passed as input, rather than L', which is what we need. This implies that you should change your access pattern interpreting the memory referenced by L as an horizontal stacking of vertical tiles that make up L', with each tile stored in row major order and of dimensions nxTH.
 
-When you run the python script remember to use conda run -n osmpc python test/ocp/test.py, don't create new virtual environments.
+You should also create a baseline implementation of this routine, to be added to baselines.c, which takes the TH parameter as input, similarly to the other routines in that file. You will then create a utility similar to the ones found in the test folder, which allows checking correctness of the high performance implementation through the referenece implementation. This utility should also be used for timing the high performance version of the routine. It should accept parameters in a similar format as the other utilities, allowing the user to specify --th, which however for the moment should be restricted to 16.
+
+I am attaching below a starting point for your implementation. This implementation may need some fixes and may not be optimal, but it should be a decent starting point.
