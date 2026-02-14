@@ -572,23 +572,7 @@ fma_mv_n_th8:
 fma_mv_n_th8_r32:
     # New ABI:
     # rdi = dst, rsi = y, rdx = A, rcx = x, r8 = rows, r9 = cols
-    # Copy y -> dst when pointers differ, then remap to legacy ABI.
-    cmpq %rdi, %rsi
-    je .L_fma_mv_n_th8_r32_no_copy
-
-    xorq %rax, %rax
-.L_fma_mv_n_th8_r32_copy_loop:
-    vmovaps (%rsi, %rax, 4), %ymm15
-    vmovaps %ymm15, (%rdi, %rax, 4)
-    addq $8, %rax
-    cmpq %r8, %rax
-    jl .L_fma_mv_n_th8_r32_copy_loop
-
-.L_fma_mv_n_th8_r32_no_copy:
-    movq %rdx, %rsi
-    movq %rcx, %rdx
-    movq %r8, %rcx
-    movq %r9, %r8
+    # No pre-copy: accumulators are loaded from y and stored to dst.
 
     # 32 rows fixed (4 tiles)
     pushq %rbx
@@ -676,23 +660,7 @@ fma_mv_n_th8_r32:
 fma_mv_n_th8_r24:
     # New ABI:
     # rdi = dst, rsi = y, rdx = A, rcx = x, r8 = rows, r9 = cols
-    # Copy y -> dst when pointers differ, then remap to legacy ABI.
-    cmpq %rdi, %rsi
-    je .L_fma_mv_n_th8_r24_no_copy
-
-    xorq %rax, %rax
-.L_fma_mv_n_th8_r24_copy_loop:
-    vmovaps (%rsi, %rax, 4), %ymm15
-    vmovaps %ymm15, (%rdi, %rax, 4)
-    addq $8, %rax
-    cmpq %r8, %rax
-    jl .L_fma_mv_n_th8_r24_copy_loop
-
-.L_fma_mv_n_th8_r24_no_copy:
-    movq %rdx, %rsi
-    movq %rcx, %rdx
-    movq %r8, %rcx
-    movq %r9, %r8
+    # No pre-copy: accumulators are loaded from y and stored to dst.
 
     # 24 rows fixed (3 tiles)
     pushq %rbx
@@ -768,23 +736,7 @@ fma_mv_n_th8_r24:
 fma_mv_n_th8_r16:
     # New ABI:
     # rdi = dst, rsi = y, rdx = A, rcx = x, r8 = rows, r9 = cols
-    # Copy y -> dst when pointers differ, then remap to legacy ABI.
-    cmpq %rdi, %rsi
-    je .L_fma_mv_n_th8_r16_no_copy
-
-    xorq %rax, %rax
-.L_fma_mv_n_th8_r16_copy_loop:
-    vmovaps (%rsi, %rax, 4), %ymm15
-    vmovaps %ymm15, (%rdi, %rax, 4)
-    addq $8, %rax
-    cmpq %r8, %rax
-    jl .L_fma_mv_n_th8_r16_copy_loop
-
-.L_fma_mv_n_th8_r16_no_copy:
-    movq %rdx, %rsi
-    movq %rcx, %rdx
-    movq %r8, %rcx
-    movq %r9, %r8
+    # No pre-copy: accumulators are loaded from y and stored to dst.
 
     # 16 rows fixed (2 tiles)
     pushq %rbx

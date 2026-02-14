@@ -1,8 +1,12 @@
 Before addressing what I am asking in this prompt, please have a careful read of README.md, which contains essential information about this project.
 
-I would like you to implement a triangular solve routine that solves systems of the form L'x = y, where L is a lower triangular fp32 matrix, stored in tiled format with TH=16. The routine should be implemented in avx2 assembly for the gcc linux platform (the platform you are currently running on). 
-The signature of the routine will be void trsv_lower_t(f32* y, f32* x, f32* L, u64 n). Note that L will be passed as input, rather than L', which is what we need. This implies that you should change your access pattern interpreting the memory referenced by L as an horizontal stacking of vertical tiles that make up L', with each tile stored in row major order and of dimensions nxTH.
+I added the file "trsv_avx2_kernels.s" where you find an implementation of the two triangualar solve routines that solve Ly = b and L'x = y, where L is a lower triangular matrix stored in tiled format with TH=8.
+I would like you replace the current implementation of trsv_lower_t_th16 with an implementation analogous to the one outlined in that file, where however we take into account the different value of TH (note that however you can still think about the matrices as subdivided in 8x8 blocks).
+You should then implement "trsv_lower_n_th16" taking inspiration from the other routine provided in the file.
 
-You should also create a baseline implementation of this routine, to be added to baselines.c, which takes the TH parameter as input, similarly to the other routines in that file. You will then create a utility similar to the ones found in the test folder, which allows checking correctness of the high performance implementation through the referenece implementation. This utility should also be used for timing the high performance version of the routine. It should accept parameters in a similar format as the other utilities, allowing the user to specify --th, which however for the moment should be restricted to 16.
+Note that I would like you to move our trsv routines to a trsv.s file, instead of storing them in trsm.s. Modify the makefile accordingly.
 
-I am attaching below a starting point for your implementation. This implementation may need some fixes and may not be optimal, but it should be a decent starting point.
+Also, when you write the routines taking inspiration from the implementation provided, try to keep the coding style similar to the one of this codebase (ex. avoid relying on macros unless they are very convenient).
+Finally, you can also implement trsv_lower_n_th8 and trsv_lower_t_th8 relying on the implementations provided, but again slightly changing the coding style.
+
+You should rely on the build/trsv.out utility to check correctness, and you should allow --th to be either 16 or 8.

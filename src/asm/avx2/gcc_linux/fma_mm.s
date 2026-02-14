@@ -193,22 +193,7 @@ fma_mm_nt_8x8_th8:
 fma_mm_nt_16x4_th16:
     # New ABI:
     # rdi = dst, rsi = C, rdx = A, rcx = B, r8 = n, r9 = m, [rsp+8] = k
-    #
-    # Fast-path matches old in-place behaviour when dst == C.
-    cmpq %rdi, %rsi
-    je .L_fma_mm_nt_16x4_th16_no_copy
-
-    movq %r8, %rax
-    imulq %r9, %rax
-    xorq %r10, %r10
-.L_fma_mm_nt_16x4_th16_copy_loop:
-    vmovaps (%rsi, %r10, 4), %ymm15
-    vmovaps %ymm15, (%rdi, %r10, 4)
-    addq $8, %r10
-    cmpq %rax, %r10
-    jl .L_fma_mm_nt_16x4_th16_copy_loop
-
-.L_fma_mm_nt_16x4_th16_no_copy:
+    # No pre-copy: accumulators are loaded from C and stored to dst.
     pushq %r12
     pushq %r13
     pushq %r14
@@ -218,9 +203,8 @@ fma_mm_nt_16x4_th16:
     # rdi = dst, rsi = C, rdx = A, rcx = B, r8 = n, r9 = m, [rsp+8] = k
     subq $8, %rsp
 
-    # Save additive input pointer and remap args to legacy register roles.
-    # The kernel works in-place on dst (dst already equals C, or C was copied to dst).
-    movq %rdi, (%rsp)
+    # Save additive input pointer (C) and remap args to legacy register roles.
+    movq %rsi, (%rsp)
     movq %rdx, %rsi
     movq %rcx, %rdx
     movq %r8, %rcx

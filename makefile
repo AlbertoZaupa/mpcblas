@@ -81,7 +81,7 @@ trsm: test/trsm.cpp $(BUILD_DIR)/trsm.o $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/uti
 	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
 
 # Rule 9b: trsv (L' x = y benchmark)
-trsv: test/trsv.cpp $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/asm_fma_mv.o $(BUILD_DIR)/baselines.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/misc.o
+trsv: test/trsv.cpp $(BUILD_DIR)/asm_trsv.o $(BUILD_DIR)/baselines.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/misc.o
 	@mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
 

@@ -6,13 +6,26 @@
 
 using namespace std;
 
+using trsv_kernel_t = void (*)(f32*, f32*, f32*, u64);
+
+static void trsv_lower_n_reference(f32* y, f32* x, f32* L, u64 n, u64 th) {
+    for (u64 i = 0; i < n; ++i) {
+        f32 acc = y[i];
+        for (u64 j = 0; j < i; ++j) {
+            acc -= L[to_tiled_idx(th, n, i, j)] * x[j];
+        }
+        x[i] = acc * L[to_tiled_idx(th, n, i, i)];
+    }
+}
+
 void printUsage(const char* progName) {
     std::cout << "Usage: " << progName << " [options]\n"
               << "Options:\n"
               << "  --n <uint>      (log2 of) vector size\n"
               << "  --nreps <uint>  (log2 of) number of repetitions for timing\n"
               << "  --check <0/1>   Enable correctness check (0=off, 1=on)\n"
-              << "  --th <uint>     Tile height (only 16 right now)\n"
+              << "  --op <t/n>      Solve L' x = y (t) or L x = y (n)\n"
+              << "  --th <uint>     Tile height (8 or 16)\n"
               << "  --help          Show this message\n";
 }
 
@@ -20,6 +33,7 @@ int main(int argc, char** argv) {
     u64 n = 64;
     u64 nreps = 1 << 20;
     u64 th = 16;
+    char op = 't';
     bool check_correctness = true;
 
     for (int i = 1; i < argc; ++i) {
@@ -33,6 +47,16 @@ int main(int argc, char** argv) {
             if (i + 1 < argc) nreps = 1ULL << std::stoi(argv[++i]);
         } else if (arg == "--check") {
             if (i + 1 < argc) check_correctness = std::stoi(argv[++i]) != 0;
+        } else if (arg == "--op") {
+            if (i + 1 < argc) {
+                std::string mode = argv[++i];
+                if (mode == "t" || mode == "T") op = 't';
+                else if (mode == "n" || mode == "N") op = 'n';
+                else {
+                    std::cerr << "Error: --op must be either 't' or 'n'.\n";
+                    return 1;
+                }
+            }
         } else if (arg == "--th") {
             if (i + 1 < argc) th = (u64) std::stoi(argv[++i]);
         } else {
@@ -42,11 +66,21 @@ int main(int argc, char** argv) {
         }
     }
 
-    std::cout << "Running TRSV Lower^T Benchmark (L' x = y)\n";
-    std::cout << "n = " << n << ", nreps = " << nreps << ", th = " << th << "\n";
+    trsv_kernel_t trsv_kernel = nullptr;
+    if (th == 16 && op == 't') trsv_kernel = trsv_lower_t_th16;
+    else if (th == 8 && op == 't') trsv_kernel = trsv_lower_t_th8;
+    else if (th == 16 && op == 'n') trsv_kernel = trsv_lower_n_th16;
+    else if (th == 8 && op == 'n') trsv_kernel = trsv_lower_n_th8;
 
-    if (th != 16) {
-        std::cerr << "Error: Only TH=16 is supported right now.\n";
+    std::cout << "Running TRSV Benchmark (" << (op == 't' ? "L' x = y" : "L x = y") << ")\n";
+    std::cout << "n = " << n << ", nreps = " << nreps << ", th = " << th << ", op = " << op << "\n";
+
+    if (th != 16 && th != 8) {
+        std::cerr << "Error: TH must be either 8 or 16.\n";
+        return 1;
+    }
+    if (trsv_kernel == nullptr) {
+        std::cerr << "Error: unsupported (th, op) combination.\n";
         return 1;
     }
     if (n % th != 0) {
@@ -90,11 +124,12 @@ int main(int argc, char** argv) {
 
         memcpy(y_ref, y0, n * sizeof(f32));
         memset(x_ref, 0, n * sizeof(f32));
-        trsv_lower_t_baseline(y_ref, x_ref, L, n, th);
+        if (op == 't') trsv_lower_t_baseline(y_ref, x_ref, L, n, th);
+        else trsv_lower_n_reference(y_ref, x_ref, L, n, th);
 
         memcpy(y_work, y0, n * sizeof(f32));
         memset(x, 0, n * sizeof(f32));
-        trsv_lower_t(y_work, x, L, n);
+        trsv_kernel(y_work, x, L, n);
 
         i32 mismatch_idx;
         if ((mismatch_idx = equal_within_tol(x_ref, x, n)) >= 0) {
@@ -113,11 +148,11 @@ int main(int argc, char** argv) {
     // Warmup
     memcpy(y_work, y0, n * sizeof(f32));
     memset(x, 0, n * sizeof(f32));
-    trsv_lower_t(y_work, x, L, n);
+    trsv_kernel(y_work, x, L, n);
 
     auto start = chrono::high_resolution_clock::now();
     for (u64 r = 0; r < nreps; ++r) {
-        trsv_lower_t(y_work, x, L, n);
+        trsv_kernel(y_work, x, L, n);
     }
     auto end = chrono::high_resolution_clock::now();
 

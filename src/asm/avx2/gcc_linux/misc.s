@@ -513,67 +513,44 @@ add_32:
     .p2align 5
 
 transpose_th16:
-    pushq %r12
-    pushq %r13
-    pushq %r14
-    pushq %r15
-    pushq %rbx
-    pushq %rbp
-
-    # Save arguments
-    movq %rdi, %r12             # r12 = dst
-    movq %rsi, %r13             # r13 = src
-    movq %rdx, %r14             # r14 = nrows
-    movq %rcx, %r15             # r15 = ncols
+    # rdi = dst base, rsi = src base, rdx = nrows, rcx = ncols
 
     # Compute strides
-    # src_tile_stride = ncols * 64
-    movq %rcx, %rax
-    shlq $6, %rax
-    movq %rax, %rbx             # rbx = src_tile_stride
+    # r8 = src_tile_stride = ncols * 64
+    movq %rcx, %r8
+    shlq $6, %r8
 
-    # dst_tile_stride = nrows * 64
-    movq %rdx, %rax
-    shlq $6, %rax
-    movq %rax, %rbp             # rbp = dst_tile_stride
+    # r9 = dst_tile_stride = nrows * 64
+    movq %rdx, %r9
+    shlq $6, %r9
 
-    # n_tile_rows = nrows / 16
-    movq %r14, %r8
-    shrq $4, %r8                # r8 = n_tile_rows
+    # Tile counts
+    # r10 = n_tile_rows = nrows / 16
+    movq %rdx, %r10
+    shrq $4, %r10
 
-    # n_tile_cols = ncols / 16
-    movq %r15, %r9
-    shrq $4, %r9                # r9 = n_tile_cols
+    # r11 = n_tile_cols = ncols / 16
+    movq %rcx, %r11
+    shrq $4, %r11
 
-    # Outer loop: bi = 0 .. n_tile_rows-1
-    xorq %r10, %r10             # r10 = bi
+    # Running bases for current tile-row / tile-column block
+    # rsi = src_row_base, rdx = dst_col_base
+    movq %rdi, %rdx
 
 .Lloop_bi:
-    cmpq %r8, %r10
-    jge .Ldone
+    testq %r10, %r10
+    jz .Ldone
 
-    # Inner loop: bj = 0 .. n_tile_cols-1
-    xorq %r11, %r11             # r11 = bj
+    # Inner loop over column tiles
+    # src_ptr starts at src_row_base and advances by 1024 bytes per tile.
+    # dst_ptr starts at dst_col_base and advances by dst_tile_stride per tile.
+    movq %r11, %rcx             # rcx = remaining tile columns
+    movq %rsi, %rax             # rax = src_ptr
+    movq %rdx, %rdi             # rdi = dst_ptr
 
 .Lloop_bj:
-    cmpq %r9, %r11
-    jge .Lnext_bi
-
-    # Compute src_ptr = src + bi * src_tile_stride + bj * 1024
-    movq %r10, %rax
-    imulq %rbx, %rax            # bi * src_tile_stride
-    movq %r11, %rcx
-    shlq $10, %rcx              # bj * 1024
-    addq %r13, %rax
-    addq %rcx, %rax             # rax = src_ptr
-
-    # Compute dst_ptr = dst + bj * dst_tile_stride + bi * 1024
-    movq %r11, %rdi
-    imulq %rbp, %rdi            # bj * dst_tile_stride
-    movq %r10, %rcx
-    shlq $10, %rcx              # bi * 1024
-    addq %r12, %rdi
-    addq %rcx, %rdi             # rdi = dst_ptr
+    testq %rcx, %rcx
+    jz .Lnext_bi
 
     # ================================================================
     # Transpose 16x16 block, decomposed as four 8x8 sub-transposes.
@@ -767,20 +744,18 @@ transpose_th16:
     vmovaps %ymm15, 992(%rdi)
 
     # ---- Next column tile ----
-    incq %r11
+    addq $1024, %rax
+    addq %r9, %rdi
+    decq %rcx
     jmp .Lloop_bj
 
 .Lnext_bi:
-    incq %r10
+    addq %r8, %rsi
+    addq $1024, %rdx
+    decq %r10
     jmp .Lloop_bi
 
 .Ldone:
-    popq %rbp
-    popq %rbx
-    popq %r15
-    popq %r14
-    popq %r13
-    popq %r12
     vzeroupper
     ret
 
