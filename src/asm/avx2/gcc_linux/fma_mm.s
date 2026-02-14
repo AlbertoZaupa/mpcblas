@@ -209,15 +209,6 @@ fma_mm_nt_16x4_th16:
     jl .L_fma_mm_nt_16x4_th16_copy_loop
 
 .L_fma_mm_nt_16x4_th16_no_copy:
-    # Remap to old ABI expected by the existing kernel body:
-    # rdi = C(dst), rsi = A, rdx = B, rcx = n, r8 = m, r9 = k
-    movq %r9, %r11
-    movq 8(%rsp), %r9
-    movq %rdx, %rsi
-    movq %rcx, %rdx
-    movq %r8, %rcx
-    movq %r11, %r8
-
     pushq %r12
     pushq %r13
     pushq %r14
@@ -227,8 +218,9 @@ fma_mm_nt_16x4_th16:
     # rdi = dst, rsi = C, rdx = A, rcx = B, r8 = n, r9 = m, [rsp+8] = k
     subq $8, %rsp
 
-    # Save additive input pointer and remap args to legacy register roles
-    movq %rsi, (%rsp)
+    # Save additive input pointer and remap args to legacy register roles.
+    # The kernel works in-place on dst (dst already equals C, or C was copied to dst).
+    movq %rdi, (%rsp)
     movq %rdx, %rsi
     movq %rcx, %rdx
     movq %r8, %rcx
