@@ -2,13 +2,32 @@
 #include <misc.h>
 #include <ocp/riccati.h>
 
+#if defined(__x86_64__) || defined(__i386__)
+#include <immintrin.h>
+static inline void enable_ftz_daz(void) {
+    _MM_SET_FLUSH_ZERO_MODE(_MM_FLUSH_ZERO_ON);
+    _MM_SET_DENORMALS_ZERO_MODE(_MM_DENORMALS_ZERO_ON);
+}
+#elif defined(__aarch64__)
+static inline void enable_ftz_daz(void) {
+    uint64_t fpcr;
+    __asm__ volatile("mrs %0, fpcr" : "=r"(fpcr));
+    fpcr |= (1ULL << 24); // FZ: flush single/double-precision subnormals to zero
+    fpcr |= (1ULL << 19); // FZ16: flush half-precision subnormals to zero
+    __asm__ volatile("msr fpcr, %0" :: "r"(fpcr));
+    __asm__ volatile("isb");
+}
+#else
+static inline void enable_ftz_daz(void) {}
+#endif
+
 void init_riccati_ws(struct riccatiws* ws, f32* A, f32* B,
                     f32* Q, f32* R, u64 n, u64 m, u64 N)
 {
     ws->N = N;
     ws->n = n;
     ws->m = m;
-    u64 n_f32s = 3 * N * n * m + // B, Bt, Kt
+    u64 n_f32s = 3 * N * n * m + // B, Bt, K
         2 * N * n * n + // Ft, Q
         2 * N * m * m + // S, R
         4 * n * n; // tmp1, tmp2, tmp3, zeros
@@ -39,7 +58,21 @@ void riccati_ws_dealloc(struct riccatiws* ws) {
     mempool_free(&ws->pool); 
 }
 
-void riccati_solve(struct riccatiws* ws) {
+/*
+Recall the Riccati:
+P[k] = Q[k] + A[k]' P[k+1] A[k] - 
+       A[k]' P[k+1] B[k] (R[k] + B[k]' P[k+1] B[k])⁻1 B[k]' P[k] A[k]
+where P[N] = Q[N]
+
+Defining:
+S[k] = - (R[k] + B[k]' P[k+1] B[k])⁻1
+K[k] = - S[k] B[k]' P[k] A[k]
+Ft[k] = (A[k] + B[k] K[k])'
+=> P[k] = Q[k] + A[k]' P[k+1] F[k]
+*/
+void riccati_solve_inv(struct riccatiws* ws) {
+    enable_ftz_daz();
+
     u64 n = ws->n;
     u64 m = ws->m;
     u64 N = ws->N;
@@ -58,12 +91,12 @@ void riccati_solve(struct riccatiws* ws) {
     for (i64 t = N-1; t>=1; t--) {
         fma_mm_nt_16x4_th16(tmp1, zeros, Bt + t*n*m, Q + t*n*n, m, n, n);
         fma_mm_nt_16x4_th16(tmp2, zeros, Ft + t*n*n, Q + t*n*n, n, n, n);
-        fma_mm_nt_16x4_th16(tmp3, R + t*m*m, tmp1, Bt + t*n*m, m, n, m);
+        fma_mm_nt_16x4_th16(tmp3, R + t*m*m, tmp1, Bt + t*n*m, m, m, n);
         spdinv_th16(S + t*m*m, tmp3, m);
         scalar_multiply_64(S + t*m*m, -1.0f, m*m);
-        fma_mm_nt_16x4_th16(tmp3, zeros, S + t*m*m, B + t*n*m, m, m, n);
-        fma_mm_nt_16x4_th16(Kt + t*n*m, zeros, tmp2, tmp3, n, n, m);
-        fma_mm_nt_16x4_th16(Ft + t*n*n, Ft + t*n*n, Kt + t*n*m, B + t*n*m, n, m, n);
+        fma_mm_nt_16x4_th16(tmp3, zeros, S + t*m*m, B + t*n*m, m, n, m);
+        fma_mm_nt_16x4_th16(Kt + t*n*m, zeros, tmp2, tmp3, n, m, n);
+        fma_mm_nt_16x4_th16(Ft + t*n*n, Ft + t*n*n, Kt + t*n*m, B + t*n*m, n, n, m);
         fma_mm_nt_16x4_th16(Q + (t-1)*n*n, Q + (t-1)*n*n, tmp2, Ft + t*n*n, n, n, n);
         transpose_th16(tmp2, Q + (t-1)*n*n, n, n);
         axpy_32(tmp2, Q + (t-1)*n*n, 0.5, 0.5, n*n);
@@ -71,9 +104,268 @@ void riccati_solve(struct riccatiws* ws) {
 
     fma_mm_nt_16x4_th16(tmp1, zeros, Bt, Q, m, n, n);
     fma_mm_nt_16x4_th16(tmp2, zeros, Ft, Q, n, n, n);
-    fma_mm_nt_16x4_th16(tmp3, R, tmp1, Bt, m, n, m);
+    fma_mm_nt_16x4_th16(tmp3, R, tmp1, Bt, m, m, n);
     spdinv_th16(S, tmp3, m);
     scalar_multiply_64(S, -1.0f, m*m);
-    fma_mm_nt_16x4_th16(tmp3, zeros, S, B, m, m, n);
-    fma_mm_nt_16x4_th16(Kt, zeros, tmp2, tmp3, n, n, m);
+    fma_mm_nt_16x4_th16(tmp3, zeros, S, B, m, n, m);
+    fma_mm_nt_16x4_th16(Kt, zeros, tmp2, tmp3, n, m, n);
+    fma_mm_nt_16x4_th16(Ft, Ft, Kt, B, n, n, m);
+}
+
+void riccati_solve_inv_time_invariant(struct riccatiws* ws) {
+    enable_ftz_daz();
+
+    u64 n = ws->n;
+    u64 m = ws->m;
+    u64 N = ws->N;
+    f32* Bt = ws->Bt;
+    f32* B = ws->B;
+    f32* Ft = ws->Ft;
+    f32* S = ws->S;
+    f32* Kt = ws->Kt;
+    f32* tmp1 = ws->tmp1;
+    f32* tmp2 = ws->tmp2;
+    f32* tmp3 = ws->tmp3;
+    f32* zeros = ws->zeros;
+    f32* R = ws->R;
+    f32* Q = ws->Q;
+
+    for (i64 t = N-1; t>=1; t--) {
+        fma_mm_nt_16x4_th16(tmp1, zeros, Bt, Q + t*n*n, m, n, n);
+        fma_mm_nt_16x4_th16(tmp2, zeros, Ft + t*n*n, Q + t*n*n, n, n, n);
+        fma_mm_nt_16x4_th16(tmp3, R + t*m*m, tmp1, Bt + t*n*m, m, m, n);
+        spdinv_th16(S + t*m*m, tmp3, m);
+        scalar_multiply_64(S + t*m*m, -1.0f, m*m);
+        fma_mm_nt_16x4_th16(tmp3, zeros, S + t*m*m, B, m, n, m);
+        fma_mm_nt_16x4_th16(Kt + t*n*m, zeros, tmp2, tmp3, n, m, n);
+        fma_mm_nt_16x4_th16(Ft + t*n*n, Ft + t*n*n, Kt + t*n*m, B, n, n, m);
+        fma_mm_nt_16x4_th16(Q + (t-1)*n*n, Q + (t-1)*n*n, tmp2, Ft + t*n*n, n, n, n);
+        transpose_th16(tmp2, Q + (t-1)*n*n, n, n);
+        axpy_32(tmp2, Q + (t-1)*n*n, 0.5, 0.5, n*n);
+    }
+
+    fma_mm_nt_16x4_th16(tmp1, zeros, Bt, Q, m, n, n);
+    fma_mm_nt_16x4_th16(tmp2, zeros, Ft, Q, n, n, n);
+    fma_mm_nt_16x4_th16(tmp3, R, tmp1, Bt, m, m, n);
+    spdinv_th16(S, tmp3, m);
+    scalar_multiply_64(S, -1.0f, m*m);
+    fma_mm_nt_16x4_th16(tmp3, zeros, S, B, m, n, m);
+    fma_mm_nt_16x4_th16(Kt, zeros, tmp2, tmp3, n, m, n);
+    fma_mm_nt_16x4_th16(Ft, Ft, Kt, B, n, n, m);
+}
+
+/*
+We define:
+Lam[k] = chol(R[k] + B[k]' P[k+1] B[k])
+L[k] = A[k]' P[k+1] B[k] Lam[k]⁻1
+=> P[k] = Q[k] + A[k]' P[k+1] A[k] - L[k] L[k]'
+
+Ops:
+tmp1 = 0 + A[k]' P[k+1]
+tmp2 = 0 + B[k]' P[k+1]
+tmp3 = R[k] + tmp2 B[k]
+Lam[k] = chol(tmp3)
+tmp3 = 0 + tmp1 B[k]
+L[k] = tmp3 Lam[k]⁻1
+tmp2 = Q[k] + tmp1 A[k]
+P[k] = tmp2 - L[k] L[k]'
+*/
+
+void riccati_solve_chol(struct riccatiws* ws) {
+    enable_ftz_daz();
+
+    // Reusing riccatiws for now, just renaming fields.
+    u64 N = ws->N;
+    u64 n = ws->n;
+    u64 m = ws->m;
+    f32* Q = ws->Q;
+    f32* R = ws->R;
+    f32* At = ws->Ft;
+    f32* B = ws->B;
+    f32* Bt = ws->Bt;
+    f32* Lam = ws->S;
+    f32* L = ws->Kt;
+    f32* tmp1 = ws->tmp1;
+    f32* tmp2 = ws->tmp2;
+    f32* tmp3 = ws->tmp3;
+    f32* zeros = ws->zeros;
+
+    for (i32 t = N-1; t>=1; t--) {
+        fma_mm_nt_16x4_th16(tmp1, zeros, At + t*n*n, Q + t*n*n, n, n, n);
+        fma_mm_nt_16x4_th16(tmp2, zeros, Bt + t*n*m, Q + t*n*n, m, n, n);
+        fma_mm_nt_16x4_th16(tmp3, R + t*m*m, tmp2, Bt + t*n*m, m, m, n);
+        cholesky_th16(Lam + t*m*m, tmp3, m);
+        fma_mm_nt_16x4_th16(L + t*n*m, zeros, tmp1, Bt + t*n*m, n, m, n);
+        trsm_right_lower_t_th16(L + t*n*m, L + t*n*m, Lam + t*m*m, n, m);
+        fma_mm_nt_16x4_th16(Q + (t-1)*n*n, Q + (t-1)*n*n, tmp1, At + t*n*n, n, n, n);
+        syrk_nt_16x4_th16(Q + (t-1)*n*n, Q + (t-1)*n*n, L + t*n*m, n, m);
+        transpose_th16(tmp2, Q + (t-1)*n*n, n, n);
+        axpy_32(tmp2, Q + (t-1)*n*n, 0.5, 0.5, n*n);
+    }
+
+    fma_mm_nt_16x4_th16(tmp1, zeros, At, Q, n, n, n);
+    fma_mm_nt_16x4_th16(tmp2, zeros, Bt, Q, m, n, n);
+    fma_mm_nt_16x4_th16(tmp3, R, tmp2, Bt, m, m, n);
+    cholesky_th16(Lam, tmp3, m);
+    fma_mm_nt_16x4_th16(L, zeros, tmp1, Bt, n, m, n);
+    trsm_right_lower_t_th16(L, L, Lam, n, m);
+}
+
+void riccati_solve_chol_time_invariant(struct riccatiws* ws) {
+    enable_ftz_daz();
+
+    // Reusing riccatiws for now, just renaming fields.
+    u64 N = ws->N;
+    u64 n = ws->n;
+    u64 m = ws->m;
+    f32* Q = ws->Q;
+    f32* R = ws->R;
+    f32* At = ws->Ft;
+    f32* B = ws->B;
+    f32* Bt = ws->Bt;
+    f32* Lam = ws->S;
+    f32* L = ws->Kt;
+    f32* tmp1 = ws->tmp1;
+    f32* tmp2 = ws->tmp2;
+    f32* tmp3 = ws->tmp3;
+    f32* zeros = ws->zeros;
+
+    for (i32 t = N-1; t>=1; t--) {
+        fma_mm_nt_16x4_th16(tmp1, zeros, At, Q + t*n*n, n, n, n);
+        fma_mm_nt_16x4_th16(tmp2, zeros, Bt, Q + t*n*n, m, n, n);
+        fma_mm_nt_16x4_th16(tmp3, R + t*m*m, tmp2, Bt, m, m, n);
+        cholesky_th16(Lam + t*m*m, tmp3, m);
+        fma_mm_nt_16x4_th16(L + t*n*m, zeros, tmp1, Bt, n, m, n);
+        trsm_right_lower_t_th16(L + t*n*m, L + t*n*m, Lam + t*m*m, n, m);
+        fma_mm_nt_16x4_th16(Q + (t-1)*n*n, Q + (t-1)*n*n, tmp1, At, n, n, n);
+        syrk_nt_16x4_th16(Q + (t-1)*n*n, Q + (t-1)*n*n, L + t*n*m, n, m);
+        transpose_th16(tmp2, Q + (t-1)*n*n, n, n);
+        axpy_32(tmp2, Q + (t-1)*n*n, 0.5, 0.5, n*n);
+    }
+
+    fma_mm_nt_16x4_th16(tmp1, zeros, At, Q, n, n, n);
+    fma_mm_nt_16x4_th16(tmp2, zeros, Bt, Q, m, n, n);
+    fma_mm_nt_16x4_th16(tmp3, R, tmp2, Bt, m, m, n);
+    cholesky_th16(Lam, tmp3, m);
+    fma_mm_nt_16x4_th16(L, zeros, tmp1, Bt, n, m, n);
+    trsm_right_lower_t_th16(L, L, Lam, n, m);
+}
+
+/*
+Same overall algorithm as riccati_solve_chol, with the only
+difference being that here we want to output
+S[k] = - (R[k] + B[k]' P[k+1] B[k])⁻1
+K[k]' = - A[k]' P[k+1] B[k] (R[k] + B[k]' P[k+1] B[k])⁻1
+Differently from riccati_solve_inv, we won't compute (A[k] - B[k]K[k])'.
+
+We must perform some extra computation compared to riccati_solve_inv. 
+Specifically, we first compute (Lam[k]')⁻1, and then we obtain:
+K[k]' = - L[k] ((Lam[k]')⁻1)'
+we then compute S[k] = - (Lam[k]')⁻1 ((Lam[k]')⁻1)'
+*/
+
+void riccati_solve_hybrid(struct riccatiws* ws) {
+    enable_ftz_daz();
+
+    u64 N = ws->N;
+    u64 n = ws->n;
+    u64 m = ws->m;
+    f32* Q = ws->Q;
+    f32* R = ws->R;
+    f32* At = ws->Ft;
+    f32* B = ws->B;
+    f32* Bt = ws->Bt;
+    f32* S = ws->S;
+    f32* Kt = ws->Kt;
+    f32* tmp1 = ws->tmp1;
+    f32* tmp2 = ws->tmp2;
+    f32* tmp3 = ws->tmp3;
+    f32* zeros = ws->zeros;
+
+    for (i32 t = N-1; t>=1; t--) {
+        fma_mm_nt_16x4_th16(tmp1, zeros, At + t*n*n, Q + t*n*n, n, n, n);
+        fma_mm_nt_16x4_th16(tmp2, zeros, Bt + t*n*m, Q + t*n*n, m, n, n);
+        fma_mm_nt_16x4_th16(tmp3, R + t*m*m, tmp2, Bt + t*n*m, m, m, n);
+        cholesky_th16(S + t*m*m, tmp3, m);
+        fma_mm_nt_16x4_th16(tmp3, zeros, tmp1, Bt + t*n*m, n, m, n);
+        trsm_right_lower_t_th16(tmp3, tmp3, S + t*m*m, n, m);
+        fma_mm_nt_16x4_th16(Q + (t-1)*n*n, Q + (t-1)*n*n, tmp1, At + t*n*n, n, n, n);
+        syrk_nt_16x4_th16(Q + (t-1)*n*n, Q + (t-1)*n*n, tmp3, n, m);
+        transpose_th16(tmp2, Q + (t-1)*n*n, n, n);
+        axpy_32(tmp2, Q + (t-1)*n*n, 0.5, 0.5, n*n);
+        
+        materialize_identity_th16(tmp2, m);
+        trsm_right_lower_t_th16(tmp2, tmp2, S + t*m*m, m, m);
+        scalar_multiply_64(tmp2, -1.0f, m*m);
+        fma_mm_nt_16x4_th16(Kt + t*n*m, zeros, tmp3, tmp2, n, m, m);
+        spdinv_UUt_kernel_th16(S + t*m*m, tmp2, m);
+        scalar_multiply_64(S + t*m*m, -1.0f, m*m);
+    }
+
+    fma_mm_nt_16x4_th16(tmp1, zeros, At, Q, n, n, n);
+    fma_mm_nt_16x4_th16(tmp2, zeros, Bt, Q, m, n, n);
+    fma_mm_nt_16x4_th16(tmp3, R, tmp2, Bt, m, m, n);
+    cholesky_th16(S, tmp3, m);
+    fma_mm_nt_16x4_th16(tmp3, zeros, tmp1, Bt, n, m, n);
+    trsm_right_lower_t_th16(tmp3, tmp3, S, n, m);
+    
+    materialize_identity_th16(tmp2, m);
+    trsm_right_lower_t_th16(tmp2, tmp2, S, m, m);
+    scalar_multiply_64(tmp2, -1.0f, m*m);
+    fma_mm_nt_16x4_th16(Kt, zeros, tmp3, tmp2, n, m, m);
+    spdinv_UUt_kernel_th16(S, tmp2, m);
+    scalar_multiply_64(S, -1.0f, m*m);
+}
+
+void riccati_solve_hybrid_time_invariant(struct riccatiws* ws) {
+    enable_ftz_daz();
+
+    u64 N = ws->N;
+    u64 n = ws->n;
+    u64 m = ws->m;
+    f32* Q = ws->Q;
+    f32* R = ws->R;
+    f32* At = ws->Ft;
+    f32* B = ws->B;
+    f32* Bt = ws->Bt;
+    f32* S = ws->S;
+    f32* Kt = ws->Kt;
+    f32* tmp1 = ws->tmp1;
+    f32* tmp2 = ws->tmp2;
+    f32* tmp3 = ws->tmp3;
+    f32* zeros = ws->zeros;
+
+    for (i32 t = N-1; t>=1; t--) {
+        fma_mm_nt_16x4_th16(tmp1, zeros, At, Q + t*n*n, n, n, n);
+        fma_mm_nt_16x4_th16(tmp2, zeros, Bt, Q + t*n*n, m, n, n);
+        fma_mm_nt_16x4_th16(tmp3, R + t*m*m, tmp2, Bt, m, m, n);
+        cholesky_th16(S + t*m*m, tmp3, m);
+        fma_mm_nt_16x4_th16(tmp3, zeros, tmp1, Bt, n, m, n);
+        trsm_right_lower_t_th16(tmp3, tmp3, S + t*m*m, n, m);
+        fma_mm_nt_16x4_th16(Q + (t-1)*n*n, Q + (t-1)*n*n, tmp1, At, n, n, n);
+        syrk_nt_16x4_th16(Q + (t-1)*n*n, Q + (t-1)*n*n, tmp3, n, m);
+        transpose_th16(tmp2, Q + (t-1)*n*n, n, n);
+        axpy_32(tmp2, Q + (t-1)*n*n, 0.5, 0.5, n*n);
+        
+        materialize_identity_th16(tmp2, m);
+        trsm_right_lower_t_th16(tmp2, tmp2, S + t*m*m, m, m);
+        scalar_multiply_64(tmp2, -1.0f, m*m);
+        fma_mm_nt_16x4_th16(Kt + t*n*m, zeros, tmp3, tmp2, n, m, m);
+        spdinv_UUt_kernel_th16(S + t*m*m, tmp2, m);
+        scalar_multiply_64(S + t*m*m, -1.0f, m*m);
+    }
+
+    fma_mm_nt_16x4_th16(tmp1, zeros, At, Q, n, n, n);
+    fma_mm_nt_16x4_th16(tmp2, zeros, Bt, Q, m, n, n);
+    fma_mm_nt_16x4_th16(tmp3, R, tmp2, Bt, m, m, n);
+    cholesky_th16(S, tmp3, m);
+    fma_mm_nt_16x4_th16(tmp3, zeros, tmp1, Bt, n, m, n);
+    trsm_right_lower_t_th16(tmp3, tmp3, S, n, m);
+    
+    materialize_identity_th16(tmp2, m);
+    trsm_right_lower_t_th16(tmp2, tmp2, S, m, m);
+    scalar_multiply_64(tmp2, -1.0f, m*m);
+    fma_mm_nt_16x4_th16(Kt, zeros, tmp3, tmp2, n, m, m);
+    spdinv_UUt_kernel_th16(S, tmp2, m);
+    scalar_multiply_64(S, -1.0f, m*m);
 }
