@@ -93,7 +93,7 @@ L_Cloop_t:
     cmp x12, x3        
     b.ne L_Cloop_t
 
-    // Reduction
+    // Reduction (8 outputs)
     fadd v0.4s, v0.4s, v1.4s
     fadd v2.4s, v2.4s, v3.4s
     fadd v4.4s, v4.4s, v5.4s

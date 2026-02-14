@@ -133,7 +133,7 @@ int main(int argc, char** argv) {
     for (u64 r = 0; r < nreps; ++r) riccati_solver(&ws);
     auto end = chrono::high_resolution_clock::now();
 
-    f64 total_ns = chrono::duration<f64, nano>(end - start).count();
+    f64 total_ns = chrono::duration<f64, micro>(end - start).count() * 1e3;
     f64 avg_ns = total_ns / (f64) nreps;
 
     cout << "Average time: " << avg_ns / 1e3 << " us\n";

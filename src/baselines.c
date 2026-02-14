@@ -8,12 +8,11 @@ void fma_mv_n_baseline(f32* dst, f32* y, f32* A, f32* x, u64 rows, u64 cols, u64
     for (u64 i = 0; i < rows; i++) dst[i] = y[i];
     // Iterate over vertical tiles
     for (u64 r = 0; r < rows; r += tile_height) {
-        u64 tile_offset = r * cols; // (r / TH) * (TH * cols)
-        
+        u64 tile_offset = r * cols;
+
         for (u64 c = 0; c < cols; c++) {
             for (u64 tr = 0; tr < tile_height; tr++) {
                 u64 i = r + tr;
-                // check bounds if rows not multiple of tile_height (implied multiple however)
                 if (i < rows) {
                     dst[i] += A[tile_offset + c * tile_height + tr] * x[c];
                 }
@@ -30,7 +29,7 @@ void fma_mv_t_baseline(f32* dst, f32* y, f32* A, f32* x, u64 rows, u64 cols, u64
     // Iterate over vertical tiles
     for (u64 r = 0; r < rows; r += tile_height) {
         u64 tile_offset = r * cols;
-        
+
         for (u64 c = 0; c < cols; c++) {
             for (u64 tr = 0; tr < tile_height; tr++) {
                 u64 i = r + tr;
