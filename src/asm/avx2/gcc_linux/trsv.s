@@ -14,8 +14,7 @@
     .type trsv_lower_t_th16, @function
 
     .macro TRSV16_DIAG_STEP_16 k
-        vmovss ((\k)*4)(%rcx), %xmm0
-        vmulss .Lminus_one(%rip), %xmm0, %xmm0
+        vmovss ((\k)*4)(%rdx), %xmm0
         .set __j, (\k)+1
         .rept 16-((\k)+1)
             vmovss ((\k)*64 + (__j)*4)(%r11), %xmm1
@@ -42,6 +41,511 @@
         vmovss %xmm0, ((\k)*4)(%rdx)
     .endm
 
+    .macro TRSV16_BRIDGE_PAIR row0, row1, yoff0, yoff1
+        vmovups (32 + (\row0)*64)(%r11), %ymm9
+        vmovups (32 + (\row1)*64)(%r11), %ymm12
+        vmulps %ymm8, %ymm9, %ymm10
+        vmulps %ymm8, %ymm12, %ymm13
+
+        vhaddps %ymm10, %ymm10, %ymm10
+        vhaddps %ymm13, %ymm13, %ymm13
+        vhaddps %ymm10, %ymm10, %ymm10
+        vhaddps %ymm13, %ymm13, %ymm13
+        vextractf128 $1, %ymm10, %xmm11
+        vextractf128 $1, %ymm13, %xmm14
+        vaddss %xmm11, %xmm10, %xmm10
+        vaddss %xmm14, %xmm13, %xmm13
+
+        vmovss (\yoff0)(%rcx), %xmm0
+        vmovss (\yoff1)(%rcx), %xmm1
+        vsubss %xmm10, %xmm0, %xmm0
+        vsubss %xmm13, %xmm1, %xmm1
+        vmovss %xmm0, (\yoff0)(%rdx)
+        vmovss %xmm1, (\yoff1)(%rdx)
+    .endm
+
+    .macro TRSV16_BRIDGE_MATVEC_8X8
+        # Load rows r0..r7 of bridge block B = A[0:8,8:16] (row-major, 8 floats each)
+        vmovups 32(%r11), %ymm0
+        vmovups 96(%r11), %ymm1
+        vmovups 160(%r11), %ymm2
+        vmovups 224(%r11), %ymm3
+        vmovups 288(%r11), %ymm4
+        vmovups 352(%r11), %ymm5
+        vmovups 416(%r11), %ymm6
+        vmovups 480(%r11), %ymm7
+
+        # 8x8 transpose in registers: build columns c0..c7 in ymm8..ymm15
+        vunpcklps %ymm1, %ymm0, %ymm8
+        vunpckhps %ymm1, %ymm0, %ymm9
+        vunpcklps %ymm3, %ymm2, %ymm10
+        vunpckhps %ymm3, %ymm2, %ymm11
+        vunpcklps %ymm5, %ymm4, %ymm12
+        vunpckhps %ymm5, %ymm4, %ymm13
+        vunpcklps %ymm7, %ymm6, %ymm14
+        vunpckhps %ymm7, %ymm6, %ymm15
+
+        vshufps $0x44, %ymm10, %ymm8, %ymm0
+        vshufps $0xEE, %ymm10, %ymm8, %ymm1
+        vshufps $0x44, %ymm11, %ymm9, %ymm2
+        vshufps $0xEE, %ymm11, %ymm9, %ymm3
+        vshufps $0x44, %ymm14, %ymm12, %ymm4
+        vshufps $0xEE, %ymm14, %ymm12, %ymm5
+        vshufps $0x44, %ymm15, %ymm13, %ymm6
+        vshufps $0xEE, %ymm15, %ymm13, %ymm7
+
+        vperm2f128 $0x20, %ymm4, %ymm0, %ymm8
+        vperm2f128 $0x20, %ymm5, %ymm1, %ymm9
+        vperm2f128 $0x20, %ymm6, %ymm2, %ymm10
+        vperm2f128 $0x20, %ymm7, %ymm3, %ymm11
+        vperm2f128 $0x31, %ymm4, %ymm0, %ymm12
+        vperm2f128 $0x31, %ymm5, %ymm1, %ymm13
+        vperm2f128 $0x31, %ymm6, %ymm2, %ymm14
+        vperm2f128 $0x31, %ymm7, %ymm3, %ymm15
+
+        # z_top = y_top - B * x_bot, with x_bot = x[8:16] at 32(%rdx)
+        vbroadcastss 32(%rdx), %ymm0
+        vmulps %ymm8, %ymm0, %ymm0
+        vbroadcastss 36(%rdx), %ymm1
+        vfmadd231ps %ymm9, %ymm1, %ymm0
+        vbroadcastss 40(%rdx), %ymm1
+        vfmadd231ps %ymm10, %ymm1, %ymm0
+        vbroadcastss 44(%rdx), %ymm1
+        vfmadd231ps %ymm11, %ymm1, %ymm0
+        vbroadcastss 48(%rdx), %ymm1
+        vfmadd231ps %ymm12, %ymm1, %ymm0
+        vbroadcastss 52(%rdx), %ymm1
+        vfmadd231ps %ymm13, %ymm1, %ymm0
+        vbroadcastss 56(%rdx), %ymm1
+        vfmadd231ps %ymm14, %ymm1, %ymm0
+        vbroadcastss 60(%rdx), %ymm1
+        vfmadd231ps %ymm15, %ymm1, %ymm0
+
+        vmovups (%rdx), %ymm1
+        vsubps %ymm0, %ymm1, %ymm0
+        vmovups %ymm0, (%rdx)
+    .endm
+
+    .macro TRSV8T_DIAG_STEP k
+        vmovss ((\k)*4)(%rdx), %xmm0
+        .set __j, (\k)+1
+        .rept 8-((\k)+1)
+            vmovss ((\k)*32 + (__j)*4)(%rsi), %xmm1
+            vmovss ((__j)*4)(%rdx), %xmm2
+            vfnmadd231ss %xmm1, %xmm2, %xmm0
+            .set __j, __j+1
+        .endr
+        vmovss ((\k)*32 + (\k)*4)(%rsi), %xmm1
+        vmulss %xmm1, %xmm0, %xmm0
+        vmovss %xmm0, ((\k)*4)(%rdx)
+    .endm
+
+    .macro TRSV16N_MID_UPDATE j
+        vbroadcastss ((\j)*4)(%rdx), %ymm1
+        vmovups (32 + (\j)*64)(%r10), %ymm2
+        vfnmadd231ps %ymm2, %ymm1, %ymm0
+    .endm
+
+    .macro TRSV16N_DIAG_TOP_STEP k
+        vmovss ((\k)*4)(%rdx), %xmm0
+        .set __j, 0
+        .rept (\k)
+            vmovss ((__j)*64 + (\k)*4)(%r10), %xmm1
+            vmovss ((__j)*4)(%rdx), %xmm2
+            vfnmadd231ss %xmm1, %xmm2, %xmm0
+            .set __j, __j+1
+        .endr
+        vmovss ((\k)*64 + (\k)*4)(%r10), %xmm1
+        vmulss %xmm1, %xmm0, %xmm0
+        vmovss %xmm0, ((\k)*4)(%rdx)
+    .endm
+
+    .macro TRSV16N_DIAG_BOT_STEP k
+        vmovss ((\k)*4)(%rdx), %xmm0
+        .set __j, 8
+        .rept (\k)-8
+            vmovss ((__j)*64 + (\k)*4)(%r10), %xmm1
+            vmovss ((__j)*4)(%rdx), %xmm2
+            vfnmadd231ss %xmm1, %xmm2, %xmm0
+            .set __j, __j+1
+        .endr
+        vmovss ((\k)*64 + (\k)*4)(%r10), %xmm1
+        vmulss %xmm1, %xmm0, %xmm0
+        vmovss %xmm0, ((\k)*4)(%rdx)
+    .endm
+
+    .macro TRSV8N_DIAG_STEP k
+        vmovss ((\k)*4)(%rdx), %xmm0
+        .set __j, 0
+        .rept (\k)
+            vmovss ((__j)*32 + (\k)*4)(%r10), %xmm1
+            vmovss ((__j)*4)(%rdx), %xmm2
+            vfnmadd231ss %xmm1, %xmm2, %xmm0
+            .set __j, __j+1
+        .endr
+        vmovss ((\k)*32 + (\k)*4)(%r10), %xmm1
+        vmulss %xmm1, %xmm0, %xmm0
+        vmovss %xmm0, ((\k)*4)(%rdx)
+    .endm
+
+    .macro TRSV8_UPDATE_TOP_MATVEC_8X8
+        # Panel: 8 rows x 8 cols, row-major, one row every 32 bytes.
+        vmovups 0(%rax), %ymm0
+        vmovups 32(%rax), %ymm1
+        vmovups 64(%rax), %ymm2
+        vmovups 96(%rax), %ymm3
+        vmovups 128(%rax), %ymm4
+        vmovups 160(%rax), %ymm5
+        vmovups 192(%rax), %ymm6
+        vmovups 224(%rax), %ymm7
+
+        vunpcklps %ymm1, %ymm0, %ymm8
+        vunpckhps %ymm1, %ymm0, %ymm9
+        vunpcklps %ymm3, %ymm2, %ymm10
+        vunpckhps %ymm3, %ymm2, %ymm11
+        vunpcklps %ymm5, %ymm4, %ymm12
+        vunpckhps %ymm5, %ymm4, %ymm13
+        vunpcklps %ymm7, %ymm6, %ymm14
+        vunpckhps %ymm7, %ymm6, %ymm15
+
+        vshufps $0x44, %ymm10, %ymm8, %ymm0
+        vshufps $0xEE, %ymm10, %ymm8, %ymm1
+        vshufps $0x44, %ymm11, %ymm9, %ymm2
+        vshufps $0xEE, %ymm11, %ymm9, %ymm3
+        vshufps $0x44, %ymm14, %ymm12, %ymm4
+        vshufps $0xEE, %ymm14, %ymm12, %ymm5
+        vshufps $0x44, %ymm15, %ymm13, %ymm6
+        vshufps $0xEE, %ymm15, %ymm13, %ymm7
+
+        vperm2f128 $0x20, %ymm4, %ymm0, %ymm8
+        vperm2f128 $0x20, %ymm5, %ymm1, %ymm9
+        vperm2f128 $0x20, %ymm6, %ymm2, %ymm10
+        vperm2f128 $0x20, %ymm7, %ymm3, %ymm11
+        vperm2f128 $0x31, %ymm4, %ymm0, %ymm12
+        vperm2f128 $0x31, %ymm5, %ymm1, %ymm13
+        vperm2f128 $0x31, %ymm6, %ymm2, %ymm14
+        vperm2f128 $0x31, %ymm7, %ymm3, %ymm15
+
+        vbroadcastss 0(%rdx), %ymm0
+        vmulps %ymm8, %ymm0, %ymm0
+        vbroadcastss 4(%rdx), %ymm1
+        vfmadd231ps %ymm9, %ymm1, %ymm0
+        vbroadcastss 8(%rdx), %ymm1
+        vfmadd231ps %ymm10, %ymm1, %ymm0
+        vbroadcastss 12(%rdx), %ymm1
+        vfmadd231ps %ymm11, %ymm1, %ymm0
+        vbroadcastss 16(%rdx), %ymm1
+        vfmadd231ps %ymm12, %ymm1, %ymm0
+        vbroadcastss 20(%rdx), %ymm1
+        vfmadd231ps %ymm13, %ymm1, %ymm0
+        vbroadcastss 24(%rdx), %ymm1
+        vfmadd231ps %ymm14, %ymm1, %ymm0
+        vbroadcastss 28(%rdx), %ymm1
+        vfmadd231ps %ymm15, %ymm1, %ymm0
+
+        vmovups (%rdi), %ymm1
+        vsubps %ymm0, %ymm1, %ymm1
+        vmovups %ymm1, (%rdi)
+    .endm
+
+    .macro TRSV16_UPDATE_TOP_MATVEC_8X16
+        # --- First half (cols 0..7) of an 8x16 panel ---
+        vmovups 0(%rdx), %ymm0
+        vmovups 64(%rdx), %ymm1
+        vmovups 128(%rdx), %ymm2
+        vmovups 192(%rdx), %ymm3
+        vmovups 256(%rdx), %ymm4
+        vmovups 320(%rdx), %ymm5
+        vmovups 384(%rdx), %ymm6
+        vmovups 448(%rdx), %ymm7
+
+        vunpcklps %ymm1, %ymm0, %ymm8
+        vunpckhps %ymm1, %ymm0, %ymm9
+        vunpcklps %ymm3, %ymm2, %ymm10
+        vunpckhps %ymm3, %ymm2, %ymm11
+        vunpcklps %ymm5, %ymm4, %ymm12
+        vunpckhps %ymm5, %ymm4, %ymm13
+        vunpcklps %ymm7, %ymm6, %ymm14
+        vunpckhps %ymm7, %ymm6, %ymm15
+
+        vshufps $0x44, %ymm10, %ymm8, %ymm0
+        vshufps $0xEE, %ymm10, %ymm8, %ymm1
+        vshufps $0x44, %ymm11, %ymm9, %ymm2
+        vshufps $0xEE, %ymm11, %ymm9, %ymm3
+        vshufps $0x44, %ymm14, %ymm12, %ymm4
+        vshufps $0xEE, %ymm14, %ymm12, %ymm5
+        vshufps $0x44, %ymm15, %ymm13, %ymm6
+        vshufps $0xEE, %ymm15, %ymm13, %ymm7
+
+        vperm2f128 $0x20, %ymm4, %ymm0, %ymm8
+        vperm2f128 $0x20, %ymm5, %ymm1, %ymm9
+        vperm2f128 $0x20, %ymm6, %ymm2, %ymm10
+        vperm2f128 $0x20, %ymm7, %ymm3, %ymm11
+        vperm2f128 $0x31, %ymm4, %ymm0, %ymm12
+        vperm2f128 $0x31, %ymm5, %ymm1, %ymm13
+        vperm2f128 $0x31, %ymm6, %ymm2, %ymm14
+        vperm2f128 $0x31, %ymm7, %ymm3, %ymm15
+
+        vbroadcastss 0(%rcx), %ymm0
+        vmulps %ymm8, %ymm0, %ymm0
+        vbroadcastss 4(%rcx), %ymm1
+        vfmadd231ps %ymm9, %ymm1, %ymm0
+        vbroadcastss 8(%rcx), %ymm1
+        vfmadd231ps %ymm10, %ymm1, %ymm0
+        vbroadcastss 12(%rcx), %ymm1
+        vfmadd231ps %ymm11, %ymm1, %ymm0
+        vbroadcastss 16(%rcx), %ymm1
+        vfmadd231ps %ymm12, %ymm1, %ymm0
+        vbroadcastss 20(%rcx), %ymm1
+        vfmadd231ps %ymm13, %ymm1, %ymm0
+        vbroadcastss 24(%rcx), %ymm1
+        vfmadd231ps %ymm14, %ymm1, %ymm0
+        vbroadcastss 28(%rcx), %ymm1
+        vfmadd231ps %ymm15, %ymm1, %ymm0
+
+        # --- Second half (cols 8..15) of the same 8x16 panel ---
+        vmovups 32(%rdx), %ymm2
+        vmovups 96(%rdx), %ymm3
+        vmovups 160(%rdx), %ymm4
+        vmovups 224(%rdx), %ymm5
+        vmovups 288(%rdx), %ymm6
+        vmovups 352(%rdx), %ymm7
+        vmovups 416(%rdx), %ymm8
+        vmovups 480(%rdx), %ymm9
+
+        vunpcklps %ymm3, %ymm2, %ymm10
+        vunpckhps %ymm3, %ymm2, %ymm11
+        vunpcklps %ymm5, %ymm4, %ymm12
+        vunpckhps %ymm5, %ymm4, %ymm13
+        vunpcklps %ymm7, %ymm6, %ymm14
+        vunpckhps %ymm7, %ymm6, %ymm15
+        vunpcklps %ymm9, %ymm8, %ymm2
+        vunpckhps %ymm9, %ymm8, %ymm3
+
+        vshufps $0x44, %ymm12, %ymm10, %ymm4
+        vshufps $0xEE, %ymm12, %ymm10, %ymm5
+        vshufps $0x44, %ymm13, %ymm11, %ymm6
+        vshufps $0xEE, %ymm13, %ymm11, %ymm7
+        vshufps $0x44, %ymm2, %ymm14, %ymm8
+        vshufps $0xEE, %ymm2, %ymm14, %ymm9
+        vshufps $0x44, %ymm3, %ymm15, %ymm10
+        vshufps $0xEE, %ymm3, %ymm15, %ymm11
+
+        vperm2f128 $0x20, %ymm8, %ymm4, %ymm12
+        vperm2f128 $0x20, %ymm9, %ymm5, %ymm13
+        vperm2f128 $0x20, %ymm10, %ymm6, %ymm14
+        vperm2f128 $0x20, %ymm11, %ymm7, %ymm15
+        vperm2f128 $0x31, %ymm8, %ymm4, %ymm2
+        vperm2f128 $0x31, %ymm9, %ymm5, %ymm3
+        vperm2f128 $0x31, %ymm10, %ymm6, %ymm4
+        vperm2f128 $0x31, %ymm11, %ymm7, %ymm5
+
+        vbroadcastss 32(%rcx), %ymm1
+        vfmadd231ps %ymm12, %ymm1, %ymm0
+        vbroadcastss 36(%rcx), %ymm1
+        vfmadd231ps %ymm13, %ymm1, %ymm0
+        vbroadcastss 40(%rcx), %ymm1
+        vfmadd231ps %ymm14, %ymm1, %ymm0
+        vbroadcastss 44(%rcx), %ymm1
+        vfmadd231ps %ymm15, %ymm1, %ymm0
+        vbroadcastss 48(%rcx), %ymm1
+        vfmadd231ps %ymm2, %ymm1, %ymm0
+        vbroadcastss 52(%rcx), %ymm1
+        vfmadd231ps %ymm3, %ymm1, %ymm0
+        vbroadcastss 56(%rcx), %ymm1
+        vfmadd231ps %ymm4, %ymm1, %ymm0
+        vbroadcastss 60(%rcx), %ymm1
+        vfmadd231ps %ymm5, %ymm1, %ymm0
+
+        vmovups (%rdi), %ymm1
+        vsubps %ymm0, %ymm1, %ymm1
+        vmovups %ymm1, (%rdi)
+    .endm
+
+    .macro TRSV16_SUB4_FROM_X16
+        vmovups (%rdx), %ymm0
+        vmovups 32(%rdx), %ymm1
+        vmulps %ymm8, %ymm0, %ymm2
+        vfmadd231ps %ymm9, %ymm1, %ymm2
+
+        vmovups 64(%rdx), %ymm3
+        vmovups 96(%rdx), %ymm4
+        vmulps %ymm8, %ymm3, %ymm5
+        vfmadd231ps %ymm9, %ymm4, %ymm5
+
+        vmovups 128(%rdx), %ymm10
+        vmovups 160(%rdx), %ymm11
+        vmulps %ymm8, %ymm10, %ymm12
+        vfmadd231ps %ymm9, %ymm11, %ymm12
+
+        vmovups 192(%rdx), %ymm13
+        vmovups 224(%rdx), %ymm14
+        vmulps %ymm8, %ymm13, %ymm15
+        vfmadd231ps %ymm9, %ymm14, %ymm15
+
+        vextractf128 $1, %ymm2, %xmm6
+        vaddps %xmm6, %xmm2, %xmm2
+        vmovhlps %xmm2, %xmm2, %xmm6
+        vaddps %xmm6, %xmm2, %xmm2
+        vshufps $0x55, %xmm2, %xmm2, %xmm6
+        vaddss %xmm6, %xmm2, %xmm2
+
+        vextractf128 $1, %ymm5, %xmm7
+        vaddps %xmm7, %xmm5, %xmm5
+        vmovhlps %xmm5, %xmm5, %xmm7
+        vaddps %xmm7, %xmm5, %xmm5
+        vshufps $0x55, %xmm5, %xmm5, %xmm7
+        vaddss %xmm7, %xmm5, %xmm5
+
+        vextractf128 $1, %ymm12, %xmm10
+        vaddps %xmm10, %xmm12, %xmm12
+        vmovhlps %xmm12, %xmm12, %xmm10
+        vaddps %xmm10, %xmm12, %xmm12
+        vshufps $0x55, %xmm12, %xmm12, %xmm10
+        vaddss %xmm10, %xmm12, %xmm12
+
+        vextractf128 $1, %ymm15, %xmm11
+        vaddps %xmm11, %xmm15, %xmm15
+        vmovhlps %xmm15, %xmm15, %xmm11
+        vaddps %xmm11, %xmm15, %xmm15
+        vshufps $0x55, %xmm15, %xmm15, %xmm11
+        vaddss %xmm11, %xmm15, %xmm15
+
+        vmovss (%rdi), %xmm3
+        vsubss %xmm2, %xmm3, %xmm3
+        vmovss %xmm3, (%rdi)
+
+        vmovss 4(%rdi), %xmm4
+        vsubss %xmm5, %xmm4, %xmm4
+        vmovss %xmm4, 4(%rdi)
+
+        vmovss 8(%rdi), %xmm13
+        vsubss %xmm12, %xmm13, %xmm13
+        vmovss %xmm13, 8(%rdi)
+
+        vmovss 12(%rdi), %xmm14
+        vsubss %xmm15, %xmm14, %xmm14
+        vmovss %xmm14, 12(%rdi)
+    .endm
+
+    # Solve an 8x8 lower-triangular block (in LT form) embedded in a 16x16 row-major tile.
+    # - Base pointer to 8x8 block is in r11
+    # - Row stride is 64 bytes
+    # - Inverse diagonal is read from the matrix diagonal entries
+    # - x RHS/solution vector memory operand passed as macro argument (8 floats)
+    .macro TRSV8_SOLVE_STRIDE64 xmem
+        vmovups \xmem, %ymm0
+
+        vxorps %ymm14, %ymm14, %ymm14
+
+        vmovaps 0(%r11), %ymm12
+        vblendps $0x01, %ymm14, %ymm12, %ymm12
+        vmovaps 64(%r11), %ymm13
+        vblendps $0x03, %ymm14, %ymm13, %ymm13
+        vunpcklps %ymm13, %ymm12, %ymm8
+        vunpckhps %ymm13, %ymm12, %ymm9
+
+        vmovaps 128(%r11), %ymm12
+        vblendps $0x07, %ymm14, %ymm12, %ymm12
+        vmovaps 192(%r11), %ymm13
+        vblendps $0x0f, %ymm14, %ymm13, %ymm13
+        vunpcklps %ymm13, %ymm12, %ymm10
+        vunpckhps %ymm13, %ymm12, %ymm11
+
+        vshufps $0x44, %ymm10, %ymm8, %ymm7
+        vshufps $0xee, %ymm10, %ymm8, %ymm4
+        vshufps $0x44, %ymm11, %ymm9, %ymm5
+        vshufps $0xee, %ymm11, %ymm9, %ymm6
+        vextractf128 $0x1, %ymm7, %xmm7
+        vextractf128 $0x1, %ymm4, %xmm8
+        vextractf128 $0x1, %ymm5, %xmm9
+        vextractf128 $0x1, %ymm6, %xmm10
+
+        vmovaps 272(%r11), %xmm12
+        vblendps $0x01, %xmm14, %xmm12, %xmm12
+        vmovaps 336(%r11), %xmm13
+        vblendps $0x03, %xmm14, %xmm13, %xmm13
+        vunpcklps %xmm13, %xmm12, %xmm1
+        vunpckhps %xmm13, %xmm12, %xmm2
+
+        vmovaps 400(%r11), %xmm12
+        vblendps $0x07, %xmm14, %xmm12, %xmm12
+        vmovaps 464(%r11), %xmm13
+        vblendps $0x0f, %xmm14, %xmm13, %xmm13
+        vunpcklps %xmm13, %xmm12, %xmm3
+        vunpckhps %xmm13, %xmm12, %xmm15
+
+        vshufps $0xee, %xmm3, %xmm1, %xmm11
+        vshufps $0x44, %xmm15, %xmm2, %xmm12
+        vshufps $0xee, %xmm15, %xmm2, %xmm13
+
+        vxorps %ymm14, %ymm14, %ymm14
+        vextractf128 $0x1, %ymm0, %xmm1
+
+        vshufps $0xff, %xmm1, %xmm1, %xmm2
+        vbroadcastss 476(%r11), %xmm15
+        vmulps %xmm2, %xmm15, %xmm2
+        vblendps $0x08, %xmm2, %xmm1, %xmm1
+        vmulps %xmm10, %xmm2, %xmm15
+        vsubps %xmm15, %xmm0, %xmm0
+        vmulps %xmm13, %xmm2, %xmm15
+        vsubps %xmm15, %xmm1, %xmm1
+
+        vshufps $0xaa, %xmm1, %xmm1, %xmm2
+        vbroadcastss 408(%r11), %xmm15
+        vmulps %xmm2, %xmm15, %xmm2
+        vblendps $0x04, %xmm2, %xmm1, %xmm1
+        vmulps %xmm9, %xmm2, %xmm15
+        vsubps %xmm15, %xmm0, %xmm0
+        vmulps %xmm12, %xmm2, %xmm15
+        vsubps %xmm15, %xmm1, %xmm1
+
+        vshufps $0x55, %xmm1, %xmm1, %xmm2
+        vbroadcastss 340(%r11), %xmm15
+        vmulps %xmm2, %xmm15, %xmm2
+        vblendps $0x02, %xmm2, %xmm1, %xmm1
+        vmulps %xmm8, %xmm2, %xmm15
+        vsubps %xmm15, %xmm0, %xmm0
+        vmulps %xmm11, %xmm2, %xmm15
+        vsubps %xmm15, %xmm1, %xmm1
+
+        vshufps $0x00, %xmm1, %xmm1, %xmm2
+        vbroadcastss 272(%r11), %xmm15
+        vmulps %xmm2, %xmm15, %xmm2
+        vblendps $0x01, %xmm2, %xmm1, %xmm1
+        vmulps %xmm7, %xmm2, %xmm15
+        vsubps %xmm15, %xmm0, %xmm0
+
+        vshufps $0xff, %xmm0, %xmm0, %xmm2
+        vbroadcastss 204(%r11), %xmm15
+        vmulps %xmm2, %xmm15, %xmm2
+        vblendps $0x08, %xmm2, %xmm0, %xmm0
+        vmulps %xmm6, %xmm2, %xmm15
+        vsubps %xmm15, %xmm0, %xmm0
+
+        vshufps $0xaa, %xmm0, %xmm0, %xmm2
+        vbroadcastss 136(%r11), %xmm15
+        vmulps %xmm2, %xmm15, %xmm2
+        vblendps $0x04, %xmm2, %xmm0, %xmm0
+        vmulps %xmm5, %xmm2, %xmm15
+        vsubps %xmm15, %xmm0, %xmm0
+
+        vshufps $0x55, %xmm0, %xmm0, %xmm2
+        vbroadcastss 68(%r11), %xmm15
+        vmulps %xmm2, %xmm15, %xmm2
+        vblendps $0x02, %xmm2, %xmm0, %xmm0
+        vmulps %xmm4, %xmm2, %xmm15
+        vsubps %xmm15, %xmm0, %xmm0
+
+        vshufps $0x00, %xmm0, %xmm0, %xmm2
+        vbroadcastss 0(%r11), %xmm15
+        vmulps %xmm2, %xmm15, %xmm2
+        vblendps $0x01, %xmm2, %xmm0, %xmm0
+
+        vinsertf128 $0x1, %xmm1, %ymm0, %ymm0
+        vmovups %ymm0, \xmem
+    .endm
+
 trsv_lower_t_th16:
     pushq %rbx
     pushq %rbp
@@ -49,202 +553,92 @@ trsv_lower_t_th16:
     pushq %r13
     pushq %r14
     pushq %r15
-    subq $8, %rsp
 
-    movq %rcx, %r12
-    movq %rdi, %r13
-    movq %rsi, %r14
-    movq %rdx, %r15
+    movq %rcx, %r12              # n
+    movq %rdi, %r13              # y
+    movq %rsi, %r14              # x
+    movq %rdx, %r15              # L
 
     testq %r12, %r12
     je .Ltrsv16_done
 
-    movq %r12, %rbp
-    shrq $4, %rbp
+    # x <- y
+    movq %r12, %rax
+    shrq $3, %rax
+    movq %r13, %rsi
+    movq %r14, %rdi
+.Ltrsv16_copy_loop:
+    testq %rax, %rax
+    jz .Ltrsv16_copy_done
+    vmovups (%rsi), %ymm0
+    vmovups %ymm0, (%rdi)
+    addq $32, %rsi
+    addq $32, %rdi
+    decq %rax
+    jmp .Ltrsv16_copy_loop
+
+.Ltrsv16_copy_done:
+    movq %r12, %rbx
+    shrq $4, %rbx                # ntiles
     jz .Ltrsv16_done
-    decq %rbp
+    decq %rbx                    # last block index
+    movq %rbx, %rbp              # b = last..0
+
+    movq %r12, %r9
+    shlq $6, %r9                 # strip stride bytes = n*64
 
 .Ltrsv16_block_loop:
     movq %rbp, %r8
-    shlq $4, %r8
-
-    movq %r12, %r9
-    shlq $6, %r9
+    shlq $4, %r8                 # start = b*16
 
     movq %rbp, %rax
     imulq %r9, %rax
-    leaq (%r15, %rax), %r10
+    leaq (%r15, %rax), %r10      # strip base (n x 16, row-major view)
 
     movq %r8, %rax
     shlq $6, %rax
-    leaq (%r10, %rax), %r11
+    leaq (%r10, %rax), %r11      # diagonal 16x16 base
 
-    leaq (%r14, %r8, 4), %rdx
-    leaq (%r13, %r8, 4), %rcx
+    leaq (%r14, %r8, 4), %rdx    # x_local (in/out)
 
-    TRSV16_DIAG_STEP_16 15
-    TRSV16_DIAG_STEP_16 14
-    TRSV16_DIAG_STEP_16 13
-    TRSV16_DIAG_STEP_16 12
-    TRSV16_DIAG_STEP_16 11
-    TRSV16_DIAG_STEP_16 10
-    TRSV16_DIAG_STEP_16 9
-    TRSV16_DIAG_STEP_16 8
+    # Solve bottom-right 8x8, then bridge update, then top-left 8x8.
+    leaq 544(%r11), %rax
+    movq %rax, %r11
+    TRSV8_SOLVE_STRIDE64 32(%rdx)
+    subq $544, %r11
 
     vmovups 32(%rdx), %ymm8
+    TRSV16_BRIDGE_MATVEC_8X8
 
-    vmovups 32(%r11), %ymm9
-    vmulps %ymm8, %ymm9, %ymm10
-    vhaddps %ymm10, %ymm10, %ymm10
-    vhaddps %ymm10, %ymm10, %ymm10
-    vextractf128 $1, %ymm10, %xmm11
-    vaddss %xmm11, %xmm10, %xmm10
-    vmovss 0(%rcx), %xmm0
-    vmulss .Lminus_one(%rip), %xmm0, %xmm0
-    vsubss %xmm10, %xmm0, %xmm0
-    vmovss %xmm0, 0(%rdx)
-
-    vmovups 96(%r11), %ymm9
-    vmulps %ymm8, %ymm9, %ymm10
-    vhaddps %ymm10, %ymm10, %ymm10
-    vhaddps %ymm10, %ymm10, %ymm10
-    vextractf128 $1, %ymm10, %xmm11
-    vaddss %xmm11, %xmm10, %xmm10
-    vmovss 4(%rcx), %xmm0
-    vmulss .Lminus_one(%rip), %xmm0, %xmm0
-    vsubss %xmm10, %xmm0, %xmm0
-    vmovss %xmm0, 4(%rdx)
-
-    vmovups 160(%r11), %ymm9
-    vmulps %ymm8, %ymm9, %ymm10
-    vhaddps %ymm10, %ymm10, %ymm10
-    vhaddps %ymm10, %ymm10, %ymm10
-    vextractf128 $1, %ymm10, %xmm11
-    vaddss %xmm11, %xmm10, %xmm10
-    vmovss 8(%rcx), %xmm0
-    vmulss .Lminus_one(%rip), %xmm0, %xmm0
-    vsubss %xmm10, %xmm0, %xmm0
-    vmovss %xmm0, 8(%rdx)
-
-    vmovups 224(%r11), %ymm9
-    vmulps %ymm8, %ymm9, %ymm10
-    vhaddps %ymm10, %ymm10, %ymm10
-    vhaddps %ymm10, %ymm10, %ymm10
-    vextractf128 $1, %ymm10, %xmm11
-    vaddss %xmm11, %xmm10, %xmm10
-    vmovss 12(%rcx), %xmm0
-    vmulss .Lminus_one(%rip), %xmm0, %xmm0
-    vsubss %xmm10, %xmm0, %xmm0
-    vmovss %xmm0, 12(%rdx)
-
-    vmovups 288(%r11), %ymm9
-    vmulps %ymm8, %ymm9, %ymm10
-    vhaddps %ymm10, %ymm10, %ymm10
-    vhaddps %ymm10, %ymm10, %ymm10
-    vextractf128 $1, %ymm10, %xmm11
-    vaddss %xmm11, %xmm10, %xmm10
-    vmovss 16(%rcx), %xmm0
-    vmulss .Lminus_one(%rip), %xmm0, %xmm0
-    vsubss %xmm10, %xmm0, %xmm0
-    vmovss %xmm0, 16(%rdx)
-
-    vmovups 352(%r11), %ymm9
-    vmulps %ymm8, %ymm9, %ymm10
-    vhaddps %ymm10, %ymm10, %ymm10
-    vhaddps %ymm10, %ymm10, %ymm10
-    vextractf128 $1, %ymm10, %xmm11
-    vaddss %xmm11, %xmm10, %xmm10
-    vmovss 20(%rcx), %xmm0
-    vmulss .Lminus_one(%rip), %xmm0, %xmm0
-    vsubss %xmm10, %xmm0, %xmm0
-    vmovss %xmm0, 20(%rdx)
-
-    vmovups 416(%r11), %ymm9
-    vmulps %ymm8, %ymm9, %ymm10
-    vhaddps %ymm10, %ymm10, %ymm10
-    vhaddps %ymm10, %ymm10, %ymm10
-    vextractf128 $1, %ymm10, %xmm11
-    vaddss %xmm11, %xmm10, %xmm10
-    vmovss 24(%rcx), %xmm0
-    vmulss .Lminus_one(%rip), %xmm0, %xmm0
-    vsubss %xmm10, %xmm0, %xmm0
-    vmovss %xmm0, 24(%rdx)
-
-    vmovups 480(%r11), %ymm9
-    vmulps %ymm8, %ymm9, %ymm10
-    vhaddps %ymm10, %ymm10, %ymm10
-    vhaddps %ymm10, %ymm10, %ymm10
-    vextractf128 $1, %ymm10, %xmm11
-    vaddss %xmm11, %xmm10, %xmm10
-    vmovss 28(%rcx), %xmm0
-    vmulss .Lminus_one(%rip), %xmm0, %xmm0
-    vsubss %xmm10, %xmm0, %xmm0
-    vmovss %xmm0, 28(%rdx)
-
-    TRSV16_DIAG_STEP_8_FROM_Z 7
-    TRSV16_DIAG_STEP_8_FROM_Z 6
-    TRSV16_DIAG_STEP_8_FROM_Z 5
-    TRSV16_DIAG_STEP_8_FROM_Z 4
-    TRSV16_DIAG_STEP_8_FROM_Z 3
-    TRSV16_DIAG_STEP_8_FROM_Z 2
-    TRSV16_DIAG_STEP_8_FROM_Z 1
-    TRSV16_DIAG_STEP_8_FROM_Z 0
+    TRSV8_SOLVE_STRIDE64 (%rdx)
 
     testq %r8, %r8
-    jz .Ltrsv16_end_block
+    jz .Ltrsv16_next_block
 
+    # Update prefix blocks in x using solved x_local.
     movq %r10, %rdx
-    movq %r13, %rdi
-    movq %r8, %r9
+    movq %r14, %rdi
+    leaq (%r14, %r8, 4), %rcx    # x_local
 
-    leaq (%r14, %r8, 4), %rcx
-    vmovups (%rcx), %ymm8
-    vmovups 32(%rcx), %ymm9
+    movq %r8, %rax
+    shrq $4, %rax                 # number of 16-row prefix panels
 
 .Ltrsv16_update_top_loop:
-    vmovups (%rdx), %ymm0
-    vmovups 32(%rdx), %ymm1
-    vmulps %ymm8, %ymm0, %ymm2
-    vfmadd231ps %ymm9, %ymm1, %ymm2
-
-    vhaddps %ymm2, %ymm2, %ymm2
-    vhaddps %ymm2, %ymm2, %ymm2
-    vextractf128 $1, %ymm2, %xmm3
-    vaddss %xmm3, %xmm2, %xmm2
-
-    vmovss (%rdi), %xmm3
-    vaddss %xmm2, %xmm3, %xmm3
-    vmovss %xmm3, (%rdi)
-
-    addq $64, %rdx
-    addq $4, %rdi
-    decq %r9
+    TRSV16_UPDATE_TOP_MATVEC_8X16
+    addq $512, %rdx
+    addq $32, %rdi
+    TRSV16_UPDATE_TOP_MATVEC_8X16
+    addq $512, %rdx
+    addq $32, %rdi
+    decq %rax
     jnz .Ltrsv16_update_top_loop
 
-.Ltrsv16_end_block:
+.Ltrsv16_next_block:
     decq %rbp
     jns .Ltrsv16_block_loop
 
-    vbroadcastss .Lminus_one(%rip), %ymm12
-    xorq %rbx, %rbx
-
-.Ltrsv16_neg_loop:
-    cmpq %r12, %rbx
-    jge .Ltrsv16_done
-
-    vmovups (%r14, %rbx, 4), %ymm0
-    vmovups 32(%r14, %rbx, 4), %ymm1
-    vmulps %ymm12, %ymm0, %ymm0
-    vmulps %ymm12, %ymm1, %ymm1
-    vmovups %ymm0, (%r14, %rbx, 4)
-    vmovups %ymm1, 32(%r14, %rbx, 4)
-
-    addq $16, %rbx
-    jmp .Ltrsv16_neg_loop
-
 .Ltrsv16_done:
     vzeroupper
-    addq $8, %rsp
     popq %r15
     popq %r14
     popq %r13
@@ -252,7 +646,6 @@ trsv_lower_t_th16:
     popq %rbp
     popq %rbx
     ret
-
     .size trsv_lower_t_th16, .-trsv_lower_t_th16
 
 # ============================================================================
@@ -306,10 +699,10 @@ trsv_lower_n_th16:
     leaq (%r15, %rax), %r10      # block-row base (16 x n view)
 
     xorq %r11, %r11              # c = 0
+    movq %r8, %rcx
+    shrq $1, %rcx                # previous columns are even for TH=16
+    jz .Ltrsvn16_skip_prev
 .Ltrsvn16_prev_loop:
-    cmpq %r8, %r11
-    jge .Ltrsvn16_skip_prev
-
     vbroadcastss (%r14, %r11, 4), %ymm2
     movq %r11, %rax
     shlq $6, %rax
@@ -318,8 +711,15 @@ trsv_lower_n_th16:
     vfnmadd231ps %ymm3, %ymm2, %ymm0
     vfnmadd231ps %ymm4, %ymm2, %ymm1
 
-    incq %r11
-    jmp .Ltrsvn16_prev_loop
+    vbroadcastss 4(%r14, %r11, 4), %ymm2
+    vmovups 64(%r10, %rax), %ymm3
+    vmovups 96(%r10, %rax), %ymm4
+    vfnmadd231ps %ymm3, %ymm2, %ymm0
+    vfnmadd231ps %ymm4, %ymm2, %ymm1
+
+    addq $2, %r11
+    decq %rcx
+    jnz .Ltrsvn16_prev_loop
 
 .Ltrsvn16_skip_prev:
     vmovups %ymm0, (%rdx)
@@ -338,90 +738,39 @@ trsv_lower_n_th16:
     # --------------------------------------------------------------------
 
     # Step 1: solve upper-left 8x8 (k=0..7)
-    xorq %r11, %r11
-.Ltrsvn16_diag_top_k_loop:
-    cmpq $8, %r11
-    jge .Ltrsvn16_diag_mid_update
-
-    vmovss (%rdx, %r11, 4), %xmm0
-    xorq %rax, %rax
-.Ltrsvn16_diag_top_j_loop:
-    cmpq %r11, %rax
-    jge .Ltrsvn16_diag_top_apply
-
-    movq %rax, %rcx
-    shlq $6, %rcx
-    leaq (%r10, %rcx), %rcx
-    vmovss (%rcx, %r11, 4), %xmm1
-    vmovss (%rdx, %rax, 4), %xmm2
-    vfnmadd231ss %xmm1, %xmm2, %xmm0
-
-    incq %rax
-    jmp .Ltrsvn16_diag_top_j_loop
-
-.Ltrsvn16_diag_top_apply:
-    movq %r11, %rcx
-    shlq $6, %rcx
-    leaq (%r10, %rcx), %rcx
-    vmovss (%rcx, %r11, 4), %xmm1
-    vmulss %xmm1, %xmm0, %xmm0
-    vmovss %xmm0, (%rdx, %r11, 4)
-
-    incq %r11
-    jmp .Ltrsvn16_diag_top_k_loop
+    TRSV16N_DIAG_TOP_STEP 0
+    TRSV16N_DIAG_TOP_STEP 1
+    TRSV16N_DIAG_TOP_STEP 2
+    TRSV16N_DIAG_TOP_STEP 3
+    TRSV16N_DIAG_TOP_STEP 4
+    TRSV16N_DIAG_TOP_STEP 5
+    TRSV16N_DIAG_TOP_STEP 6
+    TRSV16N_DIAG_TOP_STEP 7
 
     # Step 2: vectorized update of lower half (rows 8..15) with cols 0..7
 .Ltrsvn16_diag_mid_update:
     vmovups 32(%rdx), %ymm0
-    xorq %r11, %r11
-.Ltrsvn16_diag_mid_j_loop:
-    cmpq $8, %r11
-    jge .Ltrsvn16_diag_mid_store
-
-    vbroadcastss (%rdx, %r11, 4), %ymm1
-    movq %r11, %rax
-    shlq $6, %rax
-    vmovups 32(%r10, %rax), %ymm2
-    vfnmadd231ps %ymm2, %ymm1, %ymm0
-
-    incq %r11
-    jmp .Ltrsvn16_diag_mid_j_loop
+    TRSV16N_MID_UPDATE 0
+    TRSV16N_MID_UPDATE 1
+    TRSV16N_MID_UPDATE 2
+    TRSV16N_MID_UPDATE 3
+    TRSV16N_MID_UPDATE 4
+    TRSV16N_MID_UPDATE 5
+    TRSV16N_MID_UPDATE 6
+    TRSV16N_MID_UPDATE 7
 
 .Ltrsvn16_diag_mid_store:
     vmovups %ymm0, 32(%rdx)
 
     # Step 3: solve lower-right 8x8 (k=8..15)
-    movq $8, %r11
-.Ltrsvn16_diag_bot_k_loop:
-    cmpq $16, %r11
-    jge .Ltrsvn16_next_block
-
-    vmovss (%rdx, %r11, 4), %xmm0
-    movq $8, %rax
-.Ltrsvn16_diag_bot_j_loop:
-    cmpq %r11, %rax
-    jge .Ltrsvn16_diag_bot_apply
-
-    movq %rax, %rcx
-    shlq $6, %rcx
-    leaq (%r10, %rcx), %rcx
-    vmovss (%rcx, %r11, 4), %xmm1
-    vmovss (%rdx, %rax, 4), %xmm2
-    vfnmadd231ss %xmm1, %xmm2, %xmm0
-
-    incq %rax
-    jmp .Ltrsvn16_diag_bot_j_loop
-
-.Ltrsvn16_diag_bot_apply:
-    movq %r11, %rcx
-    shlq $6, %rcx
-    leaq (%r10, %rcx), %rcx
-    vmovss (%rcx, %r11, 4), %xmm1
-    vmulss %xmm1, %xmm0, %xmm0
-    vmovss %xmm0, (%rdx, %r11, 4)
-
-    incq %r11
-    jmp .Ltrsvn16_diag_bot_k_loop
+    TRSV16N_DIAG_BOT_STEP 8
+    TRSV16N_DIAG_BOT_STEP 9
+    TRSV16N_DIAG_BOT_STEP 10
+    TRSV16N_DIAG_BOT_STEP 11
+    TRSV16N_DIAG_BOT_STEP 12
+    TRSV16N_DIAG_BOT_STEP 13
+    TRSV16N_DIAG_BOT_STEP 14
+    TRSV16N_DIAG_BOT_STEP 15
 
 .Ltrsvn16_next_block:
     incq %rbx
@@ -439,120 +788,286 @@ trsv_lower_n_th16:
     .size trsv_lower_n_th16, .-trsv_lower_n_th16
 
 # ============================================================================
+# kernel_strsv_lt_inv_8_noedge(k, A, sda, z)
+# BLASFEO-style LT TRSV microkernel for full 8x8 blocks.
+# Inverse diagonal is read from A diagonal entries.
+# ============================================================================
+    .type kernel_strsv_lt_inv_8_noedge, @function
+kernel_strsv_lt_inv_8_noedge:
+    # args:
+    #   rdi = k
+    #   rsi = A
+    #   rdx = sda
+    #   rcx = z (also x and y, in-place)
+
+    vxorps %ymm0, %ymm0, %ymm0
+    vmovaps %ymm0, %ymm1
+    vmovaps %ymm0, %ymm2
+    vmovaps %ymm0, %ymm3
+    vmovaps %ymm0, %ymm4
+    vmovaps %ymm0, %ymm5
+    vmovaps %ymm0, %ymm6
+    vmovaps %ymm0, %ymm7
+
+    # inner_kernel_gemv_add_t_8_lib8 (no edge)
+    movq %rdi, %r10
+    subl $8, %r10d
+    movq %rsi, %r11
+    movq %rdx, %r9
+    sall $5, %r9d                # 8*sda*sizeof(float)
+    addq %r9, %r11               # A + 8*sda
+    leaq 32(%rcx), %rax          # x + 8
+
+    cmpl $0, %r10d
+    jle .Lk8i_gemv_done
+
+    .p2align 3
+.Lk8i_gemv_loop:
+    vmovups 0(%rax), %ymm12
+
+    vmovaps 0(%r11), %ymm8
+    vmulps %ymm8, %ymm12, %ymm15
+    vaddps %ymm0, %ymm15, %ymm0
+
+    vmovaps 32(%r11), %ymm8
+    vmulps %ymm8, %ymm12, %ymm15
+    vaddps %ymm1, %ymm15, %ymm1
+
+    vmovaps 64(%r11), %ymm8
+    vmulps %ymm8, %ymm12, %ymm15
+    vaddps %ymm2, %ymm15, %ymm2
+
+    vmovaps 96(%r11), %ymm8
+    vmulps %ymm8, %ymm12, %ymm15
+    vaddps %ymm3, %ymm15, %ymm3
+
+    vmovaps 128(%r11), %ymm8
+    vmulps %ymm8, %ymm12, %ymm15
+    vaddps %ymm4, %ymm15, %ymm4
+
+    vmovaps 160(%r11), %ymm8
+    vmulps %ymm8, %ymm12, %ymm15
+    vaddps %ymm5, %ymm15, %ymm5
+
+    vmovaps 192(%r11), %ymm8
+    vmulps %ymm8, %ymm12, %ymm15
+    vaddps %ymm6, %ymm15, %ymm6
+
+    vmovaps 224(%r11), %ymm8
+    vmulps %ymm8, %ymm12, %ymm15
+    vaddps %ymm7, %ymm15, %ymm7
+
+    addq %r9, %r11
+    addq $32, %rax
+    subl $8, %r10d
+    cmpl $7, %r10d
+    jg .Lk8i_gemv_loop
+
+.Lk8i_gemv_done:
+    # inner_blend_t_scale_m11_8_lib8
+    vhaddps %ymm1, %ymm0, %ymm0
+    vhaddps %ymm3, %ymm2, %ymm2
+    vhaddps %ymm5, %ymm4, %ymm4
+    vhaddps %ymm7, %ymm6, %ymm6
+
+    vhaddps %ymm2, %ymm0, %ymm0
+    vhaddps %ymm6, %ymm4, %ymm4
+
+    vperm2f128 $0x20, %ymm4, %ymm0, %ymm1
+    vperm2f128 $0x13, %ymm0, %ymm4, %ymm0
+    vaddps %ymm0, %ymm1, %ymm0
+
+    vmovups 0(%rcx), %ymm14
+    vsubps %ymm0, %ymm14, %ymm0
+
+    # inner_edge_trsv_lt_inv_8_lib8 (full-block path only)
+    movq %rsi, %r10              # A
+
+    vxorps %ymm14, %ymm14, %ymm14
+
+    vmovaps 0(%r10), %ymm12
+    vblendps $0x01, %ymm14, %ymm12, %ymm12
+    vmovaps 32(%r10), %ymm13
+    vblendps $0x03, %ymm14, %ymm13, %ymm13
+    vunpcklps %ymm13, %ymm12, %ymm8
+    vunpckhps %ymm13, %ymm12, %ymm9
+
+    vmovaps 64(%r10), %ymm12
+    vblendps $0x07, %ymm14, %ymm12, %ymm12
+    vmovaps 96(%r10), %ymm13
+    vblendps $0x0f, %ymm14, %ymm13, %ymm13
+    vunpcklps %ymm13, %ymm12, %ymm10
+    vunpckhps %ymm13, %ymm12, %ymm11
+
+    vshufps $0x44, %ymm10, %ymm8, %ymm7
+    vshufps $0xee, %ymm10, %ymm8, %ymm4
+    vshufps $0x44, %ymm11, %ymm9, %ymm5
+    vshufps $0xee, %ymm11, %ymm9, %ymm6
+    vextractf128 $0x1, %ymm7, %xmm7
+    vextractf128 $0x1, %ymm4, %xmm8
+    vextractf128 $0x1, %ymm5, %xmm9
+    vextractf128 $0x1, %ymm6, %xmm10
+
+    vmovaps 144(%r10), %xmm12
+    vblendps $0x01, %xmm14, %xmm12, %xmm12
+    vmovaps 176(%r10), %xmm13
+    vblendps $0x03, %xmm14, %xmm13, %xmm13
+    vunpcklps %xmm13, %xmm12, %xmm1
+    vunpckhps %xmm13, %xmm12, %xmm2
+
+    vmovaps 208(%r10), %xmm12
+    vblendps $0x07, %xmm14, %xmm12, %xmm12
+    vmovaps 240(%r10), %xmm13
+    vblendps $0x0f, %xmm14, %xmm13, %xmm13
+    vunpcklps %xmm13, %xmm12, %xmm3
+    vunpckhps %xmm13, %xmm12, %xmm15
+
+    vshufps $0xee, %xmm3, %xmm1, %xmm11
+    vshufps $0x44, %xmm15, %xmm2, %xmm12
+    vshufps $0xee, %xmm15, %xmm2, %xmm13
+
+    vxorps %ymm14, %ymm14, %ymm14
+    vextractf128 $0x1, %ymm0, %xmm1
+
+    vshufps $0xff, %xmm1, %xmm1, %xmm2
+    vbroadcastss 252(%r10), %xmm15
+    vmulps %xmm2, %xmm15, %xmm2
+    vblendps $0x08, %xmm2, %xmm1, %xmm1
+    vmulps %xmm10, %xmm2, %xmm15
+    vsubps %xmm15, %xmm0, %xmm0
+    vmulps %xmm13, %xmm2, %xmm15
+    vsubps %xmm15, %xmm1, %xmm1
+
+    vshufps $0xaa, %xmm1, %xmm1, %xmm2
+    vbroadcastss 216(%r10), %xmm15
+    vmulps %xmm2, %xmm15, %xmm2
+    vblendps $0x04, %xmm2, %xmm1, %xmm1
+    vmulps %xmm9, %xmm2, %xmm15
+    vsubps %xmm15, %xmm0, %xmm0
+    vmulps %xmm12, %xmm2, %xmm15
+    vsubps %xmm15, %xmm1, %xmm1
+
+    vshufps $0x55, %xmm1, %xmm1, %xmm2
+    vbroadcastss 180(%r10), %xmm15
+    vmulps %xmm2, %xmm15, %xmm2
+    vblendps $0x02, %xmm2, %xmm1, %xmm1
+    vmulps %xmm8, %xmm2, %xmm15
+    vsubps %xmm15, %xmm0, %xmm0
+    vmulps %xmm11, %xmm2, %xmm15
+    vsubps %xmm15, %xmm1, %xmm1
+
+    vshufps $0x00, %xmm1, %xmm1, %xmm2
+    vbroadcastss 144(%r10), %xmm15
+    vmulps %xmm2, %xmm15, %xmm2
+    vblendps $0x01, %xmm2, %xmm1, %xmm1
+    vmulps %xmm7, %xmm2, %xmm15
+    vsubps %xmm15, %xmm0, %xmm0
+
+    vshufps $0xff, %xmm0, %xmm0, %xmm2
+    vbroadcastss 108(%r10), %xmm15
+    vmulps %xmm2, %xmm15, %xmm2
+    vblendps $0x08, %xmm2, %xmm0, %xmm0
+    vmulps %xmm6, %xmm2, %xmm15
+    vsubps %xmm15, %xmm0, %xmm0
+
+    vshufps $0xaa, %xmm0, %xmm0, %xmm2
+    vbroadcastss 72(%r10), %xmm15
+    vmulps %xmm2, %xmm15, %xmm2
+    vblendps $0x04, %xmm2, %xmm0, %xmm0
+    vmulps %xmm5, %xmm2, %xmm15
+    vsubps %xmm15, %xmm0, %xmm0
+
+    vshufps $0x55, %xmm0, %xmm0, %xmm2
+    vbroadcastss 36(%r10), %xmm15
+    vmulps %xmm2, %xmm15, %xmm2
+    vblendps $0x02, %xmm2, %xmm0, %xmm0
+    vmulps %xmm4, %xmm2, %xmm15
+    vsubps %xmm15, %xmm0, %xmm0
+
+    vshufps $0x00, %xmm0, %xmm0, %xmm2
+    vbroadcastss 0(%r10), %xmm15
+    vmulps %xmm2, %xmm15, %xmm2
+    vblendps $0x01, %xmm2, %xmm0, %xmm0
+
+    vinsertf128 $0x1, %xmm1, %ymm0, %ymm0
+    vmovups %ymm0, 0(%rcx)
+    ret
+    .size kernel_strsv_lt_inv_8_noedge, .-kernel_strsv_lt_inv_8_noedge
+
+# ============================================================================
 # trsv_lower_t_th8(y, x, L, n)
-# Solves L^T x = y for TH=8.
+# BLASFEO-like TH8 path; inverse diagonal is read from L diagonal entries.
 # ============================================================================
     .global trsv_lower_t_th8
     .type trsv_lower_t_th8, @function
 trsv_lower_t_th8:
-    pushq %rbx
     pushq %rbp
+    pushq %rbx
     pushq %r12
     pushq %r13
     pushq %r14
     pushq %r15
+    subq $8, %rsp
 
-    movq %rcx, %r12              # n
-    movq %rdi, %r13              # y (updated)
-    movq %rsi, %r14              # x
-    movq %rdx, %r15              # L
+    movq %rdi, %r12              # y
+    movq %rsi, %r13              # x
+    movq %rdx, %r14              # L
+    movq %rcx, %rbp              # n
 
-    testq %r12, %r12
-    je .Ltrsvt8_done
+    testq %rbp, %rbp
+    je .Ltrsvt8blk_done
 
-    movq %r12, %rbp
-    shrq $3, %rbp
-    jz .Ltrsvt8_done
-    decq %rbp                    # b = ntiles-1
-
+    # x <- y
+    movq %rbp, %r11
+    shrq $3, %r11
     movq %r12, %r9
-    shlq $5, %r9                 # strip stride bytes = n*32
+    movq %r13, %r10
+.Ltrsvt8blk_copy_loop:
+    testq %r11, %r11
+    jz .Ltrsvt8blk_copy_done
+    vmovups 0(%r9), %ymm0
+    vmovups %ymm0, 0(%r10)
+    addq $32, %r9
+    addq $32, %r10
+    decq %r11
+    jmp .Ltrsvt8blk_copy_loop
 
-.Ltrsvt8_block_loop:
-    movq %rbp, %r8
-    shlq $3, %r8                 # start = b*8
+.Ltrsvt8blk_copy_done:
+    xorq %rbx, %rbx              # i = 0
 
+.Ltrsvt8blk_loop:
     movq %rbp, %rax
-    imulq %r9, %rax
-    leaq (%r15, %rax), %r10      # strip base (n x 8, row-major view)
+    subq %rbx, %rax
+    subq $8, %rax                # idx = n - i - 8
 
-    movq %r8, %rax
-    shlq $5, %rax
-    leaq (%r10, %rax), %rsi      # diagonal 8x8 base
+    movq %rax, %rdx
+    shrq $3, %rdx                # idx/8
+    movq %rbp, %r11
+    shlq $5, %r11                # strip stride bytes = n*32
+    imulq %r11, %rdx             # (idx/8) * 8*n*sizeof(float)
+    leaq (%r14, %rdx), %rsi
+    movq %rax, %rdx
+    shlq $5, %rdx                # idx*8*sizeof(float)
+    addq %rdx, %rsi              # A pointer
 
-    leaq (%r14, %r8, 4), %rdx    # x_local
-    leaq (%r13, %r8, 4), %rcx    # y_local
-    vmovups (%rcx), %ymm0
-    vmovups %ymm0, (%rdx)
+    leaq (%r13, %rax, 4), %rcx   # x/y/z + idx
+    leaq 8(%rbx), %rdi           # k = i + 8
+    movq %rbp, %rdx              # sda = n
+    call kernel_strsv_lt_inv_8_noedge
 
-    movq $7, %r11
-.Ltrsvt8_diag_k_loop:
-    vmovss (%rdx, %r11, 4), %xmm0
+    addq $8, %rbx
+    cmpq %rbp, %rbx
+    jb .Ltrsvt8blk_loop
 
-    movq %r11, %rax
-    incq %rax
-.Ltrsvt8_diag_j_loop:
-    cmpq $8, %rax
-    jge .Ltrsvt8_apply_diag
-
-    movq %r11, %rcx
-    shlq $5, %rcx
-    leaq (%rcx, %rax, 4), %rcx
-    vmovss (%rsi, %rcx), %xmm1
-    vmovss (%rdx, %rax, 4), %xmm2
-    vfnmadd231ss %xmm1, %xmm2, %xmm0
-
-    incq %rax
-    jmp .Ltrsvt8_diag_j_loop
-
-.Ltrsvt8_apply_diag:
-    movq %r11, %rcx
-    shlq $5, %rcx
-    leaq (%rcx, %r11, 4), %rcx
-    vmovss (%rsi, %rcx), %xmm1
-    vmulss %xmm1, %xmm0, %xmm0
-    vmovss %xmm0, (%rdx, %r11, 4)
-
-    decq %r11
-    jns .Ltrsvt8_diag_k_loop
-
-    testq %r8, %r8
-    jz .Ltrsvt8_next_block
-
-    vmovups (%rdx), %ymm8
-    movq %r10, %rax
-    movq %r13, %rdi
-    movq %r8, %r11
-
-.Ltrsvt8_update_top_loop:
-    vmovups (%rax), %ymm0
-    vmulps %ymm8, %ymm0, %ymm1
-    vhaddps %ymm1, %ymm1, %ymm1
-    vhaddps %ymm1, %ymm1, %ymm1
-    vextractf128 $1, %ymm1, %xmm2
-    vaddss %xmm2, %xmm1, %xmm1
-
-    vmovss (%rdi), %xmm2
-    vsubss %xmm1, %xmm2, %xmm2
-    vmovss %xmm2, (%rdi)
-
-    addq $32, %rax
-    addq $4, %rdi
-    decq %r11
-    jnz .Ltrsvt8_update_top_loop
-
-.Ltrsvt8_next_block:
-    decq %rbp
-    jns .Ltrsvt8_block_loop
-
-.Ltrsvt8_done:
+.Ltrsvt8blk_done:
     vzeroupper
+    addq $8, %rsp
     popq %r15
     popq %r14
     popq %r13
     popq %r12
-    popq %rbp
     popq %rbx
+    popq %rbp
     ret
     .size trsv_lower_t_th8, .-trsv_lower_t_th8
 
@@ -605,18 +1120,23 @@ trsv_lower_n_th8:
     leaq (%r15, %rax), %r10      # block-row base (8 x n view)
 
     xorq %r11, %r11              # c = 0
+    movq %r8, %rcx
+    shrq $1, %rcx                # previous columns are even for TH=8
+    jz .Ltrsvn8_skip_prev
 .Ltrsvn8_prev_loop:
-    cmpq %r8, %r11
-    jge .Ltrsvn8_skip_prev
-
     vbroadcastss (%r14, %r11, 4), %ymm2
     movq %r11, %rax
     shlq $5, %rax
     vmovups (%r10, %rax), %ymm3
     vfnmadd231ps %ymm3, %ymm2, %ymm0
 
-    incq %r11
-    jmp .Ltrsvn8_prev_loop
+    vbroadcastss 4(%r14, %r11, 4), %ymm2
+    vmovups 32(%r10, %rax), %ymm3
+    vfnmadd231ps %ymm3, %ymm2, %ymm0
+
+    addq $2, %r11
+    decq %rcx
+    jnz .Ltrsvn8_prev_loop
 
 .Ltrsvn8_skip_prev:
     vmovups %ymm0, (%rdx)
@@ -629,38 +1149,14 @@ trsv_lower_n_th8:
     shlq $5, %rax
     addq %rax, %r10
 
-    xorq %r11, %r11              # k = 0..7
-.Ltrsvn8_diag_k_loop:
-    cmpq $8, %r11
-    jge .Ltrsvn8_next_block
-
-    vmovss (%rdx, %r11, 4), %xmm0
-
-    xorq %rax, %rax              # j = 0..k-1
-.Ltrsvn8_diag_j_loop:
-    cmpq %r11, %rax
-    jge .Ltrsvn8_apply_diag
-
-    movq %rax, %rcx
-    shlq $3, %rcx
-    addq %r11, %rcx
-    vmovss (%r10, %rcx, 4), %xmm1
-    vmovss (%rdx, %rax, 4), %xmm2
-    vfnmadd231ss %xmm1, %xmm2, %xmm0
-
-    incq %rax
-    jmp .Ltrsvn8_diag_j_loop
-
-.Ltrsvn8_apply_diag:
-    movq %r11, %rcx
-    shlq $3, %rcx
-    addq %r11, %rcx
-    vmovss (%r10, %rcx, 4), %xmm1
-    vmulss %xmm1, %xmm0, %xmm0
-    vmovss %xmm0, (%rdx, %r11, 4)
-
-    incq %r11
-    jmp .Ltrsvn8_diag_k_loop
+    TRSV8N_DIAG_STEP 0
+    TRSV8N_DIAG_STEP 1
+    TRSV8N_DIAG_STEP 2
+    TRSV8N_DIAG_STEP 3
+    TRSV8N_DIAG_STEP 4
+    TRSV8N_DIAG_STEP 5
+    TRSV8N_DIAG_STEP 6
+    TRSV8N_DIAG_STEP 7
 
 .Ltrsvn8_next_block:
     incq %rbx
@@ -676,10 +1172,5 @@ trsv_lower_n_th8:
     popq %rbx
     ret
     .size trsv_lower_n_th8, .-trsv_lower_n_th8
-
-.section .rodata
-.align 4
-.Lminus_one:
-    .long 0xbf800000
 
 .section .note.GNU-stack,"",@progbits
