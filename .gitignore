@@ -2,3 +2,4 @@ build/*
 lib/*
 *.so
 config.mk
+.vscode
