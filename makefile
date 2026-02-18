@@ -28,12 +28,34 @@ CFLAGS        := -I$(INC_DIR) -O3 -funroll-loops -ffast-math -fPIC
 TARGET_CFLAGS ?= 
 CXXFLAGS      := -std=c++17 -I$(INC_DIR)
 
+# Shared-library object groups
+LINALG_OBJS := \
+	$(BUILD_DIR)/spdinv.o \
+	$(BUILD_DIR)/asm_spdinv.o \
+	$(BUILD_DIR)/asm_fma_mm.o \
+	$(BUILD_DIR)/asm_fma_mv.o \
+	$(BUILD_DIR)/asm_syrk.o \
+	$(BUILD_DIR)/asm_trsv.o \
+	$(BUILD_DIR)/baselines.o \
+	$(BUILD_DIR)/utils.o \
+	$(BUILD_DIR)/cholesky.o \
+	$(BUILD_DIR)/asm_cholesky.o \
+	$(BUILD_DIR)/asm_trsm.o \
+	$(BUILD_DIR)/trsm.o \
+	$(BUILD_DIR)/intrins_cholesky.o \
+	$(BUILD_DIR)/misc.o \
+	$(BUILD_DIR)/asm_misc.o
+
+OCP_OBJS := \
+	$(BUILD_DIR)/ocp/riccati.o \
+	$(BUILD_DIR)/ocp/lqr.o
+
 # ==========================================
 # Targets (Executables)
 # ==========================================
 
 # The default target when you just run 'make'
-all: membw fptp fma_mv fma_mm syrk cholesky libcholesky testrunner trsm trsv spdinv_UUt spdinv transpose time_riccati time_lqr libocp
+all: membw fptp fma_mv fma_mm syrk cholesky libcholesky testrunner trsm trsv spdinv_UUt spdinv transpose time_riccati time_lqr libocp linalg.so linalg.a
 
 # Rule 1: membw (Depends on membw.cpp and membw.o from src)
 membw: test/probe/membw.cpp $(BUILD_DIR)/asm_membw.o $(BUILD_DIR)/utils.o
@@ -111,9 +133,19 @@ time_lqr: test/ocp/time_lqr.cpp $(BUILD_DIR)/ocp/lqr.o $(BUILD_DIR)/ocp/riccati.
 	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
 
 # Rule 15: libocp shared library for OCP Python wrapper
-libocp: $(BUILD_DIR)/ocp/riccati.o $(BUILD_DIR)/ocp/lqr.o $(BUILD_DIR)/spdinv.o $(BUILD_DIR)/asm_spdinv.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/asm_fma_mv.o $(BUILD_DIR)/baselines.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/trsm.o $(BUILD_DIR)/intrins_cholesky.o $(BUILD_DIR)/misc.o $(BUILD_DIR)/asm_misc.o $(BUILD_DIR)/asm_syrk.o
+libocp: $(OCP_OBJS) $(LINALG_OBJS)
 	@mkdir -p $(LIB_DIR)
 	$(CC) -shared -o $(LIB_DIR)/libocp.so $^
+
+# Rule 16: shared library for linear algebra + OCP routines
+linalg.so: $(LINALG_OBJS) $(OCP_OBJS)
+	@mkdir -p $(LIB_DIR)
+	$(CC) -shared -o $(LIB_DIR)/liblinalg.so $^
+
+# Rule 17: static library for linear algebra + OCP routines
+linalg.a: $(LINALG_OBJS) $(OCP_OBJS)
+	@mkdir -p $(LIB_DIR)
+	ar rcs $(LIB_DIR)/liblinalg.a $^
 
 # ==========================================
 # Pattern Rules (Compiling Objects)

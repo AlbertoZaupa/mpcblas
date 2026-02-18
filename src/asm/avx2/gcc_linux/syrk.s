@@ -266,6 +266,15 @@ syrk_nt_16x4_th16:
     vmovaps %ymm3, 192(%rsi)
     vmovaps %ymm7, 224(%rsi)
 
+.syrk_after_subtile1:
+
+    # Diagonal block fast path:
+    # - skip mirrored 8x8 work in subtiles 2 and 3
+    # - materialize skipped top-right 8x8 by transpose-copy from bottom-left 8x8
+    movq 8(%rsp), %rax
+    cmpq %r9, %rax
+    je .syrk_diag_block
+
     # ------------------------------------------------------------------
     # Subtile 2
     # ------------------------------------------------------------------
@@ -451,6 +460,157 @@ syrk_nt_16x4_th16:
     vmovaps %ymm6, 160(%rsi)
     vmovaps %ymm3, 192(%rsi)
     vmovaps %ymm7, 224(%rsi)
+    jmp .syrk_after_s3
+
+.syrk_diag_block:
+    # ------------------------------------------------------------------
+    # Subtile 2 (diag): compute only rows 8..15 (bottom half)
+    # ------------------------------------------------------------------
+    vmovaps 544(%r10), %ymm4
+    vmovaps 608(%r10), %ymm5
+    vmovaps 672(%r10), %ymm6
+    vmovaps 736(%r10), %ymm7
+
+    movq %r11, %rdi
+    leaq 32(%rcx), %rax
+    movq %rax, %r8
+    addq %rbx, %r8
+
+.syrk_kloop_s2_diag:
+    vmovaps 32(%rdi), %ymm9
+    vbroadcastss (%rax), %ymm10
+    vfnmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 4(%rax), %ymm10
+    vfnmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 8(%rax), %ymm10
+    vfnmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 12(%rax), %ymm10
+    vfnmadd231ps %ymm9, %ymm10, %ymm7
+
+    vmovaps 96(%rdi), %ymm9
+    vbroadcastss 64(%rax), %ymm10
+    vfnmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 68(%rax), %ymm10
+    vfnmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 72(%rax), %ymm10
+    vfnmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 76(%rax), %ymm10
+    vfnmadd231ps %ymm9, %ymm10, %ymm7
+
+    vmovaps 160(%rdi), %ymm9
+    vbroadcastss 128(%rax), %ymm10
+    vfnmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 132(%rax), %ymm10
+    vfnmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 136(%rax), %ymm10
+    vfnmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 140(%rax), %ymm10
+    vfnmadd231ps %ymm9, %ymm10, %ymm7
+
+    vmovaps 224(%rdi), %ymm9
+    vbroadcastss 192(%rax), %ymm10
+    vfnmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 196(%rax), %ymm10
+    vfnmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 200(%rax), %ymm10
+    vfnmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 204(%rax), %ymm10
+    vfnmadd231ps %ymm9, %ymm10, %ymm7
+
+    addq $256, %rdi
+    addq $256, %rax
+    cmpq %r8, %rax
+    jb .syrk_kloop_s2_diag
+
+    vmovaps %ymm4, 544(%rdx)
+    vmovaps %ymm5, 608(%rdx)
+    vmovaps %ymm6, 672(%rdx)
+    vmovaps %ymm7, 736(%rdx)
+
+    # ------------------------------------------------------------------
+    # Subtile 3 (diag): compute only rows 8..15 (bottom half)
+    # ------------------------------------------------------------------
+    vmovaps 800(%r10), %ymm4
+    vmovaps 864(%r10), %ymm5
+    vmovaps 928(%r10), %ymm6
+    vmovaps 992(%r10), %ymm7
+
+    movq %r11, %rdi
+    leaq 48(%rcx), %rax
+    movq %rax, %r8
+    addq %rbx, %r8
+
+.syrk_kloop_s3_diag:
+    vmovaps 32(%rdi), %ymm9
+    vbroadcastss (%rax), %ymm10
+    vfnmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 4(%rax), %ymm10
+    vfnmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 8(%rax), %ymm10
+    vfnmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 12(%rax), %ymm10
+    vfnmadd231ps %ymm9, %ymm10, %ymm7
+
+    vmovaps 96(%rdi), %ymm9
+    vbroadcastss 64(%rax), %ymm10
+    vfnmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 68(%rax), %ymm10
+    vfnmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 72(%rax), %ymm10
+    vfnmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 76(%rax), %ymm10
+    vfnmadd231ps %ymm9, %ymm10, %ymm7
+
+    vmovaps 160(%rdi), %ymm9
+    vbroadcastss 128(%rax), %ymm10
+    vfnmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 132(%rax), %ymm10
+    vfnmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 136(%rax), %ymm10
+    vfnmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 140(%rax), %ymm10
+    vfnmadd231ps %ymm9, %ymm10, %ymm7
+
+    vmovaps 224(%rdi), %ymm9
+    vbroadcastss 192(%rax), %ymm10
+    vfnmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 196(%rax), %ymm10
+    vfnmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 200(%rax), %ymm10
+    vfnmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 204(%rax), %ymm10
+    vfnmadd231ps %ymm9, %ymm10, %ymm7
+
+    addq $256, %rdi
+    addq $256, %rax
+    cmpq %r8, %rax
+    jb .syrk_kloop_s3_diag
+
+    vmovaps %ymm4, 800(%rdx)
+    vmovaps %ymm5, 864(%rdx)
+    vmovaps %ymm6, 928(%rdx)
+    vmovaps %ymm7, 992(%rdx)
+
+    # Fill skipped top-right 8x8 by in-block transpose from bottom-left 8x8.
+    movq $8, %rax
+.syrk_diag_copy_col:
+    cmpq $16, %rax
+    jge .syrk_after_s3
+
+    leaq (%rdx, %rax, 4), %rdi
+    movq %rax, %r11
+    shl $6, %r11
+    addq %rdx, %r11
+
+    .irp row, 0,1,2,3,4,5,6,7
+        movl \row*64(%rdi), %ecx
+        movl %ecx, \row*4(%r11)
+    .endr
+
+    incq %rax
+    jmp .syrk_diag_copy_col
+
+.syrk_after_s3:
 
     # ------------------------------------------------------------------
     # Transpose-copy to upper triangle if off-diagonal
@@ -467,26 +627,66 @@ syrk_nt_16x4_th16:
     addq %rax, %r8
     addq %r12, %r8                 # r8 = dst_T block
 
-    # source is the lower-triangular block we just computed
-    # rdx = dst_block
-    xorq %rax, %rax
+    # source is the lower-triangular block we just computed (rdx = src block)
+    # Vectorized transpose-copy in 4x4 tiles:
+    # dstT(r,c) = src(c,r), with dstT in r8 and src in rdx.
+    xorq %rax, %rax                      # r = 0,4,8,12
 
-.syrk_transpose_col:
+.syrk_transpose_r4:
     cmpq $16, %rax
     jge .syrk_next_bj
 
-    leaq (%rdx, %rax, 4), %rdi
+    # r11 = src row-base (in transposed view), rsi = dst row-offset base
     movq %rax, %r11
     shl $6, %r11
-    addq %r8, %r11
+    addq %rdx, %r11                      # src + r*64
+    movq %rax, %rsi
+    shl $2, %rsi
+    addq %r8, %rsi                       # dst + r*4
 
-    .irp row, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
-        movl \row*64(%rdi), %ecx
-        movl %ecx, \row*4(%r11)
-    .endr
+    xorq %rcx, %rcx                      # c = 0,4,8,12
 
-    incq %rax
-    jmp .syrk_transpose_col
+.syrk_transpose_c4:
+    cmpq $16, %rcx
+    jge .syrk_transpose_next_r
+
+    # Load 4x4 tile from src (rows r..r+3, cols c..c+3 in transposed view)
+    movq %rcx, %r10
+    shl $2, %r10
+    vmovaps (%r11, %r10), %xmm0
+    vmovaps 64(%r11, %r10), %xmm1
+    vmovaps 128(%r11, %r10), %xmm2
+    vmovaps 192(%r11, %r10), %xmm3
+
+    # 4x4 transpose in registers
+    vmovaps %xmm0, %xmm4
+    vunpcklps %xmm1, %xmm0, %xmm0
+    vunpckhps %xmm1, %xmm4, %xmm4
+    vmovaps %xmm2, %xmm5
+    vunpcklps %xmm3, %xmm2, %xmm2
+    vunpckhps %xmm3, %xmm5, %xmm5
+    vmovaps %xmm0, %xmm6
+    vshufps $0x44, %xmm2, %xmm6, %xmm6
+    vshufps $0xEE, %xmm2, %xmm0, %xmm0
+    vmovaps %xmm4, %xmm7
+    vshufps $0x44, %xmm5, %xmm7, %xmm7
+    vshufps $0xEE, %xmm5, %xmm4, %xmm4
+
+    # Store as 4 destination columns (col-major), rows r..r+3
+    movq %rcx, %r10
+    shl $6, %r10
+    addq %rsi, %r10                      # dst + c*64 + r*4
+    vmovaps %xmm6, (%r10)
+    vmovaps %xmm0, 64(%r10)
+    vmovaps %xmm7, 128(%r10)
+    vmovaps %xmm4, 192(%r10)
+
+    addq $4, %rcx
+    jmp .syrk_transpose_c4
+
+.syrk_transpose_next_r:
+    addq $4, %rax
+    jmp .syrk_transpose_r4
 
 .syrk_next_bj:
     incq 8(%rsp)
