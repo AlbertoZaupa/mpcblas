@@ -239,8 +239,7 @@ def main():
         print("  make libocp && conda run -n osmpc python setup.py build_ext --inplace")
         sys.exit(1)
 
-    # NOTE: n and m must be multiples of 64 to satisfy the alignment
-    # constraints of the internal assembly routines (memcpy_64 etc.).
+    # NOTE: n and m should remain multiples of TH=16 to match tiled kernels.
     n, m, N = 64, 32, 30
     rng = np.random.default_rng(42)
     A_list, B_list, Q_list, R_list, q, r, x0 = make_test_data(n, m, N, rng)

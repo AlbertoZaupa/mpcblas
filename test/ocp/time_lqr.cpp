@@ -131,10 +131,10 @@ int main(int argc, char** argv) {
     materialize_identity_th16(R, m);
 
     for (u64 k = 1; k < N; ++k) {
-        memcpy_64(A + k * a_stage, A, a_stage);
-        memcpy_64(B + k * b_stage, B, b_stage);
-        memcpy_64(Q + k * q_stage, Q, q_stage);
-        memcpy_64(R + k * r_stage, R, r_stage);
+        fp32memcpy(A + k * a_stage, A, a_stage);
+        fp32memcpy(B + k * b_stage, B, b_stage);
+        fp32memcpy(Q + k * q_stage, Q, q_stage);
+        fp32memcpy(R + k * r_stage, R, r_stage);
     }
 
     for (u64 i = 0; i < qvec_len; ++i) {

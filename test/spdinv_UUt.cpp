@@ -16,7 +16,7 @@ struct KernelInfo {
 // Wrappers to unify signatures
 static void wrap_fma_mm(f32* dst, f32* U, u64 n) {
     // Zero dst first since fma_mm_nt accumulates
-    zero_64(dst, n*n);
+    zero(dst, n*n);
     fma_mm_nt_16x4_th16(dst, dst, U, U, n, n, n);
 }
 
@@ -77,14 +77,14 @@ int main(int argc, char** argv) {
     f32* ref   = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
 
     // Initialize U as random upper triangular in TH=16 tiled format
-    zero_64(U, nn);
+    zero(U, nn);
     for (u64 i = 0; i < n; i++)
         for (u64 j = i; j < n; j++)
             U[to_tiled_idx(th, n, i, j)] = (f32)rand() / RAND_MAX - 0.5f;
 
     // Compute reference
     if (check_correctness) {
-        zero_64(ref, nn);
+        zero(ref, nn);
         spdinv_UUt_reference(ref, U, n, th);
     }
 
@@ -96,7 +96,7 @@ int main(int argc, char** argv) {
 
         if (check_correctness) {
             cout << "Checking correctness ... ";
-            zero_64(dst, nn);
+            zero(dst, nn);
             kernels[k].kernel(dst, U, n);
 
             i32 mismatch_idx = equal_within_tol(ref, dst, nn);

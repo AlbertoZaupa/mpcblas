@@ -59,9 +59,9 @@ int main(int argc, char** argv) {
     f32* dst_mm  = (f32*)mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
     f32* ref     = (f32*)mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
 
-    zero_64(A, nk);
-    zero_64(A_neg, nk);
-    zero_64(B, nn);
+    zero(A, nk);
+    zero(A_neg, nk);
+    zero(B, nn);
 
     // Fill A with deterministic data in tiled layout.
     for (u64 i = 0; i < n; ++i)
@@ -77,7 +77,7 @@ int main(int argc, char** argv) {
         }
     }
 
-    memcpy_64(A_neg, A, nk);
+    fp32memcpy(A_neg, A, nk);
     scalar_multiply_64(A_neg, -1.0f, nk);
 
     if (check_correctness) {

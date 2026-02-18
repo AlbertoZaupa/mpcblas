@@ -16,9 +16,6 @@ const u64 TH = 16;
 
 // ─── helpers ────────────────────────────────────────────────────────────
 
-/* Round up to the next multiple of 64 */
-static inline u64 round_up_64(u64 x) { return (x + 63) & ~(u64)63; }
-
 /*  row-major numpy (n×m, f32)  →  tiled buffer (already allocated, n*m floats) */
 static void np_to_tiled(py::array_t<f32, py::array::c_style | py::array::forcecast>& arr,
                         f32* dst, u64 n, u64 m)
@@ -194,10 +191,6 @@ static py::array_t<f32> c_riccati_P(
 /*
     c_lqr(B_list, S, Ft, K, q, r, x0, n, m, N)
     Returns (x, u) with shapes ((N+1)*n,) and (N*m,).
-
-    IMPORTANT: init_lqrws internally uses memcpy_64 which requires element
-    counts to be multiples of 64. We therefore allocate padded buffers
-    (rounded up to multiples of 64 floats) for all arrays.
 */
 static py::tuple c_lqr(
     std::vector<py::array_t<f32, py::array::c_style | py::array::forcecast>> B_list,
@@ -217,28 +210,19 @@ static py::tuple c_lqr(
 
     u64 nn = n * n, nm = n * m, mm = m * m;
 
-    /* Padded sizes (multiples of 64 floats) for memcpy_64 safety */
-    u64 Bnm_pad  = round_up_64(N * nm);
-    u64 Fnn_pad  = round_up_64(N * nn);
-    u64 Knm_pad  = round_up_64(N * nm);
-    u64 Smm_pad  = round_up_64(N * mm);
-    u64 q_pad    = round_up_64((N + 1) * n);
-    u64 r_pad    = round_up_64(N * m);
-    u64 x0_pad   = round_up_64(n);
-
-    u64 total = (Bnm_pad + Fnn_pad + Knm_pad + Smm_pad +
-                 q_pad + r_pad + x0_pad) * sizeof(f32);
+    u64 total = (N * nm + N * nn + N * nm + N * mm +
+                 (N + 1) * n + N * m + n) * sizeof(f32);
 
     mempool pool;
     mempool_init(&pool, total, 1);
 
-    f32* B_t    = (f32*) mempool_alloc_64B_aligned(&pool, Bnm_pad * sizeof(f32));
-    f32* Ft_t   = (f32*) mempool_alloc_64B_aligned(&pool, Fnn_pad * sizeof(f32));
-    f32* Kt_t   = (f32*) mempool_alloc_64B_aligned(&pool, Knm_pad * sizeof(f32));
-    f32* S_t    = (f32*) mempool_alloc_64B_aligned(&pool, Smm_pad * sizeof(f32));
-    f32* q_buf  = (f32*) mempool_alloc_64B_aligned(&pool, q_pad * sizeof(f32));
-    f32* r_buf  = (f32*) mempool_alloc_64B_aligned(&pool, r_pad * sizeof(f32));
-    f32* x0_buf = (f32*) mempool_alloc_64B_aligned(&pool, x0_pad * sizeof(f32));
+    f32* B_t    = (f32*) mempool_alloc_64B_aligned(&pool, N * nm * sizeof(f32));
+    f32* Ft_t   = (f32*) mempool_alloc_64B_aligned(&pool, N * nn * sizeof(f32));
+    f32* Kt_t   = (f32*) mempool_alloc_64B_aligned(&pool, N * nm * sizeof(f32));
+    f32* S_t    = (f32*) mempool_alloc_64B_aligned(&pool, N * mm * sizeof(f32));
+    f32* q_buf  = (f32*) mempool_alloc_64B_aligned(&pool, (N + 1) * n * sizeof(f32));
+    f32* r_buf  = (f32*) mempool_alloc_64B_aligned(&pool, N * m * sizeof(f32));
+    f32* x0_buf = (f32*) mempool_alloc_64B_aligned(&pool, n * sizeof(f32));
 
     /* Convert B list to tiled.
        algo_id=0 (inv):    B is n×m
@@ -284,7 +268,7 @@ static py::tuple c_lqr(
             row_major_to_tiled(S_rm + t * mm, S_t + t * mm, m, m, TH);
     }
 
-    /* Copy vectors — buffers are zero-padded (mempool_init zeros memory) */
+    /* Copy vectors */
     {
         f32* qp = static_cast<f32*>(q_in.request().ptr);
         std::memcpy(q_buf, qp, (N + 1) * n * sizeof(f32));

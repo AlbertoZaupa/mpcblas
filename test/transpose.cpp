@@ -135,11 +135,11 @@ int main(int argc, char** argv) {
     // ---- Benchmark: memory baseline ----
     {
         // Warmup
-        memcpy_64(dst_baseline, src, n*m);
+        fp32memcpy(dst_baseline, src, n*m);
 
         auto start = chrono::high_resolution_clock::now();
         for (u64 r = 0; r < nreps; ++r)
-            memcpy_64(dst_baseline, src, n*m);
+            fp32memcpy(dst_baseline, src, n*m);
         auto end = chrono::high_resolution_clock::now();
 
         f64 total_ns = chrono::duration<f64, nano>(end - start).count();

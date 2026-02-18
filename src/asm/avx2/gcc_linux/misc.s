@@ -326,144 +326,172 @@ materialize_identity_th16:
     .size materialize_identity_th16, .-materialize_identity_th16
 
 # ============================================================================
-# zero_64(f32* dst, u64 n)
+# zero(f32* dst, u64 n)
 #
-# Zeroes out n f32 elements at dst.
-# n must be a multiple of 64 (we zero-out 256 bytes at a time).
-#
-# Arguments:
-#   rdi = f32* dst
-#   rsi = u64  n   (number of f32 elements)
+# Zeroes out n fp32 elements at dst.
+# Main body: 16 floats per iteration (2 vmovups stores).
+# Tail: compact scalar stores for n % 16.
 # ============================================================================
 
 .section .text
-    .global zero_64
-    .type zero_64, @function
+    .global zero
+    .type zero, @function
 
-zero_64:
-    # Convert element count to byte count
-    shlq $2, %rsi               # rsi = n * 4 (bytes)
-    addq %rdi, %rsi             # rsi = dst + n*4 = end pointer
+zero:
+    # rdi = dst
+    # rsi = n (elements)
+    testq %rsi, %rsi
+    je .Lzero_done
 
-    # Zero out ymm0
     vxorps %ymm0, %ymm0, %ymm0
 
+    movq %rsi, %rcx
+    shrq $4, %rcx
+    jz .Lzero_tail
+
     .p2align 4
-.Lzero_loop:
-    # Iteration 1: 256 bytes
+.Lzero_loop16:
     vmovups %ymm0,   0(%rdi)
     vmovups %ymm0,  32(%rdi)
-    vmovups %ymm0,  64(%rdi)
-    vmovups %ymm0,  96(%rdi)
-    vmovups %ymm0, 128(%rdi)
-    vmovups %ymm0, 160(%rdi)
-    vmovups %ymm0, 192(%rdi)
-    vmovups %ymm0, 224(%rdi)
+    addq $64, %rdi
+    decq %rcx
+    jne .Lzero_loop16
 
-    addq $256, %rdi
-    cmpq %rsi, %rdi
-    jb .Lzero_loop
+.Lzero_tail:
+    andq $15, %rsi
+    jz .Lzero_done
 
+    xorl %eax, %eax
+    movq %rsi, %rcx
+    rep stosl
+
+.Lzero_done:
     vzeroupper
     ret
 
-    .size zero_64, .-zero_64
+    .size zero, .-zero
 
-# ===============================
-# void axpy_32(f32* x, f32* y, f32 a, f32 b, u64 n)
-# Computes y = a * x + b  y
-# ===============================
+# ===================================
+# void axpy(f32* x, f32* y, f32 a, f32 b, u64 n)
+# Computes y = a * x + b * y
+# Main body: 16 fp32 / iter
+# Tail: scalar for n % 16
+# ===================================
 .section .text
-    .global axpy_32
-    .type axpy_32 @function
+    .global axpy
+    .type axpy, @function
+axpy:
     # rdi = x
     # rsi = y
     # rdx = n
     # xmm0 = a
     # xmm1 = b
-axpy_32:
-    shl $2, %rdx          # r8 *= 4
-    addq %rdi, %rdx       # r8 = x + 4 * n (end of x memory)
+    testq %rdx, %rdx
+    je .Laxpy_done
 
-    # Broadcast a and b to the full width of their registers
-    vbroadcastss %xmm0, %ymm0
-    vbroadcastss %xmm1, %ymm1
+    vmovaps %xmm0, %xmm14
+    vmovaps %xmm1, %xmm15
+    vbroadcastss %xmm0, %ymm8
+    vbroadcastss %xmm1, %ymm9
 
-    # Start looping over the vectors
-.axpy_32_loop:
-    vmulps (%rdi), %ymm0, %ymm2    # ymm2 = (*x) * a
-    vmulps (%rsi), %ymm1, %ymm3    # ymm3 = (*y) * b
-    vaddps %ymm2, %ymm3, %ymm3 
-    vmovups %ymm3, (%rsi)
+    movq %rdx, %rcx
+    shrq $4, %rcx
+    jz .Laxpy_tail
 
-    vmulps 32(%rdi), %ymm0, %ymm2
-    vmulps 32(%rsi), %ymm1, %ymm3
-    vaddps %ymm2, %ymm3, %ymm3
-    vmovups %ymm3, 32(%rsi)
+    .p2align 4
+.Laxpy_loop16:
+    vmulps   0(%rdi), %ymm8, %ymm0
+    vmulps   0(%rsi), %ymm9, %ymm2
+    vaddps %ymm2, %ymm0, %ymm0
+    vmovups %ymm0,   0(%rsi)
 
-    vmulps 64(%rdi), %ymm0, %ymm2
-    vmulps 64(%rsi), %ymm1, %ymm3
-    vaddps %ymm2, %ymm3, %ymm3
-    vmovups %ymm3, 64(%rsi)
+    vmulps  32(%rdi), %ymm8, %ymm1
+    vmulps  32(%rsi), %ymm9, %ymm3
+    vaddps %ymm3, %ymm1, %ymm1
+    vmovups %ymm1,  32(%rsi)
 
-    vmulps 96(%rdi), %ymm0, %ymm2
-    vmulps 96(%rsi), %ymm1, %ymm3
-    vaddps %ymm2, %ymm3, %ymm3
-    vmovups %ymm3, 96(%rsi)
+    addq $64, %rdi
+    addq $64, %rsi
+    decq %rcx
+    jne .Laxpy_loop16
 
-    # Loop epilogue logic
-    addq $128, %rdi
-    addq $128, %rsi
-    cmpq %rdi, %rdx
-    jne .axpy_32_loop
+.Laxpy_tail:
+    andq $15, %rdx
+    jz .Laxpy_done
 
+    movq %rdx, %rcx
+.Laxpy_tail_loop:
+    vmovss   (%rdi), %xmm2
+    vmulss %xmm14, %xmm2, %xmm2
+    vmovss   (%rsi), %xmm3
+    vmulss %xmm15, %xmm3, %xmm3
+    vaddss %xmm3, %xmm2, %xmm2
+    vmovss %xmm2,   (%rsi)
+    addq $4, %rdi
+    addq $4, %rsi
+    decq %rcx
+    jne .Laxpy_tail_loop
+
+.Laxpy_done:
     vzeroupper
     ret
-    .size axpy_32, .-axpy_32
+    .size axpy, .-axpy
 
 
-# ====================================
-# void add_32(f32* x, f32* y, u64 n)
+# ===============================
+# void add(f32* x, f32* y, u64 n)
 # Computes x = x + y
-# ====================================
+# Main body: 16 fp32 / iter
+# Tail: scalar for n % 16
+# ===============================
 
 .section .text
-    .global add_32
-    .type add_32 @function
-add_32:
+    .global add
+    .type add, @function
+add:
     # rdi = x
     # rsi = y
     # rdx = n
-    
-    # rdx = x + 4 * n (end of x)
-    shl $2, %rdx
-    addq %rdi, %rdx
-.add_32_loop:
-    # x = x + y
-    vmovups (%rdi), %ymm0
-    vaddps (%rsi), %ymm0, %ymm1
-    vmovups %ymm1, (%rdi)
+    testq %rdx, %rdx
+    je .Ladd_done
 
-    vmovups 32(%rdi), %ymm0
-    vaddps 32(%rsi), %ymm0, %ymm1
-    vmovups %ymm1, 32(%rdi)
+    movq %rdx, %rcx
+    shrq $4, %rcx
+    jz .Ladd_tail
 
-    vmovups 64(%rdi), %ymm0
-    vaddps 64(%rsi), %ymm0, %ymm1
-    vmovups %ymm1, 64(%rdi)
+    .p2align 4
+.Ladd_loop16:
+    vmovups   0(%rdi), %ymm0
+    vaddps    0(%rsi), %ymm0, %ymm0
+    vmovups %ymm0,   0(%rdi)
 
-    vmovups 96(%rdi), %ymm0
-    vaddps 96(%rsi), %ymm0, %ymm1
-    vmovups %ymm1, 96(%rdi)
+    vmovups  32(%rdi), %ymm1
+    vaddps   32(%rsi), %ymm1, %ymm1
+    vmovups %ymm1,  32(%rdi)
 
-    # Loop epilogue
-    addq $128, %rdi
-    addq $128, %rsi
-    cmpq %rdi, %rdx
-    jne .add_32_loop
+    addq $64, %rdi
+    addq $64, %rsi
+    decq %rcx
+    jne .Ladd_loop16
+
+.Ladd_tail:
+    andq $15, %rdx
+    jz .Ladd_done
+
+    movq %rdx, %rcx
+.Ladd_tail_loop:
+    vmovss   (%rdi), %xmm0
+    vaddss   (%rsi), %xmm0, %xmm0
+    vmovss %xmm0,   (%rdi)
+    addq $4, %rdi
+    addq $4, %rsi
+    decq %rcx
+    jne .Ladd_tail_loop
+
+.Ladd_done:
     vzeroupper
     ret
-    .size add_32, .-add_32
+    .size add, .-add
     
 # ============================================================================
 # transpose_th16
@@ -763,98 +791,53 @@ transpose_th16:
 
 
 # ============================================================================
-# memcpy_32
+# fp32memcpy
 #
-# Copies a vector of fp32 numbers from a source address to a destination address.
-# It assumes that the number of elements of the vector is a multiple of 32.
+# Copies n fp32 elements from src to dst.
+# Main body: 16 floats per iteration (2+2 vmovups instructions).
+# Tail: compact scalar copy for n % 16.
 # ============================================================================
-    .global memcpy_32
-    .type memcpy_32, @function
+    .global fp32memcpy
+    .type fp32memcpy, @function
     .p2align 5
 
-memcpy_32:
+fp32memcpy:
     # rdi = dst
     # rsi = src
-    # rdx = n
+    # rdx = n (elements)
 
-    # Compute end pointer rdx = dst + n * 4
-    shlq $2, %rdx
-    addq %rdi, %rdx
+    testq %rdx, %rdx
+    je .Lfp32memcpy_done
+
+    movq %rdx, %rcx
+    shrq $4, %rcx
+    jz .Lfp32memcpy_tail
 
     .p2align 4
-.Lrw_32_loop:
-    # Read 128 bytes from src
-    vmovaps    0(%rsi), %ymm0
-    vmovaps   32(%rsi), %ymm1
-    vmovaps   64(%rsi), %ymm2
-    vmovaps   96(%rsi), %ymm3
+.Lfp32memcpy_loop16:
+    vmovups    0(%rsi), %ymm0
+    vmovups   32(%rsi), %ymm1
+    vmovups %ymm0,    0(%rdi)
+    vmovups %ymm1,   32(%rdi)
 
-    # Write 128 bytes to dst
-    vmovaps %ymm0,    0(%rdi)
-    vmovaps %ymm1,   32(%rdi)
-    vmovaps %ymm2,   64(%rdi)
-    vmovaps %ymm3,   96(%rdi)
+    addq $64, %rsi
+    addq $64, %rdi
+    decq %rcx
+    jne .Lfp32memcpy_loop16
 
-    addq $128, %rsi
-    addq $128, %rdi
-    cmpq %rdx, %rdi
-    jb .Lrw_32_loop
+.Lfp32memcpy_tail:
+    andq $15, %rdx
+    jz .Lfp32memcpy_done
 
+    movq %rdx, %rcx
+    shlq $2, %rcx
+    rep movsb
+
+.Lfp32memcpy_done:
     vzeroupper
     ret
 
-    .size memcpy_32, .-memcpy_32
-
-# ============================================================================
-# memcpy_64
-#
-# Copies a vector of fp32 numbers from a source address to a destination address.
-# It assumes that the number of elements of the vector is a multiple of 64.
-# ============================================================================
-    .global memcpy_64
-    .type memcpy_64, @function
-    .p2align 5
-
-memcpy_64:
-    # rdi = dst
-    # rsi = src
-    # rdx = n
-
-    # Compute end pointer rdx = dst + n * 4
-    shlq $2, %rdx
-    addq %rdi, %rdx
-
-    .p2align 4
-.Lrw_64_loop:
-    # Read 256 bytes from src
-    vmovaps    0(%rsi), %ymm0
-    vmovaps   32(%rsi), %ymm1
-    vmovaps   64(%rsi), %ymm2
-    vmovaps   96(%rsi), %ymm3
-    vmovaps  128(%rsi), %ymm4
-    vmovaps  160(%rsi), %ymm5
-    vmovaps  192(%rsi), %ymm6
-    vmovaps  224(%rsi), %ymm7
-
-    # Write 256 bytes to dst
-    vmovaps %ymm0,    0(%rdi)
-    vmovaps %ymm1,   32(%rdi)
-    vmovaps %ymm2,   64(%rdi)
-    vmovaps %ymm3,   96(%rdi)
-    vmovaps %ymm4,  128(%rdi)
-    vmovaps %ymm5,  160(%rdi)
-    vmovaps %ymm6,  192(%rdi)
-    vmovaps %ymm7,  224(%rdi)
-
-    addq $256, %rsi
-    addq $256, %rdi
-    cmpq %rdx, %rdi
-    jb .Lrw_64_loop
-
-    vzeroupper
-    ret
-
-    .size memcpy_64, .-memcpy_64
+    .size fp32memcpy, .-fp32memcpy
 
 # ============================================================================
 # scalar_multiply_64

@@ -1,134 +1,109 @@
 .text
     .globl _materialize_identity_th16
     .globl _materialize_identity_th8
-    .globl _zero_64
-    .globl _axpy_32
-    .globl _add_32
+    .globl _zero
+    .globl _axpy
+    .globl _add
     .globl _transpose_th16
     .globl _memreadwrite_th16
-    .globl _memcpy_32
-    .globl _memcpy_64
+    .globl _fp32memcpy
     .globl _scalar_multiply_64
     .p2align 2
 
 // ============================================================================
-// _memcpy_32
-// Copies an array of floats at a destination address. It assumes that the array
-// in question contains a number of elements that is a multiple of 32.
+// _fp32memcpy
+// Copies n fp32 elements from src to dst.
+// Main body: 16 floats per iteration (2+2 vector moves).
+// Tail: compact scalar copy for n % 16.
 // ============================================================================
-_memcpy_32:
+_fp32memcpy:
     // x0 = dst
     // x1 = src
     // x2 = n
 
-    // Compute end pointer
-    lsl x2, x2, #2
-    add x2, x0, x2
+    cbz x2, L_fp32memcpy_done
 
-L_memcpy_32_loop:
+    lsr x3, x2, #4
+    cbz x3, L_fp32memcpy_tail
+
+L_fp32memcpy_loop16:
     ldp q0, q1, [x1]
     ldp q2, q3, [x1, #32]
-    ldp q4, q5, [x1, #64]
-    ldp q6, q7, [x1, #96]
     stp q0, q1, [x0]
     stp q2, q3, [x0, #32]
-    stp q4, q5, [x0, #64]
-    stp q6, q7, [x0, #96]
 
-    // Loop epilogue
-    add x0, x0, #128
-    add x1, x1, #128
-    cmp x0, x2
-    b.ne L_memcpy_32_loop
+    add x0, x0, #64
+    add x1, x1, #64
+    subs x3, x3, #1
+    b.ne L_fp32memcpy_loop16
 
-    ret
+L_fp32memcpy_tail:
+    and x2, x2, #15
+    cbz x2, L_fp32memcpy_done
 
-// ============================================================================
-// _memcpy_64
-// Copies an array of floats at a destination address. It assumes that the array
-// in question contains a number of elements that is a multiple of 64.
-// ============================================================================
-_memcpy_64:
-    // x0 = dst
-    // x1 = src
-    // x2 = n
-    
-    // Compute end pointer
-    lsl x2, x2, #2
-    add x2, x0, x2
+L_fp32memcpy_tail_loop:
+    ldr s0, [x1], #4
+    str s0, [x0], #4
+    subs x2, x2, #1
+    b.ne L_fp32memcpy_tail_loop
 
-L_memcpy_64_loop:
-    ldp q0, q1, [x1]
-    ldp q2, q3, [x1, #32]
-    ldp q4, q5, [x1, #64]
-    ldp q6, q7, [x1, #96]
-    ldp q16, q17, [x1, #128]
-    ldp q18, q19, [x1, #160]
-    ldp q20, q21, [x1, #192]
-    ldp q22, q23, [x1, #224]
-    stp q0, q1, [x0]
-    stp q2, q3, [x0, #32]
-    stp q4, q5, [x0, #64]
-    stp q6, q7, [x0, #96]
-    stp q16, q17, [x0, #128]
-    stp q18, q19, [x0, #160]
-    stp q20, q21, [x0, #192]
-    stp q22, q23, [x0, #224]
-
-    // Loop epilogue
-    add x0, x0, #256
-    add x1, x1, #256
-    cmp x0, x2
-    b.ne L_memcpy_64_loop
-
+L_fp32memcpy_done:
     ret
 // ============================================================================
-// _zero_64
-// Zeroes out n f32 elements at dst.  n must be a multiple of 64.
+// _zero
+// Zeroes out n f32 elements at dst.
+// Main body: 16 floats per iteration (2 vector stores).
+// Tail: scalar stores for n % 16.
 // x0 = f32* dst, x1 = u64 n
 // ============================================================================
-_zero_64:
-    // Compute end pointer
-    lsl x1, x1, #2           // n * 4 = byte count
-    add x1, x0, x1           // x1 = end pointer
+_zero:
+    cbz x1, L_zero_done
 
     movi v0.4s, #0
 
+    lsr x3, x1, #4
+    cbz x3, L_zero_tail
+
     .p2align 4
-L_zero_loop:
-    // 256 bytes per iteration (64 floats * 4 bytes)
+L_zero_loop16:
+    // 64 bytes per iteration (16 floats * 4 bytes)
     stp q0, q0, [x0]
     stp q0, q0, [x0, #32]
-    stp q0, q0, [x0, #64]
-    stp q0, q0, [x0, #96]
-    stp q0, q0, [x0, #128]
-    stp q0, q0, [x0, #160]
-    stp q0, q0, [x0, #192]
-    stp q0, q0, [x0, #224]
+    add x0, x0, #64
+    subs x3, x3, #1
+    b.ne L_zero_loop16
 
-    add x0, x0, #256
-    cmp x0, x1
-    b.lt L_zero_loop
+L_zero_tail:
+    and x1, x1, #15
+    cbz x1, L_zero_done
 
+L_zero_tail_loop:
+    str wzr, [x0], #4
+    subs x1, x1, #1
+    b.ne L_zero_tail_loop
+
+L_zero_done:
     ret
 
 
 // ============================================================================
-// _axpy_32
+// _axpy
 // Computes y = a * x + b * y
-// x0 = f32* x, x1 = f32* y, s0 = a, s1 = b, x2 = u64 n (multiple of 32)
+// x0 = f32* x, x1 = f32* y, s0 = a, s1 = b, x2 = u64 n
+// Main body: 16 fp32 / iter. Tail handles n % 16.
 // ============================================================================
     .p2align 2
-_axpy_32:
-    // end pointer for x
-    lsl x2, x2, #2
-    add x2, x0, x2
+_axpy:
+    cbz x2, L_axpy_done
 
     dup v30.4s, v0.s[0]            // a
     dup v31.4s, v1.s[0]            // b
 
+    lsr x3, x2, #4
+    cbz x3, L_axpy_tail
+
     .p2align 4
-L_axpy_32_loop:
+L_axpy_loop16:
     ldp q0, q1, [x0]
     ldp q2, q3, [x0, #32]
     ldp q4, q5, [x1]
@@ -144,42 +119,44 @@ L_axpy_32_loop:
     stp q0, q1, [x1]
     stp q2, q3, [x1, #32]
 
-    ldp q0, q1, [x0, #64]
-    ldp q2, q3, [x0, #96]
-    ldp q4, q5, [x1, #64]
-    ldp q6, q7, [x1, #96]
-    fmul v0.4s, v0.4s, v30.4s
-    fmul v1.4s, v1.4s, v30.4s
-    fmla v0.4s, v4.4s, v31.4s
-    fmla v1.4s, v5.4s, v31.4s
-    fmul v2.4s, v2.4s, v30.4s
-    fmul v3.4s, v3.4s, v30.4s
-    fmla v2.4s, v6.4s, v31.4s
-    fmla v3.4s, v7.4s, v31.4s
-    stp q0, q1, [x1, #64]
-    stp q2, q3, [x1, #96]
+    add x0, x0, #64
+    add x1, x1, #64
+    subs x3, x3, #1
+    b.ne L_axpy_loop16
 
-    add x0, x0, #128
-    add x1, x1, #128
-    cmp x0, x2
-    b.ne L_axpy_32_loop
+L_axpy_tail:
+    and x2, x2, #15
+    cbz x2, L_axpy_done
 
+L_axpy_tail_loop:
+    ldr s2, [x0], #4
+    ldr s3, [x1]
+    fmul s2, s2, s0
+    fmul s3, s3, s1
+    fadd s2, s2, s3
+    str s2, [x1], #4
+    subs x2, x2, #1
+    b.ne L_axpy_tail_loop
+
+L_axpy_done:
     ret
 
 
 // ============================================================================
-// _add_32
+// _add
 // Computes x = x + y
-// x0 = f32* x, x1 = f32* y, x2 = u64 n (multiple of 32)
+// x0 = f32* x, x1 = f32* y, x2 = u64 n
+// Main body: 16 fp32 / iter. Tail handles n % 16.
 // ============================================================================
     .p2align 2
-_add_32:
-    // end pointer for x
-    lsl x2, x2, #2
-    add x2, x0, x2
+_add:
+    cbz x2, L_add_done
+
+    lsr x3, x2, #4
+    cbz x3, L_add_tail
 
     .p2align 4
-L_add_32_loop:
+L_add_loop16:
     ldp q0, q1, [x0]
     ldp q2, q3, [x1]
     fadd v0.4s, v0.4s, v2.4s
@@ -192,23 +169,24 @@ L_add_32_loop:
     fadd v1.4s, v1.4s, v3.4s
     stp q0, q1, [x0, #32]
 
-    ldp q0, q1, [x0, #64]
-    ldp q2, q3, [x1, #64]
-    fadd v0.4s, v0.4s, v2.4s
-    fadd v1.4s, v1.4s, v3.4s
-    stp q0, q1, [x0, #64]
+    add x0, x0, #64
+    add x1, x1, #64
+    subs x3, x3, #1
+    b.ne L_add_loop16
 
-    ldp q0, q1, [x0, #96]
-    ldp q2, q3, [x1, #96]
-    fadd v0.4s, v0.4s, v2.4s
-    fadd v1.4s, v1.4s, v3.4s
-    stp q0, q1, [x0, #96]
+L_add_tail:
+    and x2, x2, #15
+    cbz x2, L_add_done
 
-    add x0, x0, #128
-    add x1, x1, #128
-    cmp x0, x2
-    b.ne L_add_32_loop
+L_add_tail_loop:
+    ldr s0, [x0]
+    ldr s1, [x1], #4
+    fadd s0, s0, s1
+    str s0, [x0], #4
+    subs x2, x2, #1
+    b.ne L_add_tail_loop
 
+L_add_done:
     ret
 
 

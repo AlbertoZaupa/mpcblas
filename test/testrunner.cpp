@@ -107,9 +107,9 @@ static void test_identity_th16() {
 // Vector utility tests
 // ---------------------------------------------------------------------------
 
-static void test_add_32() {
-    cout << "=== add_32 ===\n";
-    u64 sizes[] = {32, 64, 96, 128, 256, 512};
+static void test_add() {
+    cout << "=== add ===\n";
+    u64 sizes[] = {1, 7, 15, 16, 17, 31, 32, 33, 63, 64, 65, 96, 127, 128, 256, 512};
 
     for (u64 si = 0; si < sizeof(sizes)/sizeof(sizes[0]); si++) {
         u64 n = sizes[si];
@@ -132,7 +132,7 @@ static void test_add_32() {
 
         for (u64 i = 0; i < n; i++) x_ref[i] = x_ref[i] + y_ref[i];
 
-        add_32(x, y, n);
+        add(x, y, n);
 
         char label[64];
         snprintf(label, sizeof(label), "n=%3lu", (unsigned long)n);
@@ -148,9 +148,9 @@ static void test_add_32() {
     }
 }
 
-static void test_axpy_32() {
-    cout << "=== axpy_32 ===\n";
-    u64 sizes[] = {32, 64, 96, 128, 256, 512};
+static void test_axpy() {
+    cout << "=== axpy ===\n";
+    u64 sizes[] = {1, 7, 15, 16, 17, 31, 32, 33, 63, 64, 65, 96, 127, 128, 256, 512};
 
     for (u64 si = 0; si < sizeof(sizes)/sizeof(sizes[0]); si++) {
         u64 n = sizes[si];
@@ -175,7 +175,7 @@ static void test_axpy_32() {
 
         for (u64 i = 0; i < n; i++) y_ref[i] = a * x_ref[i] + b * y_ref[i];
 
-        axpy_32(x, y, a, b, n);
+        axpy(x, y, a, b, n);
 
         char label[64];
         snprintf(label, sizeof(label), "n=%3lu", (unsigned long)n);
@@ -191,9 +191,9 @@ static void test_axpy_32() {
     }
 }
 
-static void test_memcpy_64() {
-    cout << "=== memcpy_64 ===\n";
-    u64 sizes[] = {64, 128, 192, 256, 512, 1024};
+static void test_fp32memcpy() {
+    cout << "=== fp32memcpy ===\n";
+    u64 sizes[] = {1, 7, 15, 16, 17, 31, 32, 33, 63, 64, 65, 96, 127, 128, 1024};
 
     for (u64 si = 0; si < sizeof(sizes)/sizeof(sizes[0]); si++) {
         u64 n = sizes[si];
@@ -213,7 +213,7 @@ static void test_memcpy_64() {
         memcpy(ref, src, nbytes);
         memset(dst, 0xCC, nbytes);
 
-        memcpy_64(dst, src, n);
+        fp32memcpy(dst, src, n);
 
         char label_dst[64];
         snprintf(label_dst, sizeof(label_dst), "dst n=%4lu", (unsigned long)n);
@@ -239,49 +239,40 @@ static void test_memcpy_64() {
     }
 }
 
-static void test_memcpy_32() {
-    cout << "=== memcpy_32 ===\n";
-    u64 sizes[] = {32, 64, 96, 128, 256, 512};
+static void test_zero() {
+    cout << "=== zero ===\n";
+    u64 sizes[] = {1, 7, 15, 16, 17, 31, 32, 33, 63, 64, 65, 127, 128, 1024};
 
     for (u64 si = 0; si < sizeof(sizes)/sizeof(sizes[0]); si++) {
         u64 n = sizes[si];
         u64 nbytes = n * sizeof(f32);
 
         mempool pool;
-        mempool_init(&pool, 4 * nbytes + 8 * 64, 1);
+        mempool_init(&pool, nbytes + 8 * 64, 1);
 
-        f32* src      = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
-        f32* dst      = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
-        f32* src_copy = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
-        f32* ref      = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
+        f32* dst = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
+        for (u64 i = 0; i < n; i++) dst[i] = (f32) rand() / RAND_MAX;
 
-        for (u64 i = 0; i < n; i++) src[i] = (f32) rand() / RAND_MAX;
+        zero(dst, n);
 
-        memcpy(src_copy, src, nbytes);
-        memcpy(ref, src, nbytes);
-        memset(dst, 0xCC, nbytes);
-
-        memcpy_32(dst, src, n);
-
-        char label_dst[64];
-        snprintf(label_dst, sizeof(label_dst), "dst n=%4lu", (unsigned long)n);
-        i32 cmp_dst = equal_within_tol(dst, ref, n);
-        if (cmp_dst != -1) {
-            cout << "    dst mismatch at idx " << cmp_dst
-                 << ": got " << dst[cmp_dst]
-                 << ", expected " << ref[cmp_dst] << "\n";
+        bool ok = true;
+        i32 mismatch = -1;
+        for (u64 i = 0; i < n; ++i) {
+            if (dst[i] != 0.0f) {
+                ok = false;
+                mismatch = (i32) i;
+                break;
+            }
         }
-        report(label_dst, cmp_dst == -1);
 
-        char label_src[64];
-        snprintf(label_src, sizeof(label_src), "src n=%4lu", (unsigned long)n);
-        i32 cmp_src = equal_within_tol(src, src_copy, n);
-        if (cmp_src != -1) {
-            cout << "    src mismatch at idx " << cmp_src
-                 << ": got " << src[cmp_src]
-                 << ", expected " << src_copy[cmp_src] << "\n";
+        char label[64];
+        snprintf(label, sizeof(label), "n=%4lu", (unsigned long)n);
+        if (!ok) {
+            cout << "    mismatch at idx " << mismatch
+                 << ": got " << dst[mismatch]
+                 << ", expected 0\n";
         }
-        report(label_src, cmp_src == -1);
+        report(label, ok);
 
         mempool_free(&pool);
     }
@@ -462,13 +453,13 @@ int main() {
     cout << "\n";
     test_identity_th16();
     cout << "\n";
-    test_add_32();
+    test_add();
     cout << "\n";
-    test_axpy_32();
+    test_axpy();
     cout << "\n";
-    test_memcpy_64();
+    test_fp32memcpy();
     cout << "\n";
-    test_memcpy_32();
+    test_zero();
     cout << "\n";
     test_scalar_multiply_64();
     cout << "\n";
