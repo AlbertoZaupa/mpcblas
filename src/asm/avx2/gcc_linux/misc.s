@@ -840,56 +840,60 @@ fp32memcpy:
     .size fp32memcpy, .-fp32memcpy
 
 # ============================================================================
-# scalar_multiply_64
-# void scalar_multiply_64(f32* dst, f32 a, u64 n)
-# Computes dst *= -1, assumes n to be a multiple of 64.
+# scalar_multiply
+# void scalar_multiply(f32* dst, f32 a, u64 n)
+# Computes dst *= a.
+# Main body: 16 fp32 / iter
+# Tail: scalar for n % 16
 # ============================================================================
-    .global scalar_multiply_64
-    .type scalar_multiply_64, @function
+    .global scalar_multiply
+    .type scalar_multiply, @function
     .p2align 5
 
-scalar_multiply_64:
+scalar_multiply:
     # rdi = dst
     # rsi = n
     # xmm0 = a
 
-    # Compute end pointer rsi = dst + n * 4
-    shlq $2, %rsi
-    addq %rdi, %rsi
+    testq %rsi, %rsi
+    je .Lsm_done
 
+    vmovaps %xmm0, %xmm14
     vbroadcastss %xmm0, %ymm8
 
+    movq %rsi, %rcx
+    shrq $4, %rcx
+    jz .Lsm_tail
+
     .p2align 4
-.Lsm_64_loop:
-    # Read 256 bytes from src
+.Lsm_loop16:
     vmulps    0(%rdi), %ymm8, %ymm0
     vmulps   32(%rdi), %ymm8, %ymm1
-    vmulps   64(%rdi), %ymm8, %ymm2
-    vmulps   96(%rdi), %ymm8, %ymm3
-    vmulps  128(%rdi), %ymm8, %ymm4
-    vmulps  160(%rdi), %ymm8, %ymm5
-    vmulps  192(%rdi), %ymm8, %ymm6
-    vmulps  224(%rdi), %ymm8, %ymm7
-    
+    vmovups %ymm0,    0(%rdi)
+    vmovups %ymm1,   32(%rdi)
 
-    # Write 256 bytes to dst
-    vmovaps %ymm0,    0(%rdi)
-    vmovaps %ymm1,   32(%rdi)
-    vmovaps %ymm2,   64(%rdi)
-    vmovaps %ymm3,   96(%rdi)
-    vmovaps %ymm4,  128(%rdi)
-    vmovaps %ymm5,  160(%rdi)
-    vmovaps %ymm6,  192(%rdi)
-    vmovaps %ymm7,  224(%rdi)
+    addq $64, %rdi
+    decq %rcx
+    jne .Lsm_loop16
 
-    addq $256, %rdi
-    cmpq %rsi, %rdi
-    jb .Lsm_64_loop
+.Lsm_tail:
+    andq $15, %rsi
+    jz .Lsm_done
 
+    movq %rsi, %rcx
+.Lsm_tail_loop:
+    vmovss   (%rdi), %xmm2
+    vmulss %xmm14, %xmm2, %xmm2
+    vmovss %xmm2,   (%rdi)
+    addq $4, %rdi
+    decq %rcx
+    jne .Lsm_tail_loop
+
+.Lsm_done:
     vzeroupper
     ret
 
-    .size scalar_multiply_64, .-scalar_multiply_64
+    .size scalar_multiply, .-scalar_multiply
 
 
     .section .note.GNU-stack,"",@progbits

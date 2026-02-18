@@ -278,9 +278,9 @@ static void test_zero() {
     }
 }
 
-static void test_scalar_multiply_64() {
-    cout << "=== scalar_multiply_64 ===\n";
-    u64 sizes[] = {64, 128, 192, 256, 512, 1024};
+static void test_scalar_multiply() {
+    cout << "=== scalar_multiply ===\n";
+    u64 sizes[] = {1, 7, 15, 16, 17, 31, 32, 33, 63, 64, 65, 96, 127, 128, 192, 256, 512, 1024};
     f32 scalars[] = {0.0f, 1.0f, -1.5f, 2.25f};
 
     for (u64 si = 0; si < sizeof(sizes)/sizeof(sizes[0]); si++) {
@@ -301,7 +301,7 @@ static void test_scalar_multiply_64() {
             memcpy(in, dst, nbytes);
             for (u64 i = 0; i < n; i++) ref[i] = in[i] * a;
 
-            scalar_multiply_64(dst, a, n);
+            scalar_multiply(dst, a, n);
 
             char label[96];
             snprintf(label, sizeof(label), "n=%4lu a=% .2f", (unsigned long)n, a);
@@ -461,7 +461,7 @@ int main() {
     cout << "\n";
     test_zero();
     cout << "\n";
-    test_scalar_multiply_64();
+    test_scalar_multiply();
     cout << "\n";
     test_trsm_right_th16();
     cout << "\n";

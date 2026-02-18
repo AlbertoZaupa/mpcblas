@@ -78,7 +78,7 @@ int main(int argc, char** argv) {
     }
 
     fp32memcpy(A_neg, A, nk);
-    scalar_multiply_64(A_neg, -1.0f, nk);
+    scalar_multiply(A_neg, -1.0f, nk);
 
     if (check_correctness) {
         cout << "Checking correctness ... ";

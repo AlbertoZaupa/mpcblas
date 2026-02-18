@@ -7,7 +7,7 @@
     .globl _transpose_th16
     .globl _memreadwrite_th16
     .globl _fp32memcpy
-    .globl _scalar_multiply_64
+    .globl _scalar_multiply
     .p2align 2
 
 // ============================================================================
@@ -800,59 +800,46 @@ L_t_done:
     ret
 
 // ====================================================
-// void scalar_multiply_64(f32* dst, f32 a, u64 n)
-// computes dst *= a. It assumes that n is a multiple of 64.
+// void scalar_multiply(f32* dst, f32 a, u64 n)
+// computes dst *= a.
+// Main body: 16 fp32 / iter. Tail handles n % 16.
 // ====================================================
-_scalar_multiply_64:
+_scalar_multiply:
     // x0 = dst
     // s0 = a
     // x1 = n
 
-    // Compute end of dst memory
-    lsl x1, x1, #2
-    add x1, x0, x1
+    cbz x1, .L_scalar_multiply_done
     fmov s24, s0
 
-    // Start looping
-.L_scalar_multiply_64:
+    lsr x2, x1, #4
+    cbz x2, .L_scalar_multiply_tail
+
+    // Main loop: 16 floats
+.L_scalar_multiply_loop16:
     ldp q0, q1, [x0]
     ldp q2, q3, [x0, #32]
-    ldp q4, q5, [x0, #64]
-    ldp q6, q7, [x0, #96]
-    ldp q16, q17, [x0, #128]
-    ldp q18, q19, [x0, #160]
-    ldp q20, q21, [x0, #192]
-    ldp q22, q23, [x0, #224]
-
     fmul v0.4s, v0.4s, v24.s[0]
     fmul v1.4s, v1.4s, v24.s[0]
     fmul v2.4s, v2.4s, v24.s[0]
     fmul v3.4s, v3.4s, v24.s[0]
-    fmul v4.4s, v4.4s, v24.s[0]
-    fmul v5.4s, v5.4s, v24.s[0]
-    fmul v6.4s, v6.4s, v24.s[0]
-    fmul v7.4s, v7.4s, v24.s[0]
-    fmul v16.4s, v16.4s, v24.s[0]
-    fmul v17.4s, v17.4s, v24.s[0]
-    fmul v18.4s, v18.4s, v24.s[0]
-    fmul v19.4s, v19.4s, v24.s[0]
-    fmul v20.4s, v20.4s, v24.s[0]
-    fmul v21.4s, v21.4s, v24.s[0]
-    fmul v22.4s, v22.4s, v24.s[0]
-    fmul v23.4s, v23.4s, v24.s[0]
 
     stp q0, q1, [x0]
     stp q2, q3, [x0, #32]
-    stp q4, q5, [x0, #64]
-    stp q6, q7, [x0, #96]
-    stp q16, q17, [x0, #128]
-    stp q18, q19, [x0, #160]
-    stp q20, q21, [x0, #192]
-    stp q22, q23, [x0, #224]
+    add x0, x0, #64
+    subs x2, x2, #1
+    b.ne .L_scalar_multiply_loop16
 
-    // Loop epilogue
-    add x0, x0, #256
-    cmp x0, x1
-    b.ne .L_scalar_multiply_64
+.L_scalar_multiply_tail:
+    and x1, x1, #15
+    cbz x1, .L_scalar_multiply_done
 
+.L_scalar_multiply_tail_loop:
+    ldr s0, [x0]
+    fmul s0, s0, s24
+    str s0, [x0], #4
+    subs x1, x1, #1
+    b.ne .L_scalar_multiply_tail_loop
+
+.L_scalar_multiply_done:
     ret
