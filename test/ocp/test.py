@@ -103,12 +103,26 @@ def call_c_riccati(ocp_mod, A_list, B_list, Q_list, R_list, n, m, N, algo_id, ti
 def call_c_lqr(ocp_mod, B_list, S, Ft, K, q, r, x0, n, m, N, algo_id, ti=0):
     return ocp_mod.c_lqr(B_list, S, Ft, K, q, r, x0, n, m, N, algo_id, ti)
 
+def check_rel_norm(ref, got, rel_tol, abs_tol=1e-4):
+    """
+    Mixed relative/absolute norm check:
+        ||ref - got||_2 <= abs_tol * sqrt(n) + rel_tol * ||ref||_2
+    Returns (ok, rel_err, abs_max, diff_norm, ref_norm, bound).
+    """
+    diff = (ref - got).reshape(-1)
+    diff_norm = np.linalg.norm(diff)
+    ref_norm = np.linalg.norm(ref.reshape(-1))
+    bound = abs_tol * np.sqrt(diff.size) + rel_tol * max(ref_norm, 1e-12)
+    rel_err = diff_norm / max(ref_norm, 1e-12)
+    abs_max = np.max(np.abs(diff))
+    return diff_norm <= bound, rel_err, abs_max, diff_norm, ref_norm, bound
+
 # ─── test data generation ────────────────────────────────────────────
 
 def make_test_data(n, m, N, rng):
     """Generate well-conditioned test data in float32."""
     # New test data
-    data = np.load("/home/zaupa/Desktop/osmpc/examples/data/atlas.npz")
+    data = np.load("test/test_data/atlas.npz")
     A = data["A"]
     B = data["B"]
     Q = data["Q"]
@@ -121,30 +135,6 @@ def make_test_data(n, m, N, rng):
     B_list = [B[t*n : (t+1)*n, :] for t in range(N)]
     R_list = [R[t*m : (t+1)*m, :] for t in range(N)]
     q = np.hstack([q[:n], q])
-
-    # A_list, B_list, Q_list, R_list = [], [], [], []
-    # for _ in range(N):
-    #     # Stable A
-    #     A = rng.standard_normal((n, n)).astype(np.float32)
-    #     A /= (1.1 * np.max(np.abs(np.linalg.eigvals(A))))
-    #     A_list.append(A)
-
-    #     B = rng.standard_normal((n, m)).astype(np.float32) * 0.1
-    #     B_list.append(B)
-
-    #     # SPD Q (strongly diagonal)
-    #     tmp = rng.standard_normal((n, n)).astype(np.float32) * 0.05
-    #     Q = tmp @ tmp.T + 2.0 * np.eye(n, dtype=np.float32)
-    #     Q_list.append(Q)
-
-    #     # SPD R (strongly diagonal)
-    #     tmp = rng.standard_normal((m, m)).astype(np.float32) * 0.05
-    #     R = tmp @ tmp.T + 2.0 * np.eye(m, dtype=np.float32)
-    #     R_list.append(R)
-
-    # q = rng.standard_normal((N+1)*n).astype(np.float32) * 0.01
-    # r = rng.standard_normal(N*m).astype(np.float32) * 0.01
-    # x0 = rng.standard_normal(n).astype(np.float32) * 0.1
 
     return A_list, B_list, Q_list, R_list, q, r, x0
 
@@ -164,7 +154,11 @@ def main():
     A_list, B_list, Q_list, R_list, q, r, x0 = make_test_data(n, m, N, rng)
 
     # ── Riccati ──────────────────────────────────────────────────────
-    atol = 1e-2
+    # Use mixed norm tolerances (relative + small absolute floor).
+    # This is more robust than pure absolute checks for ill-conditioned OCPs.
+    ric_rel_tol = 2e-3
+    lqr_rel_tol = 1e-4
+    abs_tol = 1e-4
 
     # Python references in f32 (same precision as C)
     K_inv_py, Ft_inv_py, S_inv_py, P_inv_py = solve_riccati_inv(A_list, B_list, Q_list, R_list, n, m, N)
@@ -175,42 +169,48 @@ def main():
 
     ok_all = True
 
-    def display_error(lab, a1, a2):
-        diff = np.abs(a1 - a2)
-        print(f"  {lab:3s} max diff = {diff.max():.6e}  (max |{lab}|={np.abs(a2).max():.4f})")
+    def display_error(lab, ref, got, rel_tol):
+        ok, rel_err, abs_max, diff_norm, ref_norm, bound = check_rel_norm(
+            ref, got, rel_tol=rel_tol, abs_tol=abs_tol
+        )
+        status = "PASS" if ok else "FAIL"
+        print(
+            f"  {lab:3s} {status}: rel2={rel_err:.6e}, max|diff|={abs_max:.6e}, "
+            f"||diff||2={diff_norm:.6e}, bound={bound:.6e}, ||ref||2={ref_norm:.6e}"
+        )
 
     # riccati_inv
     print(f"Testing Riccati/inv (n={n}, m={m}, N={N}) ... ", end="", flush=True)
-    ok_K  = np.allclose(K_inv_py, K_inv, atol=atol, rtol=0)
-    ok_Ft = np.allclose(Ft_inv_py, Ft_inv, atol=atol, rtol=0)
-    ok_S  = np.allclose(S_inv_py, S_inv, atol=atol, rtol=0)
-    ok_P  = np.allclose(P_inv_py, P_inv, atol=atol, rtol=0)
+    ok_K,  *_ = check_rel_norm(K_inv_py, K_inv, rel_tol=ric_rel_tol, abs_tol=abs_tol)
+    ok_Ft, *_ = check_rel_norm(Ft_inv_py, Ft_inv, rel_tol=ric_rel_tol, abs_tol=abs_tol)
+    ok_S,  *_ = check_rel_norm(S_inv_py, S_inv, rel_tol=ric_rel_tol, abs_tol=abs_tol)
+    ok_P,  *_ = check_rel_norm(P_inv_py, P_inv, rel_tol=ric_rel_tol, abs_tol=abs_tol)
     ok_test = ok_K and ok_Ft and ok_S and ok_P
     ok_all = ok_all and ok_test
     print("PASS" if ok_test else "FAIL")
-    if not ok_K: display_error("K", K_inv_py, K_inv)
-    if not ok_Ft: display_error("Ft", Ft_inv_py, Ft_inv)
-    if not ok_S: display_error("S", S_inv_py, S_inv)
-    if not ok_P: display_error("P", P_inv_py, P_inv)
+    if not ok_K: display_error("K", K_inv_py, K_inv, ric_rel_tol)
+    if not ok_Ft: display_error("Ft", Ft_inv_py, Ft_inv, ric_rel_tol)
+    if not ok_S: display_error("S", S_inv_py, S_inv, ric_rel_tol)
+    if not ok_P: display_error("P", P_inv_py, P_inv, ric_rel_tol)
 
     # riccati_hybrid
     print(f"Testing Riccati/hybrid (n={n}, m={m}, N={N}) ... ", end="", flush=True)
-    ok_K  = np.allclose(K_hyb_py, K_hyb, atol=atol, rtol=0)
-    ok_S  = np.allclose(S_hyb_py, S_hyb, atol=atol, rtol=0)
-    ok_P  = np.allclose(P_hyb_py, P_hyb, atol=atol, rtol=0)
+    ok_K, *_ = check_rel_norm(K_hyb_py, K_hyb, rel_tol=ric_rel_tol, abs_tol=abs_tol)
+    ok_S, *_ = check_rel_norm(S_hyb_py, S_hyb, rel_tol=ric_rel_tol, abs_tol=abs_tol)
+    ok_P, *_ = check_rel_norm(P_hyb_py, P_hyb, rel_tol=ric_rel_tol, abs_tol=abs_tol)
     ok_test = ok_K and ok_S and ok_P
     ok_all = ok_all and ok_test
     print("PASS" if ok_test else "FAIL")
-    if not ok_K: display_error("K", K_hyb_py, K_hyb)
-    if not ok_S: display_error("S", S_hyb_py, S_hyb)
-    if not ok_P: display_error("P", P_hyb_py, P_hyb)
+    if not ok_K: display_error("K", K_hyb_py, K_hyb, ric_rel_tol)
+    if not ok_S: display_error("S", S_hyb_py, S_hyb, ric_rel_tol)
+    if not ok_P: display_error("P", P_hyb_py, P_hyb, ric_rel_tol)
 
     # riccati_chol
     print(f"Testing Riccati/chol (n={n}, m={m}, N={N}) ... ", end="", flush=True)
-    ok_P = np.allclose(P_hyb_py, P_chol, atol=atol, rtol=0)
+    ok_P, *_ = check_rel_norm(P_hyb_py, P_chol, rel_tol=ric_rel_tol, abs_tol=abs_tol)
     ok_all = ok_all and ok_P
     print("PASS" if ok_P else "FAIL")
-    if not ok_P: display_error("P", P_hyb_py, P_chol)
+    if not ok_P: display_error("P", P_hyb_py, P_chol, ric_rel_tol)
     
     
     # ─── LQR ──────────────────────────────────────────────────────────
@@ -221,38 +221,34 @@ def main():
     K_inv, Ft_inv, S_inv = K_inv_py, Ft_inv_py, S_inv_py
     x_py_inv, u_py_inv = solve_lqr(B_list, S_inv, Ft_inv, K_inv, q, r, x0, n, m, N)
     x_c_inv, u_c_inv = call_c_lqr(ocp, B_list, S_inv, Ft_inv, K_inv, q, r, x0, n, m, N, 0, 0)
-    ok_x_inv = np.allclose(x_py_inv, x_c_inv, atol=atol, rtol=0)
-    ok_u_inv = np.allclose(u_py_inv, u_c_inv, atol=atol, rtol=0)
+    ok_x_inv, *_ = check_rel_norm(x_py_inv, x_c_inv, rel_tol=lqr_rel_tol, abs_tol=abs_tol)
+    ok_u_inv, *_ = check_rel_norm(u_py_inv, u_c_inv, rel_tol=lqr_rel_tol, abs_tol=abs_tol)
     if ok_x_inv and ok_u_inv:
         print("PASS")
     else:
         print("FAIL")
         lqr_ok_all = False
         if not ok_x_inv:
-            diff = np.abs(x_py_inv - x_c_inv)
-            print(f"  x max diff = {diff.max():.6e}  (max |x|={np.abs(x_py_inv).max():.4f})")
+            display_error("x", x_py_inv, x_c_inv, lqr_rel_tol)
         if not ok_u_inv:
-            diff = np.abs(u_py_inv - u_c_inv)
-            print(f"  u max diff = {diff.max():.6e}  (max |u|={np.abs(u_py_inv).max():.4f})")
+            display_error("u", u_py_inv, u_c_inv, lqr_rel_tol)
 
     # hybrid coupling: lqrsolve_hybrid <-> riccati_solve_hybrid
     print(f"Testing LQR/hybrid(n={n}, m={m}, N={N}) ... ", end="", flush=True)
     K_hyb, At_hyb, S_hyb = K_hyb_py, np.vstack([A.T for A in A_list]), S_hyb_py
     x_py_hyb, u_py_hyb = solve_lqr_hybrid(A_list, B_list, S_hyb, At_hyb, K_hyb, q, r, x0, n, m, N)
     x_c_hyb, u_c_hyb = call_c_lqr(ocp, B_list, S_hyb, At_hyb, K_hyb, q, r, x0, n, m, N, 1, 0)
-    ok_x_hyb = np.allclose(x_py_hyb, x_c_hyb, atol=atol, rtol=0)
-    ok_u_hyb = np.allclose(u_py_hyb, u_c_hyb, atol=atol, rtol=0)
+    ok_x_hyb, *_ = check_rel_norm(x_py_hyb, x_c_hyb, rel_tol=lqr_rel_tol, abs_tol=abs_tol)
+    ok_u_hyb, *_ = check_rel_norm(u_py_hyb, u_c_hyb, rel_tol=lqr_rel_tol, abs_tol=abs_tol)
     if ok_x_hyb and ok_u_hyb:
         print("PASS")
     else:
         print("FAIL")
         lqr_ok_all = False
         if not ok_x_hyb:
-            diff = np.abs(x_py_hyb - x_c_hyb)
-            print(f"  x max diff = {diff.max():.6e}  (max |x|={np.abs(x_py_hyb).max():.4f})")
+            display_error("x", x_py_hyb, x_c_hyb, lqr_rel_tol)
         if not ok_u_hyb:
-            diff = np.abs(u_py_hyb - u_c_hyb)
-            print(f"  u max diff = {diff.max():.6e}  (max |u|={np.abs(u_py_hyb).max():.4f})")
+            display_error("u", u_py_hyb, u_c_hyb, lqr_rel_tol)
 
     # ── summary ──────────────────────────────────────────────────────
     passed = (ok_all and lqr_ok_all)
