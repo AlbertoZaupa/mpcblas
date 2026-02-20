@@ -122,56 +122,7 @@ static py::tuple c_riccati(
         std::memcpy(S_ptr + t * m * m, src, mm * sizeof(f32));
     }
 
-    riccati_ws_dealloc(&ws);
-    mempool_free(&pool);
-
-    return py::make_tuple(K_out, Ft_out, S_out);
-}
-
-/*
-    c_riccati_P(A_list, B_list, Q_list, R_list, n, m, N, algo_id=0)
-    Returns stacked P with shape (n*N, n), where stage t occupies rows [t*n:(t+1)*n].
-*/
-static py::array_t<f32> c_riccati_P(
-    std::vector<py::array_t<f32, py::array::c_style | py::array::forcecast>> A_list,
-    std::vector<py::array_t<f32, py::array::c_style | py::array::forcecast>> B_list,
-    std::vector<py::array_t<f32, py::array::c_style | py::array::forcecast>> Q_list,
-    std::vector<py::array_t<f32, py::array::c_style | py::array::forcecast>> R_list,
-    u64 n, u64 m, u64 N, u64 algo_id = 0, u64 ti = 0)
-{
-    if (A_list.size() != N || B_list.size() != N ||
-        Q_list.size() != N || R_list.size() != N)
-        throw std::runtime_error("List lengths must equal N");
-
-    u64 nn = n * n, nm = n * m, mm = m * m;
-
-    if (algo_id > 2) throw std::runtime_error("algo_id must be one of {0,1,2}");
-    if (ti > 1) throw std::runtime_error("ti must be one of {0,1}");
-    void (*riccati_solver)(struct riccatiws*) = riccati_solve_inv;
-    if (algo_id == 0) riccati_solver = ti ? riccati_solve_inv_time_invariant : riccati_solve_inv;
-    else if (algo_id == 1) riccati_solver = ti ? riccati_solve_hybrid_time_invariant : riccati_solve_hybrid;
-    else if (algo_id == 2) riccati_solver = ti ? riccati_solve_chol_time_invariant : riccati_solve_chol;
-
-    mempool pool;
-    u64 total = (N * nn + N * nm + N * nn + N * mm) * sizeof(f32);
-    mempool_init(&pool, total, 1);
-
-    f32* A_t = (f32*) mempool_alloc_64B_aligned(&pool, N * nn * sizeof(f32));
-    f32* B_t = (f32*) mempool_alloc_64B_aligned(&pool, N * nm * sizeof(f32));
-    f32* Q_t = (f32*) mempool_alloc_64B_aligned(&pool, N * nn * sizeof(f32));
-    f32* R_t = (f32*) mempool_alloc_64B_aligned(&pool, N * mm * sizeof(f32));
-
-    for (u64 t = 0; t < N; ++t) {
-        np_to_tiled(A_list[t], A_t + t * nn, n, n);
-        np_to_tiled(B_list[t], B_t + t * nm, n, m);
-        np_to_tiled(Q_list[t], Q_t + t * nn, n, n);
-        np_to_tiled(R_list[t], R_t + t * mm, m, m);
-    }
-
-    riccatiws ws;
-    init_riccati_ws(&ws, A_t, B_t, Q_t, R_t, n, m, N);
-    riccati_solver(&ws);
-
+    // P: nxn per stage (tiled) -> row-major mxm
     auto P_out = py::array_t<f32>({(py::ssize_t)(n * N), (py::ssize_t)n});
     f32* P_ptr = static_cast<f32*>(P_out.request().ptr);
     for (u64 t = 0; t < N; ++t) {
@@ -183,10 +134,8 @@ static py::array_t<f32> c_riccati_P(
     riccati_ws_dealloc(&ws);
     mempool_free(&pool);
 
-    return P_out;
+    return py::make_tuple(K_out, Ft_out, S_out, P_out);
 }
-
-// ─── c_lqr ──────────────────────────────────────────────────────────────
 
 /*
     c_lqr(B_list, S, Ft, K, q, r, x0, n, m, N)
@@ -309,10 +258,6 @@ PYBIND11_MODULE(ocp, mod) {
         py::arg("A_list"), py::arg("B_list"), py::arg("Q_list"), py::arg("R_list"),
         py::arg("n"), py::arg("m"), py::arg("N"), py::arg("algo_id") = 0, py::arg("ti") = 0,
         "Solve Riccati recursion. Returns (K, Ft, S). algo_id: 0=inv, 1=hybrid, 2=chol. ti: 0=time-varying, 1=time-invariant A/B.");
-        mod.def("c_riccati_P", &c_riccati_P,
-            py::arg("A_list"), py::arg("B_list"), py::arg("Q_list"), py::arg("R_list"),
-            py::arg("n"), py::arg("m"), py::arg("N"), py::arg("algo_id") = 0, py::arg("ti") = 0,
-            "Solve Riccati recursion and return stacked P matrices. algo_id: 0=inv, 1=hybrid, 2=chol. ti: 0=time-varying, 1=time-invariant A/B.");
     mod.def("c_lqr", &c_lqr,
             py::arg("B_list"), py::arg("S"), py::arg("Ft"), py::arg("K"),
             py::arg("q"), py::arg("r"), py::arg("x0"),
