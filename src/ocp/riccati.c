@@ -22,13 +22,14 @@ static inline void enable_ftz_daz(void) {}
 void init_riccati_ws(struct riccatiws* ws, f32* A, f32* B,
                     f32* Q, f32* R, u64 n, u64 m, u64 N)
 {
+    u64 M = n > m ? n : m;
     ws->N = N;
     ws->n = n;
     ws->m = m;
     u64 n_f32s = 3 * N * n * m + // B, Bt, K
         2 * N * n * n + // Ft, Q
         2 * N * m * m + // S, R
-        4 * n * n; // tmp1, tmp2, tmp3, zeros
+        5 * M * M; // tmp1, tmp2, tmp3, zeros
     mempool_init(&ws->pool, n_f32s << 2, 1);
 
     ws->Ft = (f32*) mempool_alloc_64B_aligned(&ws->pool, N*n*n*sizeof(f32));
@@ -38,9 +39,10 @@ void init_riccati_ws(struct riccatiws* ws, f32* A, f32* B,
     ws->Kt = (f32*) mempool_alloc_64B_aligned(&ws->pool, N*n*m*sizeof(f32));
     ws->Q = (f32*) mempool_alloc_64B_aligned(&ws->pool, N*n*n*sizeof(f32));
     ws->R = (f32*) mempool_alloc_64B_aligned(&ws->pool, N*m*m*sizeof(f32));
-    ws->tmp1 = (f32*) mempool_alloc_64B_aligned(&ws->pool, n*n*sizeof(f32));
-    ws->tmp2 = (f32*) mempool_alloc_64B_aligned(&ws->pool, n*n*sizeof(f32));
-    ws->tmp3 = (f32*) mempool_alloc_64B_aligned(&ws->pool, n*n*sizeof(f32));
+    ws->tmp1 = (f32*) mempool_alloc_64B_aligned(&ws->pool, M*M*sizeof(f32));
+    ws->tmp2 = (f32*) mempool_alloc_64B_aligned(&ws->pool, M*M*sizeof(f32));
+    ws->tmp3 = (f32*) mempool_alloc_64B_aligned(&ws->pool, M*M*sizeof(f32));
+    ws->tmp4 = (f32*) mempool_alloc_64B_aligned(&ws->pool, M*M*sizeof(f32));
     ws->zeros = (f32*) mempool_alloc_64B_aligned(&ws->pool, n*n*sizeof(f32));
     
     for (u64 t=0; t < N; ++t)
@@ -374,4 +376,108 @@ void riccati_solve_hybrid_time_invariant(struct riccatiws* ws) {
     fma_mm_nt(Kt, zeros, tmp3, tmp2, n, m, m);
     spdinv_UUt_kernel(S, tmp2, m);
     scalar_multiply(S, -1.0f, m*m);
+}
+
+/*
+Based on the sqrt version of the Riccati recursion, where:
+LP = chol(P[t+1]) (called cholP in the code)
+AL = A[t]' LP
+BL = B[t]' LP
+Lam[t] = chol(R[t] + BL BL')
+L[t] = (AL LB')(Lam[t]')⁻1 
+
+P[t] = Q[t] + AL AL' - L[t] L[t]'
+*/
+void riccati_solve_sqrt(struct riccatiws* ws) {
+    enable_ftz_daz();
+
+    u64 N = ws->N;
+    u64 n = ws->n;
+    u64 m = ws->m;
+    f32* Q = ws->Q;
+    f32* R = ws->R;
+    f32* At = ws->Ft;
+    f32* Bt = ws->Bt;
+    f32* Lam = ws->S;
+    f32* L = ws->Kt;
+    f32* tmp1 = ws->tmp1;
+    f32* tmp2 = ws->tmp2;
+    f32* tmp3 = ws->tmp3;
+    f32* tmp4 = ws->tmp4;
+    f32* zeros = ws->zeros;
+
+    zero(tmp4, n*n);
+    cholesky(tmp4, Q + (N-1)*n*n, n);
+    patch_chol_diag(tmp4, n);
+    for (i32 t = N-1; t>=1; t--) {
+        trmm_right_lower(tmp1, Bt + t*n*m, tmp4, m, n);
+        trmm_right_lower(tmp2, At + t*n*n, tmp4, n, n);
+        syrk_nt(tmp3, R + t*m*m, tmp1, m, n);
+        zero(Lam + t*m*m, m*m);
+        cholesky(Lam + t*m*m, tmp3, m);
+
+        fma_mm_nt(L + t*n*m, zeros, tmp2, tmp1, n, m, n);
+        trsm_right_lower_t(L + t*n*m, L + t*n*m, Lam + t*m*m, n, m);
+        syrk_nt(Q + (t-1)*n*n, Q + (t-1)*n*n, tmp2, n, n);
+        synrk_nt(Q + (t-1)*n*n, Q + (t-1)*n*n, L + t*n*m, n, m);
+        zero(tmp4, n*n);
+        cholesky(tmp4, Q + (t-1)*n*n, n);
+        patch_chol_diag(tmp4, n);
+    }
+
+    trmm_right_lower(tmp1, Bt, tmp4, m, n);
+    trmm_right_lower(tmp2, At, tmp4, n, n);
+    syrk_nt(tmp3, R, tmp1, m, n);
+    zero(Lam, m*m);
+    cholesky(Lam, tmp3, m);
+
+    fma_mm_nt(L, zeros, tmp2, tmp1, n, m, n);
+    trsm_right_lower_t(L, L, Lam, n, m);
+}
+
+void riccati_solve_sqrt_time_invariant(struct riccatiws* ws) {
+    enable_ftz_daz();
+
+    u64 N = ws->N;
+    u64 n = ws->n;
+    u64 m = ws->m;
+    f32* Q = ws->Q;
+    f32* R = ws->R;
+    f32* At = ws->Ft;
+    f32* Bt = ws->Bt;
+    f32* Lam = ws->S;
+    f32* L = ws->Kt;
+    f32* tmp1 = ws->tmp1;
+    f32* tmp2 = ws->tmp2;
+    f32* tmp3 = ws->tmp3;
+    f32* tmp4 = ws->tmp4;
+    f32* zeros = ws->zeros;
+
+    zero(tmp4, n*n);
+    cholesky(tmp4, Q + (N-1)*n*n, n);
+    patch_chol_diag(tmp4, n);
+    for (i32 t = N-1; t>=1; t--) {
+        trmm_right_lower(tmp1, Bt, tmp4, m, n);
+        trmm_right_lower(tmp2, At, tmp4, n, n);
+        syrk_nt(tmp3, R + t*m*m, tmp1, m, n);
+        zero(Lam + t*m*m, m*m);
+        cholesky(Lam + t*m*m, tmp3, m);
+
+        fma_mm_nt(L + t*n*m, zeros, tmp2, tmp1, n, m, n);
+        trsm_right_lower_t(L + t*n*m, L + t*n*m, Lam + t*m*m, n, m);
+        syrk_nt(Q + (t-1)*n*n, Q + (t-1)*n*n, tmp2, n, n);
+        synrk_nt(Q + (t-1)*n*n, Q + (t-1)*n*n, L + t*n*m, n, m);
+        zero(tmp4, n*n);
+        cholesky(tmp4, Q + (t-1)*n*n, n);
+        patch_chol_diag(tmp4, n);
+    }
+
+    trmm_right_lower(tmp1, Bt, tmp4, m, n);
+    trmm_right_lower(tmp2, At, tmp4, n, n);
+    syrk_nt(tmp3, R, tmp1, m, n);
+    zero(Lam, m*m);
+    cholesky(Lam, tmp3, m);
+
+    fma_mm_nt(L, zeros, tmp2, tmp1, n, m, n);
+    trsm_right_lower_t(L, L, Lam, n, m);
 }

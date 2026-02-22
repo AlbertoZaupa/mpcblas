@@ -64,12 +64,13 @@ static py::tuple c_riccati(
 
     u64 nn = n * n, nm = n * m, mm = m * m;
 
-    if (algo_id > 2) throw std::runtime_error("algo_id must be one of {0,1,2}");
+    if (algo_id > 3) throw std::runtime_error("algo_id must be one of {0,1,2,3}");
     if (ti > 1) throw std::runtime_error("ti must be one of {0,1}");
     void (*riccati_solver)(struct riccatiws*) = riccati_solve_inv;
     if (algo_id == 0) riccati_solver = ti ? riccati_solve_inv_time_invariant : riccati_solve_inv;
     else if (algo_id == 1) riccati_solver = ti ? riccati_solve_hybrid_time_invariant : riccati_solve_hybrid;
     else if (algo_id == 2) riccati_solver = ti ? riccati_solve_chol_time_invariant : riccati_solve_chol;
+    else if (algo_id == 3) riccati_solver = ti ? riccati_solve_sqrt_time_invariant : riccati_solve_sqrt;
 
     /* Allocate tiled input arrays ---------------------------------------- */
     mempool pool;
@@ -121,7 +122,7 @@ static py::tuple c_riccati(
         f32* src = static_cast<f32*>(stage.request().ptr);
         std::memcpy(S_ptr + t * m * m, src, mm * sizeof(f32));
         // If S stores the cholesky, invert diagonal entries.
-        if (algo_id == 2) for (u64 i=0; i<m; ++i) S_ptr[t*m*m + i*m + i] = 1 / S_ptr[t*m*m + i*m + i];
+        if (algo_id == 2 || algo_id == 3) for (u64 i=0; i<m; ++i) S_ptr[t*m*m + i*m + i] = 1 / S_ptr[t*m*m + i*m + i];
     }
 
     // P: nxn per stage (tiled) -> row-major mxm

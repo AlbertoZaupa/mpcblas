@@ -49,6 +49,27 @@ def solve_riccati_hybrid(A, B, Q, R, n, m, N):
     Q_out = np.vstack(Q)
     return K_out, S_out, Q_out
 
+def solve_riccati_sqrt(A, B, Q, R, n, m, N):
+    L = [None] * N
+    Lam = [None] * N
+    Q = [Q_el.copy() for Q_el in Q]
+
+    LP = scipy.linalg.cholesky(Q[-1], lower=True)
+    for t in range(N-1, -1, -1):
+        tmp1 = B[t].T @ LP
+        tmp2 = A[t].T @ LP
+        Lam[t] = scipy.linalg.cholesky(R[t] + tmp1 @ tmp1.T, lower=True)
+        rhs = tmp1 @ tmp2.T
+        L[t] = scipy.linalg.solve(Lam[t], rhs)
+        if t > 0:
+            Q[t-1] += tmp2 @ tmp2.T - L[t].T @ L[t]
+            Q[t-1] = (Q[t-1] + Q[t-1].T) * 0.5
+            LP = scipy.linalg.cholesky(Q[t-1], lower=True)
+
+    L_out = np.vstack(L)
+    Lam_out = np.vstack(Lam)
+    return L_out, Lam_out
+
 def solve_lqr(B, S, Ft, K, q, r, x0, n, m, N):
     """B is a list of N matrices. S, Ft, K are stacked 2D arrays."""
     x = np.zeros(n*(N+1))
@@ -184,9 +205,11 @@ def main():
     # Python references in f32 (same precision as C)
     K_inv_py, Ft_inv_py, S_inv_py, P_inv_py = solve_riccati_inv(A_list, B_list, Q_list, R_list, n, m, N)
     K_hyb_py, S_hyb_py, P_hyb_py = solve_riccati_hybrid(A_list, B_list, Q_list, R_list, n, m, N)
+    L_py, Lam_py = solve_riccati_sqrt(A_list, B_list, Q_list, R_list, n, m, N)
     K_inv, Ft_inv, S_inv, P_inv = call_c_riccati(ocp, A_list, B_list, Q_list, R_list, n, m, N, 0)
     K_hyb, _, S_hyb, P_hyb = call_c_riccati(ocp, A_list, B_list, Q_list, R_list, n, m, N, 1)
-    L, _, Lam, P_chol = call_c_riccati(ocp, A_list, B_list, Q_list, R_list, n, m, N, 2)
+    L_chol, _, Lam_chol, P_chol = call_c_riccati(ocp, A_list, B_list, Q_list, R_list, n, m, N, 2)
+    L_sqrt, _, Lam_sqrt, _ = call_c_riccati(ocp, A_list, B_list, Q_list, R_list, n, m, N, 3)
 
     ok_all = True
 
@@ -232,6 +255,15 @@ def main():
     ok_all = ok_all and ok_P
     print("PASS" if ok_P else "FAIL")
     if not ok_P: display_error("P", P_hyb_py, P_chol, ric_rel_tol)
+
+    # riccati sqrt
+    print(f"Testing Riccati/sqrt, (n={n}, m={m}, N={N}) ... ", end="", flush=True)
+    ok_Lam, *_ = check_rel_norm(Lam_py, Lam_sqrt, rel_tol=ric_rel_tol, abs_tol=abs_tol)
+    ok_L, *_ = check_rel_norm(L_py, L_sqrt, rel_tol=ric_rel_tol, abs_tol=abs_tol)
+    ok_all = ok_all and ok_Lam and ok_L
+    print("PASS" if ok_all else "FAIL")
+    if not ok_Lam: display_error("Lam", Lam_py, Lam_sqrt, ric_rel_tol)
+    if not ok_L: display_error("L", L_py, L_sqrt, ric_rel_tol)
     
     
     # ─── LQR ──────────────────────────────────────────────────────────
@@ -274,8 +306,8 @@ def main():
     # lqrsolve_chol <-> riccati_solve_chol
     print(f"Testing LQR/chol(n={n}, m={m}, N={N}) ...", end="", flush=True)
     At_chol = At_hyb
-    x_py_chol, u_py_chol = x_py_hyb, u_py_hyb #solve_lqr_chol(A_list, B_list, Lam, L, q, r, x0, n, m, N)
-    x_c_chol, u_c_chol = call_c_lqr(ocp, B_list, Lam, At_chol, L, q, r, x0, n, m, N, 2, 0)
+    x_py_chol, u_py_chol = solve_lqr_chol(A_list, B_list, Lam_chol, L_chol, q, r, x0, n, m, N)
+    x_c_chol, u_c_chol = call_c_lqr(ocp, B_list, Lam_chol, At_chol, L_chol, q, r, x0, n, m, N, 2, 0)
     ok_x_chol, *_ = check_rel_norm(x_py_chol, x_c_chol, rel_tol=lqr_rel_tol, abs_tol=abs_tol)
     ok_u_chol, *_ = check_rel_norm(u_py_chol, u_c_chol, rel_tol=lqr_rel_tol, abs_tol=abs_tol)
     if ok_x_chol and ok_u_chol:

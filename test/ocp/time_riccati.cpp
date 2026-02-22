@@ -52,7 +52,7 @@ int main(int argc, char** argv) {
         }
     }
 
-    if (id > 2) {
+    if (id > 3) {
         printf("Unknown identifier for riccati solver: %d.\n", (int) id);
         return 1;
     }
@@ -64,6 +64,7 @@ int main(int argc, char** argv) {
     if (id == 0) riccati_solver = ti ? riccati_solve_inv_time_invariant : riccati_solve_inv;
     else if (id == 1) riccati_solver = ti ? riccati_solve_hybrid_time_invariant : riccati_solve_hybrid;
     else if (id == 2) riccati_solver = ti ? riccati_solve_chol_time_invariant : riccati_solve_chol;
+    else if (id == 3) riccati_solver = ti ? riccati_solve_sqrt_time_invariant : riccati_solve_sqrt;
 
     if (N == 0 || n == 0 || m == 0 || nreps == 0) {
         cerr << "Error: N, n, m, nreps must all be positive.\n";

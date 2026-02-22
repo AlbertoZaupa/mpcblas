@@ -23,6 +23,7 @@ struct riccatiws {
     f32* tmp1;
     f32* tmp2;
     f32* tmp3;
+    f32* tmp4;
     f32* zeros;
 };
 
@@ -36,6 +37,8 @@ void riccati_solve_chol(struct riccatiws* ws);
 void riccati_solve_chol_time_invariant(struct riccatiws* ws);
 void riccati_solve_hybrid(struct riccatiws* ws);
 void riccati_solve_hybrid_time_invariant(struct riccatiws* ws);
+void riccati_solve_sqrt(struct riccatiws* ws);
+void riccati_solve_sqrt_time_invariant(struct riccatiws* ws);
 
 #ifdef __cplusplus
 }
