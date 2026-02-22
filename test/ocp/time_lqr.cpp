@@ -60,7 +60,7 @@ int main(int argc, char** argv) {
         cerr << "Error: n and m must be multiples of 16 (TH=16).\n";
         return 1;
     }
-    if (id > 1) {
+    if (id > 2) {
         std::cout << "Unrecognized lqr id " << id << "\n";
         return 1;
     }
@@ -77,6 +77,10 @@ int main(int argc, char** argv) {
     } else if (id == 1) {
         lqr_solver = ti ? lqrsolve_hybrid_time_invariant : lqrsolve_hybrid;
         riccati_solver = ti ? riccati_solve_hybrid_time_invariant : riccati_solve_hybrid;
+    }
+    else if (id == 2) {
+        lqr_solver = ti ? lqrsolve_chol_time_invariant : lqrsolve_chol;
+        riccati_solver = ti ? riccati_solve_chol_time_invariant : riccati_solve_chol;
     }
 
     cout << "=== LQR Timing Utility ===\n";

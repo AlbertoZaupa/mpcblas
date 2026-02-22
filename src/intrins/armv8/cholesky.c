@@ -2,6 +2,27 @@
 #include <arm_neon.h>
 #include <math.h>
 
+static inline void masked_store4_f32(f32* dst, float32x4_t src, uint32x4_t mask) {
+    float32x4_t prev = vld1q_f32(dst);
+    vst1q_f32(dst, vbslq_f32(mask, src, prev));
+}
+
+static inline void masked_store8_lower_f32(
+    f32* dst_lo,
+    f32* dst_hi,
+    float32x4_t src_lo,
+    float32x4_t src_hi,
+    i32 col,
+    int32x4_t idx_lo,
+    int32x4_t idx_hi
+) {
+    int32x4_t col_idx = vdupq_n_s32(col);
+    uint32x4_t mask_lo = vcgeq_s32(idx_lo, col_idx);
+    uint32x4_t mask_hi = vcgeq_s32(idx_hi, col_idx);
+    masked_store4_f32(dst_lo, src_lo, mask_lo);
+    masked_store4_f32(dst_hi, src_hi, mask_hi);
+}
+
 void cholesky_blocked_16x16(f32* L, f32* P) {
     // =========================================================================
     // STEP 1: Factorize L11 (Top-Left 8x8)
@@ -31,6 +52,10 @@ void cholesky_blocked_16x16(f32* L, f32* P) {
 
     float32x4_t diag_vec, scale;
     f32 diag_val;
+    static const i32 idx_lo_vals[4] = {0, 1, 2, 3};
+    static const i32 idx_hi_vals[4] = {4, 5, 6, 7};
+    const int32x4_t idx_lo = vld1q_s32(idx_lo_vals);
+    const int32x4_t idx_hi = vld1q_s32(idx_hi_vals);
 
     // --- Column 0 ---
     diag_val = 1.0f / sqrtf(vgetq_lane_f32(l0a, 0));
@@ -38,8 +63,7 @@ void cholesky_blocked_16x16(f32* L, f32* P) {
     l0a = vmulq_f32(l0a, diag_vec);
     l0b = vmulq_f32(l0b, diag_vec);
     
-    vst1q_f32(L + 0*16 + 0, l0a);
-    vst1q_f32(L + 0*16 + 4, l0b);
+    masked_store8_lower_f32(L + 0*16 + 0, L + 0*16 + 4, l0a, l0b, 0, idx_lo, idx_hi);
     L[0*16 + 0] = diag_val;
 
     // Update cols 1-7 using col 0
@@ -64,8 +88,7 @@ void cholesky_blocked_16x16(f32* L, f32* P) {
     l1a = vmulq_f32(l1a, diag_vec);
     l1b = vmulq_f32(l1b, diag_vec);
     
-    vst1q_f32(L + 1*16 + 0, l1a);
-    vst1q_f32(L + 1*16 + 4, l1b);
+    masked_store8_lower_f32(L + 1*16 + 0, L + 1*16 + 4, l1a, l1b, 1, idx_lo, idx_hi);
     L[1*16 + 1] = diag_val;
 
     scale = vdupq_n_f32(vgetq_lane_f32(l1a, 2));
@@ -87,8 +110,7 @@ void cholesky_blocked_16x16(f32* L, f32* P) {
     l2a = vmulq_f32(l2a, diag_vec);
     l2b = vmulq_f32(l2b, diag_vec);
     
-    vst1q_f32(L + 2*16 + 0, l2a);
-    vst1q_f32(L + 2*16 + 4, l2b);
+    masked_store8_lower_f32(L + 2*16 + 0, L + 2*16 + 4, l2a, l2b, 2, idx_lo, idx_hi);
     L[2*16 + 2] = diag_val;
 
     scale = vdupq_n_f32(vgetq_lane_f32(l2a, 3));
@@ -108,8 +130,7 @@ void cholesky_blocked_16x16(f32* L, f32* P) {
     l3a = vmulq_f32(l3a, diag_vec);
     l3b = vmulq_f32(l3b, diag_vec);
     
-    vst1q_f32(L + 3*16 + 0, l3a);
-    vst1q_f32(L + 3*16 + 4, l3b);
+    masked_store8_lower_f32(L + 3*16 + 0, L + 3*16 + 4, l3a, l3b, 3, idx_lo, idx_hi);
     L[3*16 + 3] = diag_val;
 
     scale = vdupq_n_f32(vgetq_lane_f32(l3b, 0));
@@ -127,8 +148,7 @@ void cholesky_blocked_16x16(f32* L, f32* P) {
     l4a = vmulq_f32(l4a, diag_vec);
     l4b = vmulq_f32(l4b, diag_vec);
     
-    vst1q_f32(L + 4*16 + 0, l4a);
-    vst1q_f32(L + 4*16 + 4, l4b);
+    masked_store8_lower_f32(L + 4*16 + 0, L + 4*16 + 4, l4a, l4b, 4, idx_lo, idx_hi);
     L[4*16 + 4] = diag_val;
 
     scale = vdupq_n_f32(vgetq_lane_f32(l4b, 1));
@@ -144,8 +164,7 @@ void cholesky_blocked_16x16(f32* L, f32* P) {
     l5a = vmulq_f32(l5a, diag_vec);
     l5b = vmulq_f32(l5b, diag_vec);
     
-    vst1q_f32(L + 5*16 + 0, l5a);
-    vst1q_f32(L + 5*16 + 4, l5b);
+    masked_store8_lower_f32(L + 5*16 + 0, L + 5*16 + 4, l5a, l5b, 5, idx_lo, idx_hi);
     L[5*16 + 5] = diag_val;
 
     scale = vdupq_n_f32(vgetq_lane_f32(l5b, 2));
@@ -159,8 +178,7 @@ void cholesky_blocked_16x16(f32* L, f32* P) {
     l6a = vmulq_f32(l6a, diag_vec);
     l6b = vmulq_f32(l6b, diag_vec);
     
-    vst1q_f32(L + 6*16 + 0, l6a);
-    vst1q_f32(L + 6*16 + 4, l6b);
+    masked_store8_lower_f32(L + 6*16 + 0, L + 6*16 + 4, l6a, l6b, 6, idx_lo, idx_hi);
     L[6*16 + 6] = diag_val;
 
     scale = vdupq_n_f32(vgetq_lane_f32(l6b, 3));
@@ -172,8 +190,7 @@ void cholesky_blocked_16x16(f32* L, f32* P) {
     l7a = vmulq_f32(l7a, diag_vec);
     l7b = vmulq_f32(l7b, diag_vec);
     
-    vst1q_f32(L + 7*16 + 0, l7a);
-    vst1q_f32(L + 7*16 + 4, l7b);
+    masked_store8_lower_f32(L + 7*16 + 0, L + 7*16 + 4, l7a, l7b, 7, idx_lo, idx_hi);
     L[7*16 + 7] = diag_val;
 
     // =========================================================================
@@ -398,8 +415,7 @@ void cholesky_blocked_16x16(f32* L, f32* P) {
     diag_vec = vdupq_n_f32(diag_val);
     l0a = vmulq_f32(l0a, diag_vec);
     l0b = vmulq_f32(l0b, diag_vec);
-    vst1q_f32(L + 8*16 + 8, l0a);
-    vst1q_f32(L + 8*16 + 12, l0b);
+    masked_store8_lower_f32(L + 8*16 + 8, L + 8*16 + 12, l0a, l0b, 0, idx_lo, idx_hi);
     L[8*16 + 8] = diag_val;
 
     scale = vdupq_n_f32(vgetq_lane_f32(l0a, 1));
@@ -422,8 +438,7 @@ void cholesky_blocked_16x16(f32* L, f32* P) {
     diag_vec = vdupq_n_f32(diag_val);
     l1a = vmulq_f32(l1a, diag_vec);
     l1b = vmulq_f32(l1b, diag_vec);
-    vst1q_f32(L + 9*16 + 8, l1a);
-    vst1q_f32(L + 9*16 + 12, l1b);
+    masked_store8_lower_f32(L + 9*16 + 8, L + 9*16 + 12, l1a, l1b, 1, idx_lo, idx_hi);
     L[9*16 + 9] = diag_val;
 
     scale = vdupq_n_f32(vgetq_lane_f32(l1a, 2));
@@ -444,8 +459,7 @@ void cholesky_blocked_16x16(f32* L, f32* P) {
     diag_vec = vdupq_n_f32(diag_val);
     l2a = vmulq_f32(l2a, diag_vec);
     l2b = vmulq_f32(l2b, diag_vec);
-    vst1q_f32(L + 10*16 + 8, l2a);
-    vst1q_f32(L + 10*16 + 12, l2b);
+    masked_store8_lower_f32(L + 10*16 + 8, L + 10*16 + 12, l2a, l2b, 2, idx_lo, idx_hi);
     L[10*16 + 10] = diag_val;
 
     scale = vdupq_n_f32(vgetq_lane_f32(l2a, 3));
@@ -464,8 +478,7 @@ void cholesky_blocked_16x16(f32* L, f32* P) {
     diag_vec = vdupq_n_f32(diag_val);
     l3a = vmulq_f32(l3a, diag_vec);
     l3b = vmulq_f32(l3b, diag_vec);
-    vst1q_f32(L + 11*16 + 8, l3a);
-    vst1q_f32(L + 11*16 + 12, l3b);
+    masked_store8_lower_f32(L + 11*16 + 8, L + 11*16 + 12, l3a, l3b, 3, idx_lo, idx_hi);
     L[11*16 + 11] = diag_val;
 
     scale = vdupq_n_f32(vgetq_lane_f32(l3b, 0));
@@ -482,8 +495,7 @@ void cholesky_blocked_16x16(f32* L, f32* P) {
     diag_vec = vdupq_n_f32(diag_val);
     l4a = vmulq_f32(l4a, diag_vec);
     l4b = vmulq_f32(l4b, diag_vec);
-    vst1q_f32(L + 12*16 + 8, l4a);
-    vst1q_f32(L + 12*16 + 12, l4b);
+    masked_store8_lower_f32(L + 12*16 + 8, L + 12*16 + 12, l4a, l4b, 4, idx_lo, idx_hi);
     L[12*16 + 12] = diag_val;
 
     scale = vdupq_n_f32(vgetq_lane_f32(l4b, 1));
@@ -498,8 +510,7 @@ void cholesky_blocked_16x16(f32* L, f32* P) {
     diag_vec = vdupq_n_f32(diag_val);
     l5a = vmulq_f32(l5a, diag_vec);
     l5b = vmulq_f32(l5b, diag_vec);
-    vst1q_f32(L + 13*16 + 8, l5a);
-    vst1q_f32(L + 13*16 + 12, l5b);
+    masked_store8_lower_f32(L + 13*16 + 8, L + 13*16 + 12, l5a, l5b, 5, idx_lo, idx_hi);
     L[13*16 + 13] = diag_val;
 
     scale = vdupq_n_f32(vgetq_lane_f32(l5b, 2));
@@ -512,8 +523,7 @@ void cholesky_blocked_16x16(f32* L, f32* P) {
     diag_vec = vdupq_n_f32(diag_val);
     l6a = vmulq_f32(l6a, diag_vec);
     l6b = vmulq_f32(l6b, diag_vec);
-    vst1q_f32(L + 14*16 + 8, l6a);
-    vst1q_f32(L + 14*16 + 12, l6b);
+    masked_store8_lower_f32(L + 14*16 + 8, L + 14*16 + 12, l6a, l6b, 6, idx_lo, idx_hi);
     L[14*16 + 14] = diag_val;
 
     scale = vdupq_n_f32(vgetq_lane_f32(l6b, 3));
@@ -524,7 +534,6 @@ void cholesky_blocked_16x16(f32* L, f32* P) {
     diag_vec = vdupq_n_f32(diag_val);
     l7a = vmulq_f32(l7a, diag_vec);
     l7b = vmulq_f32(l7b, diag_vec);
-    vst1q_f32(L + 15*16 + 8, l7a);
-    vst1q_f32(L + 15*16 + 12, l7b);
+    masked_store8_lower_f32(L + 15*16 + 8, L + 15*16 + 12, l7a, l7b, 7, idx_lo, idx_hi);
     L[15*16 + 15] = diag_val;
 }

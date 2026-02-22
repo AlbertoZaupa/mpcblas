@@ -96,6 +96,27 @@ def solve_lqr_hybrid(A, B, S, At, K, q, r, x0, n, m, N):
 
     return x, u
 
+def solve_lqr_chol(A, B, Lam, L, q, r, x0, n, m, N):
+    x = np.zeros(n * (N+1), dtype=np.float32)
+    u = np.zeros(m*N, dtype=np.float32)
+    x[:n] = x0.copy()
+    p = q[-n:].copy()
+
+    for t in range(N-1, -1, -1):
+        Lamt = Lam[t*m : (t+1)*m, :]
+        Lt = L[t*m : (t+1)*m, :]
+        u[t*m : (t+1)*m] = np.linalg.solve(Lamt, r[t*m : (t+1)*m] + B[t].T @ p)
+        p = q[t*n : (t+1)*n] + A[t].T @ p - Lt.T @ u[t*m : (t+1)*m]
+    
+    for t in range(N):
+        Lt = L[t*m : (t+1)*m, :]
+        Lamt = Lam[t*m : (t+1)*m, :]
+        xt = x[t*n : (t+1)*n]
+        u[t*m : (t+1)*m] = -np.linalg.solve(Lamt.T, Lt @ xt + u[t*m : (t+1)*m])
+        x[(t+1)*n : (t+2)*n] = A[t] @ xt + B[t] @ u[t*m : (t+1)*m]
+
+    return x, u
+
 def call_c_riccati(ocp_mod, A_list, B_list, Q_list, R_list, n, m, N, algo_id, ti=0):
     """Call c_riccati with optional ti arg (backward compatible)."""
     return ocp_mod.c_riccati(A_list, B_list, Q_list, R_list, n, m, N, algo_id, ti)
@@ -165,7 +186,7 @@ def main():
     K_hyb_py, S_hyb_py, P_hyb_py = solve_riccati_hybrid(A_list, B_list, Q_list, R_list, n, m, N)
     K_inv, Ft_inv, S_inv, P_inv = call_c_riccati(ocp, A_list, B_list, Q_list, R_list, n, m, N, 0)
     K_hyb, _, S_hyb, P_hyb = call_c_riccati(ocp, A_list, B_list, Q_list, R_list, n, m, N, 1)
-    _, _, _, P_chol = call_c_riccati(ocp, A_list, B_list, Q_list, R_list, n, m, N, 2)
+    L, _, Lam, P_chol = call_c_riccati(ocp, A_list, B_list, Q_list, R_list, n, m, N, 2)
 
     ok_all = True
 
@@ -233,7 +254,7 @@ def main():
         if not ok_u_inv:
             display_error("u", u_py_inv, u_c_inv, lqr_rel_tol)
 
-    # hybrid coupling: lqrsolve_hybrid <-> riccati_solve_hybrid
+    # lqrsolve_hybrid <-> riccati_solve_hybrid
     print(f"Testing LQR/hybrid(n={n}, m={m}, N={N}) ... ", end="", flush=True)
     K_hyb, At_hyb, S_hyb = K_hyb_py, np.vstack([A.T for A in A_list]), S_hyb_py
     x_py_hyb, u_py_hyb = solve_lqr_hybrid(A_list, B_list, S_hyb, At_hyb, K_hyb, q, r, x0, n, m, N)
@@ -249,6 +270,23 @@ def main():
             display_error("x", x_py_hyb, x_c_hyb, lqr_rel_tol)
         if not ok_u_hyb:
             display_error("u", u_py_hyb, u_c_hyb, lqr_rel_tol)
+    
+    # lqrsolve_chol <-> riccati_solve_chol
+    print(f"Testing LQR/chol(n={n}, m={m}, N={N}) ...", end="", flush=True)
+    At_chol = At_hyb
+    x_py_chol, u_py_chol = x_py_hyb, u_py_hyb #solve_lqr_chol(A_list, B_list, Lam, L, q, r, x0, n, m, N)
+    x_c_chol, u_c_chol = call_c_lqr(ocp, B_list, Lam, At_chol, L, q, r, x0, n, m, N, 2, 0)
+    ok_x_chol, *_ = check_rel_norm(x_py_chol, x_c_chol, rel_tol=lqr_rel_tol, abs_tol=abs_tol)
+    ok_u_chol, *_ = check_rel_norm(u_py_chol, u_c_chol, rel_tol=lqr_rel_tol, abs_tol=abs_tol)
+    if ok_x_chol and ok_u_chol:
+        print("PASS")
+    else:
+        print("FAIL")
+        lqr_ok_all = False
+        if not ok_x_chol:
+            display_error("x", x_py_chol, x_c_chol, lqr_rel_tol)
+        if not ok_u_chol:
+            display_error("u", u_py_chol, u_c_chol, lqr_rel_tol)
 
     # ── summary ──────────────────────────────────────────────────────
     passed = (ok_all and lqr_ok_all)

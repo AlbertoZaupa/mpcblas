@@ -25,12 +25,13 @@ void cholesky_blocked_16x16(f32* L, f32* P) {
     __m256i mask_thresh, mask;
 
     // --- Column 0 ---
-    // Full column is valid, can use standard store or maskstore (mask is all 1s)
     diag_val = 1.0f / sqrtf(((f32*)&l0)[0]);
     diag_vec = _mm256_set1_ps(diag_val);
     l0 = _mm256_mul_ps(l0, diag_vec);
-    
-    _mm256_storeu_ps(L + 0*16, l0);   // Col 0 is full, standard store is fine
+
+    mask_thresh = _mm256_set1_epi32(-1);
+    mask = _mm256_cmpgt_epi32(idx_vec, mask_thresh);
+    _mm256_maskstore_ps(L + 0*16, mask, l0);
     L[0*16 + 0] = diag_val;           // Store Inverse Diagonal (Standard convention in your ref)
 
     // Update 1..7
@@ -312,7 +313,9 @@ void cholesky_blocked_16x16(f32* L, f32* P) {
     diag_val = 1.0f / sqrtf(((f32*)&l0)[0]);
     diag_vec = _mm256_set1_ps(diag_val);
     l0 = _mm256_mul_ps(l0, diag_vec);
-    _mm256_storeu_ps(L + 8*16 + 8, l0);
+    mask_thresh = _mm256_set1_epi32(-1);
+    mask = _mm256_cmpgt_epi32(idx_vec, mask_thresh);
+    _mm256_maskstore_ps(L + 8*16 + 8, mask, l0);
     ((f32*)(L + 8*16 + 8))[0] = diag_val;
 
     scale = _mm256_set1_ps(((f32*)&l0)[1]); l1 = _mm256_fnmadd_ps(l0, scale, l1);
@@ -327,7 +330,9 @@ void cholesky_blocked_16x16(f32* L, f32* P) {
     diag_val = 1.0f / sqrtf(((f32*)&l1)[1]);
     diag_vec = _mm256_set1_ps(diag_val);
     l1 = _mm256_mul_ps(l1, diag_vec);
-    _mm256_storeu_ps(L + 9*16 + 8, l1);
+    mask_thresh = _mm256_set1_epi32(0);
+    mask = _mm256_cmpgt_epi32(idx_vec, mask_thresh);
+    _mm256_maskstore_ps(L + 9*16 + 8, mask, l1);
     ((f32*)(L + 9*16 + 8))[1] = diag_val;
     
     scale = _mm256_set1_ps(((f32*)&l1)[2]); l2 = _mm256_fnmadd_ps(l1, scale, l2);
@@ -341,7 +346,9 @@ void cholesky_blocked_16x16(f32* L, f32* P) {
     diag_val = 1.0f / sqrtf(((f32*)&l2)[2]);
     diag_vec = _mm256_set1_ps(diag_val);
     l2 = _mm256_mul_ps(l2, diag_vec);
-    _mm256_storeu_ps(L + 10*16 + 8, l2);
+    mask_thresh = _mm256_set1_epi32(1);
+    mask = _mm256_cmpgt_epi32(idx_vec, mask_thresh);
+    _mm256_maskstore_ps(L + 10*16 + 8, mask, l2);
     ((f32*)(L + 10*16 + 8))[2] = diag_val;
 
     scale = _mm256_set1_ps(((f32*)&l2)[3]); l3 = _mm256_fnmadd_ps(l2, scale, l3);
@@ -354,7 +361,9 @@ void cholesky_blocked_16x16(f32* L, f32* P) {
     diag_val = 1.0f / sqrtf(((f32*)&l3)[3]);
     diag_vec = _mm256_set1_ps(diag_val);
     l3 = _mm256_mul_ps(l3, diag_vec);
-    _mm256_storeu_ps(L + 11*16 + 8, l3);
+    mask_thresh = _mm256_set1_epi32(2);
+    mask = _mm256_cmpgt_epi32(idx_vec, mask_thresh);
+    _mm256_maskstore_ps(L + 11*16 + 8, mask, l3);
     ((f32*)(L + 11*16 + 8))[3] = diag_val;
 
     scale = _mm256_set1_ps(((f32*)&l3)[4]); l4 = _mm256_fnmadd_ps(l3, scale, l4);
@@ -366,7 +375,9 @@ void cholesky_blocked_16x16(f32* L, f32* P) {
     diag_val = 1.0f / sqrtf(((f32*)&l4)[4]);
     diag_vec = _mm256_set1_ps(diag_val);
     l4 = _mm256_mul_ps(l4, diag_vec);
-    _mm256_storeu_ps(L + 12*16 + 8, l4);
+    mask_thresh = _mm256_set1_epi32(3);
+    mask = _mm256_cmpgt_epi32(idx_vec, mask_thresh);
+    _mm256_maskstore_ps(L + 12*16 + 8, mask, l4);
     ((f32*)(L + 12*16 + 8))[4] = diag_val;
 
     scale = _mm256_set1_ps(((f32*)&l4)[5]); l5 = _mm256_fnmadd_ps(l4, scale, l5);
@@ -377,7 +388,9 @@ void cholesky_blocked_16x16(f32* L, f32* P) {
     diag_val = 1.0f / sqrtf(((f32*)&l5)[5]);
     diag_vec = _mm256_set1_ps(diag_val);
     l5 = _mm256_mul_ps(l5, diag_vec);
-    _mm256_storeu_ps(L + 13*16 + 8, l5);
+    mask_thresh = _mm256_set1_epi32(4);
+    mask = _mm256_cmpgt_epi32(idx_vec, mask_thresh);
+    _mm256_maskstore_ps(L + 13*16 + 8, mask, l5);
     ((f32*)(L + 13*16 + 8))[5] = diag_val;
 
     scale = _mm256_set1_ps(((f32*)&l5)[6]); l6 = _mm256_fnmadd_ps(l5, scale, l6);
@@ -387,7 +400,9 @@ void cholesky_blocked_16x16(f32* L, f32* P) {
     diag_val = 1.0f / sqrtf(((f32*)&l6)[6]);
     diag_vec = _mm256_set1_ps(diag_val);
     l6 = _mm256_mul_ps(l6, diag_vec);
-    _mm256_storeu_ps(L + 14*16 + 8, l6);
+    mask_thresh = _mm256_set1_epi32(5);
+    mask = _mm256_cmpgt_epi32(idx_vec, mask_thresh);
+    _mm256_maskstore_ps(L + 14*16 + 8, mask, l6);
     ((f32*)(L + 14*16 + 8))[6] = diag_val;
 
     scale = _mm256_set1_ps(((f32*)&l6)[7]); l7 = _mm256_fnmadd_ps(l6, scale, l7);
@@ -396,6 +411,8 @@ void cholesky_blocked_16x16(f32* L, f32* P) {
     diag_val = 1.0f / sqrtf(((f32*)&l7)[7]);
     diag_vec = _mm256_set1_ps(diag_val);
     l7 = _mm256_mul_ps(l7, diag_vec);
-    _mm256_storeu_ps(L + 15*16 + 8, l7);
+    mask_thresh = _mm256_set1_epi32(6);
+    mask = _mm256_cmpgt_epi32(idx_vec, mask_thresh);
+    _mm256_maskstore_ps(L + 15*16 + 8, mask, l7);
     ((f32*)(L + 15*16 + 8))[7] = diag_val;
 }

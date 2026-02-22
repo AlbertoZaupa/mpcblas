@@ -268,3 +268,127 @@ void lqrsolve_hybrid_time_invariant(struct lqrws *ws) {
         idx_nn += n*n;
     }
 }
+
+/*
+l[t] = Lam[t]⁻1 (r[t] + B[t]' p[t+1])
+p[t] = q[t] + A[t]' p[t+1] - L[t]' l[t]
+
+u[t] = -(Lam[t]')⁻1 (L[t] x[t] + l[t])
+x[t+1] = A[t] x[t] + B[t] u[t]
+*/
+
+void lqrsolve_chol(struct lqrws *ws) {
+    // We are reusing lqrws, so we rename some of 
+    // it's fields.
+
+    u64 n = ws->n;
+    u64 m = ws->m;
+    u64 N = ws->N;
+    f32* x = ws->x;
+    f32* u = ws->u;
+    f32* q = ws->q;
+    f32* r = ws->r;
+    f32* Bt = ws->B;
+    f32* At = ws->Ft;
+    f32* Lt = ws->Kt;
+    f32* Lam = ws->S;
+    f32* tmp = ws->tmp;
+    f32* zeros = ws->zeros;
+
+    u32 idx_m = (N-1)*m;
+    u32 idx_n = (N-1)*n;
+    u32 idx_nm = (N-1)*n*m;
+    u32 idx_mm = (N-1)*m*m;
+    u32 idx_nn = (N-1)*n*n;
+    for (i32 t=N-1; t>0; t--) {
+        fma_mv_n(tmp, r + idx_m, Bt + idx_nm, q + idx_n + n, m, n);
+        zero(u + idx_m, m);
+        trsv_lower_n(tmp, u + idx_m, Lam + idx_mm, m);
+        scalar_multiply(u + idx_m, -1.0f, m);
+        fma_mv_n(q + idx_n, q + idx_n, Lt + idx_nm, u + idx_m, n, m);
+        fma_mv_n(q + idx_n, q + idx_n, At + idx_nn, q + idx_n + n, n, n);
+                
+        idx_m -= m;
+        idx_n -= n;
+        idx_nm -= n*m;
+        idx_nn -= n*n;
+        idx_mm -= m*m;
+    } 
+    fma_mv_n(tmp, r, Bt, q + n, m, n);
+    zero(u, m);
+    trsv_lower_n(tmp, u, Lam, m);
+    scalar_multiply(u, -1.0f, m);
+
+    for (u32 t=0; t<N; t++) {
+        fma_mv_t(tmp, zeros, Lt + idx_nm, x + idx_n, n, m);
+        axpy(u + idx_m, tmp, 1.0f, -1.0f, m);
+        zero(u + idx_m, m);
+        trsv_lower_t(tmp, u + idx_m, Lam + idx_mm, m);
+        fma_mv_t(x + idx_n+n, zeros, Bt + idx_nm, u + idx_m, m, n);
+        fma_mv_t(x + idx_n+n, x + idx_n+n, At + idx_nn, x + idx_n, n, n);
+
+        idx_mm += m*m;
+        idx_m += m;
+        idx_n += n;
+        idx_nm += n*m;
+        idx_nn += n*n;
+    }
+}
+
+void lqrsolve_chol_time_invariant(struct lqrws *ws) {
+    // We are reusing lqrws, so we rename some of 
+    // it's fields.
+
+    u64 n = ws->n;
+    u64 m = ws->m;
+    u64 N = ws->N;
+    f32* x = ws->x;
+    f32* u = ws->u;
+    f32* q = ws->q;
+    f32* r = ws->r;
+    f32* Bt = ws->B;
+    f32* At = ws->Ft;
+    f32* Lt = ws->Kt;
+    f32* Lam = ws->S;
+    f32* tmp = ws->tmp;
+    f32* zeros = ws->zeros;
+
+    u32 idx_m = (N-1)*m;
+    u32 idx_n = (N-1)*n;
+    u32 idx_nm = (N-1)*n*m;
+    u32 idx_mm = (N-1)*m*m;
+    u32 idx_nn = (N-1)*n*n;
+    for (i32 t=N-1; t>0; t--) {
+        fma_mv_n(tmp, r + idx_m, Bt, q + idx_n + n, m, n);
+        zero(u + idx_m, m);
+        trsv_lower_n(tmp, u + idx_m, Lam + idx_mm, m);
+        scalar_multiply(u + idx_m, -1.0f, m);
+        fma_mv_n(q + idx_n, q + idx_n, Lt + idx_nm, u + idx_m, n, m);
+        fma_mv_n(q + idx_n, q + idx_n, At, q + idx_n + n, n, n);
+                
+        idx_m -= m;
+        idx_n -= n;
+        idx_nm -= n*m;
+        idx_nn -= n*n;
+        idx_mm -= m*m;
+    } 
+    fma_mv_n(tmp, r, Bt, q + n, m, n);
+    zero(u, m);
+    trsv_lower_n(tmp, u, Lam, m);
+    scalar_multiply(u, -1.0f, m);
+
+    for (u32 t=0; t<N; t++) {
+        fma_mv_t(tmp, zeros, Lt + idx_nm, x + idx_n, n, m);
+        axpy(u + idx_m, tmp, 1.0f, -1.0f, m);
+        zero(u + idx_m, m);
+        trsv_lower_t(tmp, u + idx_m, Lam + idx_mm, m);
+        fma_mv_t(x + idx_n+n, zeros, Bt, u + idx_m, m, n);
+        fma_mv_t(x + idx_n+n, x + idx_n+n, At, x + idx_n, n, n);
+
+        idx_mm += m*m;
+        idx_m += m;
+        idx_n += n;
+        idx_nm += n*m;
+        idx_nn += n*n;
+    }
+}

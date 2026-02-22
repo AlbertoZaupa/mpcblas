@@ -120,6 +120,8 @@ static py::tuple c_riccati(
         auto stage = tiled_to_np(ws.S + t * mm, m, m);
         f32* src = static_cast<f32*>(stage.request().ptr);
         std::memcpy(S_ptr + t * m * m, src, mm * sizeof(f32));
+        // If S stores the cholesky, invert diagonal entries.
+        if (algo_id == 2) for (u64 i=0; i<m; ++i) S_ptr[t*m*m + i*m + i] = 1 / S_ptr[t*m*m + i*m + i];
     }
 
     // P: nxn per stage (tiled) -> row-major mxm
@@ -151,11 +153,12 @@ static py::tuple c_lqr(
     py::array_t<f32, py::array::c_style | py::array::forcecast> x0_in,
     u64 n, u64 m, u64 N, u64 algo_id = 0, u64 ti = 0)
 {
-    if (algo_id > 1) throw std::runtime_error("algo_id must be one of {0,1}");
+    if (algo_id > 2) throw std::runtime_error("algo_id must be one of {0,1,2}");
     if (ti > 1) throw std::runtime_error("ti must be one of {0,1}");
     void (*lqr_solver)(struct lqrws*) = lqrsolve_inv;
     if (algo_id == 0) lqr_solver = ti ? lqrsolve_inv_time_invariant : lqrsolve_inv;
     else if (algo_id == 1) lqr_solver = ti ? lqrsolve_hybrid_time_invariant : lqrsolve_hybrid;
+    else if (algo_id == 2) lqr_solver = ti ? lqrsolve_chol_time_invariant : lqrsolve_chol;
 
     u64 nn = n * n, nm = n * m, mm = m * m;
 
@@ -210,11 +213,21 @@ static py::tuple c_lqr(
         }
     }
 
-    /* Convert S (m*N, m) → N stages of m×m tiled */
+    /* Convert S (m*N, m) → N stages of m×m tiled.
+       For algo_id=2 (chol), C kernels expect inverse diagonal entries. */
     {
         f32* S_rm = static_cast<f32*>(S_in.request().ptr);
-        for (u64 t = 0; t < N; ++t)
-            row_major_to_tiled(S_rm + t * mm, S_t + t * mm, m, m, TH);
+        if (algo_id == 2) {
+            std::vector<f32> S_stage(mm);
+            for (u64 t = 0; t < N; ++t) {
+                std::memcpy(S_stage.data(), S_rm + t * mm, mm * sizeof(f32));
+                for (u64 i = 0; i < m; ++i) S_stage[i * m + i] = 1.0f / S_stage[i * m + i];
+                row_major_to_tiled(S_stage.data(), S_t + t * mm, m, m, TH);
+            }
+        } else {
+            for (u64 t = 0; t < N; ++t)
+                row_major_to_tiled(S_rm + t * mm, S_t + t * mm, m, m, TH);
+        }
     }
 
     /* Copy vectors */

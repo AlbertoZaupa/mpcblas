@@ -19,5 +19,7 @@ static void (*syrk_nt)(f32*, f32*, f32*, u64, u64) = syrk_nt_16x4_th16;
 static void (*trsm_right_lower_t)(f32*, f32*, f32*, u64, u64) = trsm_right_lower_t_th16;
 static void (*fma_mv_n)(f32*, f32*, f32*, f32*, u64, u64) = fma_mv_n_th16_r32_c2;
 static void (*fma_mv_t)(f32*, f32*, f32*, f32*, u64, u64) = fma_mv_t_th16;
+static void (*trsv_lower_n)(f32*, f32*, f32*, u64) = trsv_lower_n_th16;
+static void (*trsv_lower_t)(f32*, f32*, f32*, u64) = trsv_lower_t_th16;
 
 #endif
