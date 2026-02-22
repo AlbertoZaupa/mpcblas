@@ -895,5 +895,110 @@ scalar_multiply:
 
     .size scalar_multiply, .-scalar_multiply
 
+# ============================================================================
+# patch_chol_diag_th16
+# void patch_chol_diag_th16(f32* dst, u64 n)
+#
+# For TH=16 tiled lower-triangular factors, invert diagonal entries in place:
+#   dst(i,i) <- 1.0f / dst(i,i)
+# Assumptions: n is a multiple of 16.
+# ============================================================================
+    .global patch_chol_diag_th16
+    .type patch_chol_diag_th16, @function
+    .p2align 5
+
+patch_chol_diag_th16:
+    # rdi = dst
+    # rsi = n
+
+    testq %rsi, %rsi
+    je .Lpatch_done
+
+    movq %rsi, %rcx
+    shrq $4, %rcx                  # nblocks = n/16
+    je .Lpatch_done
+
+    movq %rsi, %rdx
+    shlq $6, %rdx                  # n*64
+    addq $1024, %rdx               # diagonal-block stride in bytes
+
+    movl $0x3f800000, %eax         # 1.0f
+    vmovd %eax, %xmm15
+
+.Lpatch_block:
+    vmovss    0(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,    0(%rdi)
+
+    vmovss   68(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,   68(%rdi)
+
+    vmovss  136(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  136(%rdi)
+
+    vmovss  204(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  204(%rdi)
+
+    vmovss  272(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  272(%rdi)
+
+    vmovss  340(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  340(%rdi)
+
+    vmovss  408(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  408(%rdi)
+
+    vmovss  476(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  476(%rdi)
+
+    vmovss  544(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  544(%rdi)
+
+    vmovss  612(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  612(%rdi)
+
+    vmovss  680(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  680(%rdi)
+
+    vmovss  748(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  748(%rdi)
+
+    vmovss  816(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  816(%rdi)
+
+    vmovss  884(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  884(%rdi)
+
+    vmovss  952(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  952(%rdi)
+
+    vmovss 1020(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0, 1020(%rdi)
+
+    addq %rdx, %rdi
+    decq %rcx
+    jne .Lpatch_block
+
+.Lpatch_done:
+    vzeroupper
+    ret
+
+    .size patch_chol_diag_th16, .-patch_chol_diag_th16
+
 
     .section .note.GNU-stack,"",@progbits

@@ -11,6 +11,7 @@ extern "C" {
 #include <trsm.h>
 #include <spdinv.h>
 #include <syrk.h>
+#include <trmm.h>
 #include <misc.h>
 
 #ifdef __cplusplus

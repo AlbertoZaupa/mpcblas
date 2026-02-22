@@ -318,6 +318,58 @@ static void test_scalar_multiply() {
     }
 }
 
+static void test_patch_chol_diag_th16() {
+    cout << "=== patch_chol_diag_th16 ===\n";
+    const u64 th = 16;
+    u64 sizes[] = {16, 32, 64, 128};
+
+    for (u64 si = 0; si < sizeof(sizes)/sizeof(sizes[0]); si++) {
+        u64 n = sizes[si];
+        u64 nn = n * n;
+        u64 nbytes = nn * sizeof(f32);
+
+        mempool pool;
+        mempool_init(&pool, 3 * nbytes + 8 * 64, 1);
+
+        f32* L   = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
+        f32* ref = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
+        f32* in  = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
+
+        for (u64 i = 0; i < nn; i++) {
+            f32 v = ((f32) rand() / RAND_MAX) - 0.5f;
+            L[i] = v;
+            ref[i] = v;
+        }
+
+        // Populate diagonal entries as inverse diagonals.
+        for (u64 i = 0; i < n; i++) {
+            u64 idx = to_tiled_idx(th, n, i, i);
+            f32 diag = 0.5f + (f32) rand() / RAND_MAX;
+            L[idx] = 1.0f / diag;
+            ref[idx] = diag;
+        }
+        fp32memcpy(in, L, nn);
+
+        patch_chol_diag_th16(L, n);
+
+        char label[64];
+        snprintf(label, sizeof(label), "n=%3lu", (unsigned long)n);
+        i32 cmp = equal_within_tol(L, ref, nn);
+        if (cmp != -1) {
+            u64 row, col;
+            linear_tiled_idx_to_row_major(th, n, (u64)cmp, &row, &col);
+            cout << "    first mismatch at linear idx " << cmp
+                 << " (row=" << row << ", col=" << col
+                 << "): got " << L[cmp]
+                 << ", expected " << ref[cmp]
+                 << " (in was " << in[cmp] << ")\n";
+        }
+        report(label, cmp == -1);
+
+        mempool_free(&pool);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // TRSM right tests  (X L' = B)
 // ---------------------------------------------------------------------------
@@ -462,6 +514,8 @@ int main() {
     test_zero();
     cout << "\n";
     test_scalar_multiply();
+    cout << "\n";
+    test_patch_chol_diag_th16();
     cout << "\n";
     test_trsm_right_th16();
     cout << "\n";

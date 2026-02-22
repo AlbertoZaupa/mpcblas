@@ -35,6 +35,7 @@ LINALG_OBJS := \
 	$(BUILD_DIR)/asm_fma_mm.o \
 	$(BUILD_DIR)/asm_fma_mv.o \
 	$(BUILD_DIR)/asm_syrk.o \
+	$(BUILD_DIR)/asm_trmm.o \
 	$(BUILD_DIR)/asm_trsv.o \
 	$(BUILD_DIR)/baselines.o \
 	$(BUILD_DIR)/utils.o \
@@ -55,7 +56,7 @@ OCP_OBJS := \
 # ==========================================
 
 # The default target when you just run 'make'
-all: membw fptp fma_mv fma_mm syrk cholesky libcholesky testrunner trsm trsv spdinv_UUt spdinv transpose time_riccati time_lqr libocp linalg.so linalg.a
+all: membw fptp fma_mv fma_mm syrk trmm cholesky libcholesky testrunner trsm trsv spdinv_UUt spdinv transpose time_riccati time_lqr libocp linalg.so linalg.a
 
 # Rule 1: membw (Depends on membw.cpp and membw.o from src)
 membw: test/probe/membw.cpp $(BUILD_DIR)/asm_membw.o $(BUILD_DIR)/utils.o
@@ -79,6 +80,11 @@ fma_mm: test/fma_mm.cpp $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/baselines.o $(BUI
 
 # Rule 4b: syrk (symmetric rank-k update benchmark)
 syrk: test/syrk.cpp $(BUILD_DIR)/asm_syrk.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/baselines.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/misc.o $(BUILD_DIR)/asm_misc.o
+	@mkdir -p $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
+
+# Rule 4c: trmm (triangular matrix-matrix product benchmark)
+trmm: test/trmm.cpp $(BUILD_DIR)/asm_trmm.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/baselines.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/misc.o $(BUILD_DIR)/asm_misc.o
 	@mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
 

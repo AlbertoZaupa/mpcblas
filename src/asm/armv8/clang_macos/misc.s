@@ -8,6 +8,7 @@
     .globl _memreadwrite_th16
     .globl _fp32memcpy
     .globl _scalar_multiply
+    .globl _patch_chol_diag_th16
     .p2align 2
 
 // ============================================================================
@@ -842,4 +843,96 @@ _scalar_multiply:
     b.ne .L_scalar_multiply_tail_loop
 
 .L_scalar_multiply_done:
+    ret
+
+// ====================================================
+// void patch_chol_diag_th16(f32* dst, u64 n)
+//
+// For TH=16 tiled lower-triangular factors, invert diagonal entries in place:
+//   dst(i,i) <- 1.0f / dst(i,i)
+// Assumptions: n is a multiple of 16.
+// ====================================================
+_patch_chol_diag_th16:
+    // x0 = dst
+    // x1 = n
+
+    cbz x1, .L_patch_done
+
+    lsr x2, x1, #4            // nblocks = n/16
+    cbz x2, .L_patch_done
+
+    lsl x3, x1, #6            // n*64
+    add x3, x3, #1024         // diagonal-block stride in bytes
+    fmov s31, #1.0
+
+.L_patch_block:
+    ldr s0, [x0]
+    fdiv s0, s31, s0
+    str s0, [x0]
+
+    ldr s0, [x0, #68]
+    fdiv s0, s31, s0
+    str s0, [x0, #68]
+
+    ldr s0, [x0, #136]
+    fdiv s0, s31, s0
+    str s0, [x0, #136]
+
+    ldr s0, [x0, #204]
+    fdiv s0, s31, s0
+    str s0, [x0, #204]
+
+    ldr s0, [x0, #272]
+    fdiv s0, s31, s0
+    str s0, [x0, #272]
+
+    ldr s0, [x0, #340]
+    fdiv s0, s31, s0
+    str s0, [x0, #340]
+
+    ldr s0, [x0, #408]
+    fdiv s0, s31, s0
+    str s0, [x0, #408]
+
+    ldr s0, [x0, #476]
+    fdiv s0, s31, s0
+    str s0, [x0, #476]
+
+    ldr s0, [x0, #544]
+    fdiv s0, s31, s0
+    str s0, [x0, #544]
+
+    ldr s0, [x0, #612]
+    fdiv s0, s31, s0
+    str s0, [x0, #612]
+
+    ldr s0, [x0, #680]
+    fdiv s0, s31, s0
+    str s0, [x0, #680]
+
+    ldr s0, [x0, #748]
+    fdiv s0, s31, s0
+    str s0, [x0, #748]
+
+    ldr s0, [x0, #816]
+    fdiv s0, s31, s0
+    str s0, [x0, #816]
+
+    ldr s0, [x0, #884]
+    fdiv s0, s31, s0
+    str s0, [x0, #884]
+
+    ldr s0, [x0, #952]
+    fdiv s0, s31, s0
+    str s0, [x0, #952]
+
+    ldr s0, [x0, #1020]
+    fdiv s0, s31, s0
+    str s0, [x0, #1020]
+
+    add x0, x0, x3
+    subs x2, x2, #1
+    b.ne .L_patch_block
+
+.L_patch_done:
     ret

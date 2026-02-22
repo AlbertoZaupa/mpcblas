@@ -1,7 +1,7 @@
-// syrk_nt_16x4_th16
+// synrk_nt_16x4_th16
 //
-// Compute dst = B - A*A' for TH=16 tiled fp32 matrices.
-// void syrk_nt_16x4_th16(f32* dst, f32* B, f32* A, u64 n, u64 k);
+// Compute dst = B - A*A' (symmetric negative rank update) for TH=16 tiled fp32 matrices.
+// void synrk_nt_16x4_th16(f32* dst, f32* B, f32* A, u64 n, u64 k);
 //
 // Layout assumptions:
 //   TH = 16 tiled layout
@@ -29,10 +29,10 @@
 //     x27, x28 = scratch for block pointers
 
 .text
-    .globl _syrk_nt_16x4_th16
+    .globl _synrk_nt_16x4_th16
     .p2align 2
 
-_syrk_nt_16x4_th16:
+_synrk_nt_16x4_th16:
     // Save callee-saved registers
     stp x19, x20, [sp, #-96]!
     stp x21, x22, [sp, #16]
@@ -51,15 +51,15 @@ _syrk_nt_16x4_th16:
 
     mov x25, xzr                   // bi = 0
 
-L_syrk_loop_bi:
+L_synrk_loop_bi:
     cmp x25, x24
-    b.ge L_syrk_done
+    b.ge L_synrk_done
 
     mov x26, xzr                  // bj = 0
 
-L_syrk_loop_bj:
+L_synrk_loop_bj:
     cmp x26, x25
-    b.gt L_syrk_next_bi           // only compute lower triangle (bj <= bi)
+    b.gt L_synrk_next_bi           // only compute lower triangle (bj <= bi)
 
     // x10 = Ai_base = A + bi * k_bytes
     mul x10, x25, x23
@@ -95,7 +95,7 @@ L_syrk_loop_bj:
     add x17, x16, x23             // end ptr = Aj + k_bytes
 
     .p2align 4
-L_syrk_kloop_s0:
+L_synrk_kloop_s0:
     // Load A row (16 floats)
     ldp q24, q25, [x15]
     ldp q26, q27, [x15, #32]
@@ -188,7 +188,7 @@ L_syrk_kloop_s0:
     add x15, x15, #256
     add x16, x16, #256
     cmp x16, x17
-    b.lo L_syrk_kloop_s0
+    b.lo L_synrk_kloop_s0
 
     // Store subtile 0
     stp q0, q1, [x13]
@@ -203,11 +203,11 @@ L_syrk_kloop_s0:
     // Diagonal blocks use a specialized path:
     // keep only row chunks that can contain lower-triangular values.
     cmp x25, x26
-    b.ne L_syrk_dense_tail
+    b.ne L_synrk_dense_tail
     cmp x24, #1
-    b.ne L_syrk_diag_block
+    b.ne L_synrk_diag_block
 
-L_syrk_dense_tail:
+L_synrk_dense_tail:
 
     // ------------------------------------------------------------------
     // Subtile 1 (columns 4-7)
@@ -226,7 +226,7 @@ L_syrk_dense_tail:
     add x17, x16, x23             // end ptr
 
     .p2align 4
-L_syrk_kloop_s1:
+L_synrk_kloop_s1:
     ldp q24, q25, [x15]
     ldp q26, q27, [x15, #32]
     ldr q28, [x16]
@@ -314,7 +314,7 @@ L_syrk_kloop_s1:
     add x15, x15, #256
     add x16, x16, #256
     cmp x16, x17
-    b.lo L_syrk_kloop_s1
+    b.lo L_synrk_kloop_s1
 
     // Store subtile 1
     stp q0, q1, [x13, #256]
@@ -343,7 +343,7 @@ L_syrk_kloop_s1:
     add x17, x16, x23             // end ptr
 
     .p2align 4
-L_syrk_kloop_s2:
+L_synrk_kloop_s2:
     ldp q24, q25, [x15]
     ldp q26, q27, [x15, #32]
     ldr q28, [x16]
@@ -431,7 +431,7 @@ L_syrk_kloop_s2:
     add x15, x15, #256
     add x16, x16, #256
     cmp x16, x17
-    b.lo L_syrk_kloop_s2
+    b.lo L_synrk_kloop_s2
 
     // Store subtile 2
     stp q0, q1, [x13, #512]
@@ -460,7 +460,7 @@ L_syrk_kloop_s2:
     add x17, x16, x23             // end ptr
 
     .p2align 4
-L_syrk_kloop_s3:
+L_synrk_kloop_s3:
     ldp q24, q25, [x15]
     ldp q26, q27, [x15, #32]
     ldr q28, [x16]
@@ -548,7 +548,7 @@ L_syrk_kloop_s3:
     add x15, x15, #256
     add x16, x16, #256
     cmp x16, x17
-    b.lo L_syrk_kloop_s3
+    b.lo L_synrk_kloop_s3
 
     // Store subtile 3
     stp q0, q1, [x13, #768]
@@ -560,9 +560,9 @@ L_syrk_kloop_s3:
     stp q20, q21, [x13, #960]
     stp q22, q23, [x13, #992]
 
-    b L_syrk_post_diag_block
+    b L_synrk_post_diag_block
 
-L_syrk_diag_block:
+L_synrk_diag_block:
     // ------------------------------------------------------------------
     // Diagonal block fast path (bi == bj)
     // We already computed subtile 0 densely (columns 0-3).
@@ -593,7 +593,7 @@ L_syrk_diag_block:
     add x17, x16, x23
 
     .p2align 4
-L_syrk_diag_kloop_s1:
+L_synrk_diag_kloop_s1:
     ldr q25, [x15, #16]
     ldr q26, [x15, #32]
     ldr q27, [x15, #48]
@@ -669,7 +669,7 @@ L_syrk_diag_kloop_s1:
     add x15, x15, #256
     add x16, x16, #256
     cmp x16, x17
-    b.lo L_syrk_diag_kloop_s1
+    b.lo L_synrk_diag_kloop_s1
 
     str q4,  [x13, #272]
     str q5,  [x13, #336]
@@ -701,7 +701,7 @@ L_syrk_diag_kloop_s1:
     add x17, x16, x23
 
     .p2align 4
-L_syrk_diag_kloop_s2:
+L_synrk_diag_kloop_s2:
     ldr q26, [x15, #32]
     ldr q27, [x15, #48]
     ldr q28, [x16]
@@ -757,7 +757,7 @@ L_syrk_diag_kloop_s2:
     add x15, x15, #256
     add x16, x16, #256
     cmp x16, x17
-    b.lo L_syrk_diag_kloop_s2
+    b.lo L_synrk_diag_kloop_s2
 
     str q16, [x13, #544]
     str q17, [x13, #608]
@@ -781,7 +781,7 @@ L_syrk_diag_kloop_s2:
     add x17, x16, x23
 
     .p2align 4
-L_syrk_diag_kloop_s3:
+L_synrk_diag_kloop_s3:
     ldr q27, [x15, #48]
     ldr q28, [x16]
 
@@ -813,6 +813,1026 @@ L_syrk_diag_kloop_s3:
     fmls v21.4s, v27.4s, v28.s[1]
     fmls v22.4s, v27.4s, v28.s[2]
     fmls v23.4s, v27.4s, v28.s[3]
+
+    add x15, x15, #256
+    add x16, x16, #256
+    cmp x16, x17
+    b.lo L_synrk_diag_kloop_s3
+
+    str q20, [x13, #816]
+    str q21, [x13, #880]
+    str q22, [x13, #944]
+    str q23, [x13, #1008]
+
+    // Mirror strictly upper 4x4 blocks via fixed 4x4 transposes.
+    // This is faster than scalar row/col copying.
+
+    // (row_blk=0,col_blk=1) <- transpose(row_blk=1,col_blk=0)
+    ldr q0, [x13, #16]
+    ldr q1, [x13, #80]
+    ldr q2, [x13, #144]
+    ldr q3, [x13, #208]
+    trn1 v24.4s, v0.4s, v1.4s
+    trn2 v25.4s, v0.4s, v1.4s
+    trn1 v26.4s, v2.4s, v3.4s
+    trn2 v27.4s, v2.4s, v3.4s
+    trn1 v0.2d, v24.2d, v26.2d
+    trn1 v1.2d, v25.2d, v27.2d
+    trn2 v2.2d, v24.2d, v26.2d
+    trn2 v3.2d, v25.2d, v27.2d
+    str q0, [x13, #256]
+    str q1, [x13, #320]
+    str q2, [x13, #384]
+    str q3, [x13, #448]
+
+    // (row_blk=0,col_blk=2) <- transpose(row_blk=2,col_blk=0)
+    ldr q0, [x13, #32]
+    ldr q1, [x13, #96]
+    ldr q2, [x13, #160]
+    ldr q3, [x13, #224]
+    trn1 v24.4s, v0.4s, v1.4s
+    trn2 v25.4s, v0.4s, v1.4s
+    trn1 v26.4s, v2.4s, v3.4s
+    trn2 v27.4s, v2.4s, v3.4s
+    trn1 v0.2d, v24.2d, v26.2d
+    trn1 v1.2d, v25.2d, v27.2d
+    trn2 v2.2d, v24.2d, v26.2d
+    trn2 v3.2d, v25.2d, v27.2d
+    str q0, [x13, #512]
+    str q1, [x13, #576]
+    str q2, [x13, #640]
+    str q3, [x13, #704]
+
+    // (row_blk=0,col_blk=3) <- transpose(row_blk=3,col_blk=0)
+    ldr q0, [x13, #48]
+    ldr q1, [x13, #112]
+    ldr q2, [x13, #176]
+    ldr q3, [x13, #240]
+    trn1 v24.4s, v0.4s, v1.4s
+    trn2 v25.4s, v0.4s, v1.4s
+    trn1 v26.4s, v2.4s, v3.4s
+    trn2 v27.4s, v2.4s, v3.4s
+    trn1 v0.2d, v24.2d, v26.2d
+    trn1 v1.2d, v25.2d, v27.2d
+    trn2 v2.2d, v24.2d, v26.2d
+    trn2 v3.2d, v25.2d, v27.2d
+    str q0, [x13, #768]
+    str q1, [x13, #832]
+    str q2, [x13, #896]
+    str q3, [x13, #960]
+
+    // (row_blk=1,col_blk=2) <- transpose(row_blk=2,col_blk=1)
+    ldr q0, [x13, #288]
+    ldr q1, [x13, #352]
+    ldr q2, [x13, #416]
+    ldr q3, [x13, #480]
+    trn1 v24.4s, v0.4s, v1.4s
+    trn2 v25.4s, v0.4s, v1.4s
+    trn1 v26.4s, v2.4s, v3.4s
+    trn2 v27.4s, v2.4s, v3.4s
+    trn1 v0.2d, v24.2d, v26.2d
+    trn1 v1.2d, v25.2d, v27.2d
+    trn2 v2.2d, v24.2d, v26.2d
+    trn2 v3.2d, v25.2d, v27.2d
+    str q0, [x13, #528]
+    str q1, [x13, #592]
+    str q2, [x13, #656]
+    str q3, [x13, #720]
+
+    // (row_blk=1,col_blk=3) <- transpose(row_blk=3,col_blk=1)
+    ldr q0, [x13, #304]
+    ldr q1, [x13, #368]
+    ldr q2, [x13, #432]
+    ldr q3, [x13, #496]
+    trn1 v24.4s, v0.4s, v1.4s
+    trn2 v25.4s, v0.4s, v1.4s
+    trn1 v26.4s, v2.4s, v3.4s
+    trn2 v27.4s, v2.4s, v3.4s
+    trn1 v0.2d, v24.2d, v26.2d
+    trn1 v1.2d, v25.2d, v27.2d
+    trn2 v2.2d, v24.2d, v26.2d
+    trn2 v3.2d, v25.2d, v27.2d
+    str q0, [x13, #784]
+    str q1, [x13, #848]
+    str q2, [x13, #912]
+    str q3, [x13, #976]
+
+    // (row_blk=2,col_blk=3) <- transpose(row_blk=3,col_blk=2)
+    ldr q0, [x13, #560]
+    ldr q1, [x13, #624]
+    ldr q2, [x13, #688]
+    ldr q3, [x13, #752]
+    trn1 v24.4s, v0.4s, v1.4s
+    trn2 v25.4s, v0.4s, v1.4s
+    trn1 v26.4s, v2.4s, v3.4s
+    trn2 v27.4s, v2.4s, v3.4s
+    trn1 v0.2d, v24.2d, v26.2d
+    trn1 v1.2d, v25.2d, v27.2d
+    trn2 v2.2d, v24.2d, v26.2d
+    trn2 v3.2d, v25.2d, v27.2d
+    str q0, [x13, #800]
+    str q1, [x13, #864]
+    str q2, [x13, #928]
+    str q3, [x13, #992]
+
+    b L_synrk_next_bj
+
+L_synrk_post_diag_block:
+    // ------------------------------------------------------------------
+    // Transpose-copy to upper triangle if off-diagonal (bi != bj)
+    // ------------------------------------------------------------------
+    cmp x25, x26
+    b.eq L_synrk_next_bj
+
+    // dst_T = dst + bj*tile_stride_C + bi*1024
+    mul x15, x26, x22
+    add x15, x15, x25, lsl #10
+    add x15, x15, x19             // x15 = dst_T block
+
+    // Scalar 16x16 transpose: dst_T[col*64 + row*4] = src[row*64 + col*4]
+    mov x16, xzr                  // col = 0
+
+L_synrk_transpose_col:
+    cmp x16, #16
+    b.ge L_synrk_next_bj
+
+    // src_base = x13 + col*4
+    lsl x17, x16, #2
+    add x27, x13, x17
+
+    // dst_base = x15 + col*64
+    lsl x17, x16, #6
+    add x28, x15, x17
+
+    // Copy 16 elements: src[row*64] -> dst[row*4]
+    ldr w2, [x27]
+    str w2, [x28]
+    ldr w2, [x27, #64]
+    str w2, [x28, #4]
+    ldr w2, [x27, #128]
+    str w2, [x28, #8]
+    ldr w2, [x27, #192]
+    str w2, [x28, #12]
+    ldr w2, [x27, #256]
+    str w2, [x28, #16]
+    ldr w2, [x27, #320]
+    str w2, [x28, #20]
+    ldr w2, [x27, #384]
+    str w2, [x28, #24]
+    ldr w2, [x27, #448]
+    str w2, [x28, #28]
+    ldr w2, [x27, #512]
+    str w2, [x28, #32]
+    ldr w2, [x27, #576]
+    str w2, [x28, #36]
+    ldr w2, [x27, #640]
+    str w2, [x28, #40]
+    ldr w2, [x27, #704]
+    str w2, [x28, #44]
+    ldr w2, [x27, #768]
+    str w2, [x28, #48]
+    ldr w2, [x27, #832]
+    str w2, [x28, #52]
+    ldr w2, [x27, #896]
+    str w2, [x28, #56]
+    ldr w2, [x27, #960]
+    str w2, [x28, #60]
+
+    add x16, x16, #1
+    b L_synrk_transpose_col
+
+L_synrk_next_bj:
+    add x26, x26, #1
+    b L_synrk_loop_bj
+
+L_synrk_next_bi:
+    add x25, x25, #1
+    b L_synrk_loop_bi
+
+L_synrk_done:
+    ldp x29, x30, [sp, #80]
+    ldp x27, x28, [sp, #64]
+    ldp x25, x26, [sp, #48]
+    ldp x23, x24, [sp, #32]
+    ldp x21, x22, [sp, #16]
+    ldp x19, x20, [sp], #96
+    ret
+
+// syrk_nt_16x4_th16
+//
+// Compute dst = B + A*A' for TH=16 tiled fp32 matrices.
+// void syrk_nt_16x4_th16(f32* dst, f32* B, f32* A, u64 n, u64 k);
+//
+// Layout assumptions:
+//   TH = 16 tiled layout
+//   A is n x k (tiled)
+//   B and dst are n x n (tiled)
+//   n multiple of 16, k multiple of 4
+//
+// Microkernel: 16x4 output tile.  Each subtile computes 4 columns of the
+// 16x16 output block.  Accumulators are initialized from B (not zero),
+// then we add via fmla.
+//
+// Register allocation:
+//   Accumulators: v0-v3 (col0), v4-v7 (col1), v16-v19 (col2), v20-v23 (col3)
+//   Scratch:      v24-v27 (A loads, 4 q-regs = 16 floats)
+//                 v28     (B loads, 1 q-reg = 4 floats, lane-indexed)
+//   GPRs:
+//     x19 = dst_base
+//     x20 = B_base
+//     x21 = A_base
+//     x22 = tile_stride_C = n * 64
+//     x23 = k_bytes = k * 64
+//     x24 = n_bar = n / 16
+//     x25 = bi
+//     x26 = bj
+//     x27, x28 = scratch for block pointers
+
+.text
+    .globl _syrk_nt_16x4_th16
+    .p2align 2
+
+_syrk_nt_16x4_th16:
+    // Save callee-saved registers
+    stp x19, x20, [sp, #-96]!
+    stp x21, x22, [sp, #16]
+    stp x23, x24, [sp, #32]
+    stp x25, x26, [sp, #48]
+    stp x27, x28, [sp, #64]
+    stp x29, x30, [sp, #80]
+
+    // Keep invariants in callee-saved GPRs
+    mov x19, x0                    // dst_base
+    mov x20, x1                    // B_base
+    mov x21, x2                    // A_base
+    lsl x22, x3, #6               // tile_stride_C = n * 64
+    lsl x23, x4, #6               // k_bytes = k * 64
+    lsr x24, x3, #4               // n_bar = n / 16
+
+    mov x25, xzr                   // bi = 0
+
+L_syrk_loop_bi:
+    cmp x25, x24
+    b.ge L_syrk_done
+
+    mov x26, xzr                  // bj = 0
+
+L_syrk_loop_bj:
+    cmp x26, x25
+    b.gt L_syrk_next_bi           // only compute lower triangle (bj <= bi)
+
+    // x10 = Ai_base = A + bi * k_bytes
+    mul x10, x25, x23
+    add x10, x10, x21
+
+    // x11 = Aj_base = A + bj * k_bytes
+    mul x11, x26, x23
+    add x11, x11, x21
+
+    // Compute block offset: bi*tile_stride_C + bj*1024
+    mul x12, x25, x22
+    add x12, x12, x26, lsl #10
+
+    // x13 = dst_block, x14 = B_block
+    add x13, x19, x12
+    add x14, x20, x12
+
+    // ------------------------------------------------------------------
+    // Subtile 0 (columns 0-3)
+    // ------------------------------------------------------------------
+    // Load B subtile into accumulators
+    ldp q0, q1, [x14]
+    ldp q2, q3, [x14, #32]
+    ldp q4, q5, [x14, #64]
+    ldp q6, q7, [x14, #96]
+    ldp q16, q17, [x14, #128]
+    ldp q18, q19, [x14, #160]
+    ldp q20, q21, [x14, #192]
+    ldp q22, q23, [x14, #224]
+
+    mov x15, x10                   // Ai ptr
+    mov x16, x11                   // Aj ptr
+    add x17, x16, x23             // end ptr = Aj + k_bytes
+
+    .p2align 4
+L_syrk_kloop_s0:
+    // Load A row (16 floats)
+    ldp q24, q25, [x15]
+    ldp q26, q27, [x15, #32]
+    // Load Aj 4 floats (cols 0-3)
+    ldr q28, [x16]
+
+    fmla v0.4s, v24.4s, v28.s[0]
+    fmla v1.4s, v25.4s, v28.s[0]
+    fmla v2.4s, v26.4s, v28.s[0]
+    fmla v3.4s, v27.4s, v28.s[0]
+    fmla v4.4s, v24.4s, v28.s[1]
+    fmla v5.4s, v25.4s, v28.s[1]
+    fmla v6.4s, v26.4s, v28.s[1]
+    fmla v7.4s, v27.4s, v28.s[1]
+    fmla v16.4s, v24.4s, v28.s[2]
+    fmla v17.4s, v25.4s, v28.s[2]
+    fmla v18.4s, v26.4s, v28.s[2]
+    fmla v19.4s, v27.4s, v28.s[2]
+    fmla v20.4s, v24.4s, v28.s[3]
+    fmla v21.4s, v25.4s, v28.s[3]
+    fmla v22.4s, v26.4s, v28.s[3]
+    fmla v23.4s, v27.4s, v28.s[3]
+
+    // k+1
+    ldp q24, q25, [x15, #64]
+    ldp q26, q27, [x15, #96]
+    ldr q28, [x16, #64]
+
+    fmla v0.4s, v24.4s, v28.s[0]
+    fmla v1.4s, v25.4s, v28.s[0]
+    fmla v2.4s, v26.4s, v28.s[0]
+    fmla v3.4s, v27.4s, v28.s[0]
+    fmla v4.4s, v24.4s, v28.s[1]
+    fmla v5.4s, v25.4s, v28.s[1]
+    fmla v6.4s, v26.4s, v28.s[1]
+    fmla v7.4s, v27.4s, v28.s[1]
+    fmla v16.4s, v24.4s, v28.s[2]
+    fmla v17.4s, v25.4s, v28.s[2]
+    fmla v18.4s, v26.4s, v28.s[2]
+    fmla v19.4s, v27.4s, v28.s[2]
+    fmla v20.4s, v24.4s, v28.s[3]
+    fmla v21.4s, v25.4s, v28.s[3]
+    fmla v22.4s, v26.4s, v28.s[3]
+    fmla v23.4s, v27.4s, v28.s[3]
+
+    // k+2
+    ldp q24, q25, [x15, #128]
+    ldp q26, q27, [x15, #160]
+    ldr q28, [x16, #128]
+
+    fmla v0.4s, v24.4s, v28.s[0]
+    fmla v1.4s, v25.4s, v28.s[0]
+    fmla v2.4s, v26.4s, v28.s[0]
+    fmla v3.4s, v27.4s, v28.s[0]
+    fmla v4.4s, v24.4s, v28.s[1]
+    fmla v5.4s, v25.4s, v28.s[1]
+    fmla v6.4s, v26.4s, v28.s[1]
+    fmla v7.4s, v27.4s, v28.s[1]
+    fmla v16.4s, v24.4s, v28.s[2]
+    fmla v17.4s, v25.4s, v28.s[2]
+    fmla v18.4s, v26.4s, v28.s[2]
+    fmla v19.4s, v27.4s, v28.s[2]
+    fmla v20.4s, v24.4s, v28.s[3]
+    fmla v21.4s, v25.4s, v28.s[3]
+    fmla v22.4s, v26.4s, v28.s[3]
+    fmla v23.4s, v27.4s, v28.s[3]
+
+    // k+3
+    ldp q24, q25, [x15, #192]
+    ldp q26, q27, [x15, #224]
+    ldr q28, [x16, #192]
+
+    fmla v0.4s, v24.4s, v28.s[0]
+    fmla v1.4s, v25.4s, v28.s[0]
+    fmla v2.4s, v26.4s, v28.s[0]
+    fmla v3.4s, v27.4s, v28.s[0]
+    fmla v4.4s, v24.4s, v28.s[1]
+    fmla v5.4s, v25.4s, v28.s[1]
+    fmla v6.4s, v26.4s, v28.s[1]
+    fmla v7.4s, v27.4s, v28.s[1]
+    fmla v16.4s, v24.4s, v28.s[2]
+    fmla v17.4s, v25.4s, v28.s[2]
+    fmla v18.4s, v26.4s, v28.s[2]
+    fmla v19.4s, v27.4s, v28.s[2]
+    fmla v20.4s, v24.4s, v28.s[3]
+    fmla v21.4s, v25.4s, v28.s[3]
+    fmla v22.4s, v26.4s, v28.s[3]
+    fmla v23.4s, v27.4s, v28.s[3]
+
+    add x15, x15, #256
+    add x16, x16, #256
+    cmp x16, x17
+    b.lo L_syrk_kloop_s0
+
+    // Store subtile 0
+    stp q0, q1, [x13]
+    stp q2, q3, [x13, #32]
+    stp q4, q5, [x13, #64]
+    stp q6, q7, [x13, #96]
+    stp q16, q17, [x13, #128]
+    stp q18, q19, [x13, #160]
+    stp q20, q21, [x13, #192]
+    stp q22, q23, [x13, #224]
+
+    // Diagonal blocks use a specialized path:
+    // keep only row chunks that can contain lower-triangular values.
+    cmp x25, x26
+    b.ne L_syrk_dense_tail
+    cmp x24, #1
+    b.ne L_syrk_diag_block
+
+L_syrk_dense_tail:
+
+    // ------------------------------------------------------------------
+    // Subtile 1 (columns 4-7)
+    // ------------------------------------------------------------------
+    ldp q0, q1, [x14, #256]
+    ldp q2, q3, [x14, #288]
+    ldp q4, q5, [x14, #320]
+    ldp q6, q7, [x14, #352]
+    ldp q16, q17, [x14, #384]
+    ldp q18, q19, [x14, #416]
+    ldp q20, q21, [x14, #448]
+    ldp q22, q23, [x14, #480]
+
+    mov x15, x10                   // Ai ptr
+    add x16, x11, #16             // Aj ptr + 16 (cols 4-7)
+    add x17, x16, x23             // end ptr
+
+    .p2align 4
+L_syrk_kloop_s1:
+    ldp q24, q25, [x15]
+    ldp q26, q27, [x15, #32]
+    ldr q28, [x16]
+
+    fmla v0.4s, v24.4s, v28.s[0]
+    fmla v1.4s, v25.4s, v28.s[0]
+    fmla v2.4s, v26.4s, v28.s[0]
+    fmla v3.4s, v27.4s, v28.s[0]
+    fmla v4.4s, v24.4s, v28.s[1]
+    fmla v5.4s, v25.4s, v28.s[1]
+    fmla v6.4s, v26.4s, v28.s[1]
+    fmla v7.4s, v27.4s, v28.s[1]
+    fmla v16.4s, v24.4s, v28.s[2]
+    fmla v17.4s, v25.4s, v28.s[2]
+    fmla v18.4s, v26.4s, v28.s[2]
+    fmla v19.4s, v27.4s, v28.s[2]
+    fmla v20.4s, v24.4s, v28.s[3]
+    fmla v21.4s, v25.4s, v28.s[3]
+    fmla v22.4s, v26.4s, v28.s[3]
+    fmla v23.4s, v27.4s, v28.s[3]
+
+    ldp q24, q25, [x15, #64]
+    ldp q26, q27, [x15, #96]
+    ldr q28, [x16, #64]
+
+    fmla v0.4s, v24.4s, v28.s[0]
+    fmla v1.4s, v25.4s, v28.s[0]
+    fmla v2.4s, v26.4s, v28.s[0]
+    fmla v3.4s, v27.4s, v28.s[0]
+    fmla v4.4s, v24.4s, v28.s[1]
+    fmla v5.4s, v25.4s, v28.s[1]
+    fmla v6.4s, v26.4s, v28.s[1]
+    fmla v7.4s, v27.4s, v28.s[1]
+    fmla v16.4s, v24.4s, v28.s[2]
+    fmla v17.4s, v25.4s, v28.s[2]
+    fmla v18.4s, v26.4s, v28.s[2]
+    fmla v19.4s, v27.4s, v28.s[2]
+    fmla v20.4s, v24.4s, v28.s[3]
+    fmla v21.4s, v25.4s, v28.s[3]
+    fmla v22.4s, v26.4s, v28.s[3]
+    fmla v23.4s, v27.4s, v28.s[3]
+
+    ldp q24, q25, [x15, #128]
+    ldp q26, q27, [x15, #160]
+    ldr q28, [x16, #128]
+
+    fmla v0.4s, v24.4s, v28.s[0]
+    fmla v1.4s, v25.4s, v28.s[0]
+    fmla v2.4s, v26.4s, v28.s[0]
+    fmla v3.4s, v27.4s, v28.s[0]
+    fmla v4.4s, v24.4s, v28.s[1]
+    fmla v5.4s, v25.4s, v28.s[1]
+    fmla v6.4s, v26.4s, v28.s[1]
+    fmla v7.4s, v27.4s, v28.s[1]
+    fmla v16.4s, v24.4s, v28.s[2]
+    fmla v17.4s, v25.4s, v28.s[2]
+    fmla v18.4s, v26.4s, v28.s[2]
+    fmla v19.4s, v27.4s, v28.s[2]
+    fmla v20.4s, v24.4s, v28.s[3]
+    fmla v21.4s, v25.4s, v28.s[3]
+    fmla v22.4s, v26.4s, v28.s[3]
+    fmla v23.4s, v27.4s, v28.s[3]
+
+    ldp q24, q25, [x15, #192]
+    ldp q26, q27, [x15, #224]
+    ldr q28, [x16, #192]
+
+    fmla v0.4s, v24.4s, v28.s[0]
+    fmla v1.4s, v25.4s, v28.s[0]
+    fmla v2.4s, v26.4s, v28.s[0]
+    fmla v3.4s, v27.4s, v28.s[0]
+    fmla v4.4s, v24.4s, v28.s[1]
+    fmla v5.4s, v25.4s, v28.s[1]
+    fmla v6.4s, v26.4s, v28.s[1]
+    fmla v7.4s, v27.4s, v28.s[1]
+    fmla v16.4s, v24.4s, v28.s[2]
+    fmla v17.4s, v25.4s, v28.s[2]
+    fmla v18.4s, v26.4s, v28.s[2]
+    fmla v19.4s, v27.4s, v28.s[2]
+    fmla v20.4s, v24.4s, v28.s[3]
+    fmla v21.4s, v25.4s, v28.s[3]
+    fmla v22.4s, v26.4s, v28.s[3]
+    fmla v23.4s, v27.4s, v28.s[3]
+
+    add x15, x15, #256
+    add x16, x16, #256
+    cmp x16, x17
+    b.lo L_syrk_kloop_s1
+
+    // Store subtile 1
+    stp q0, q1, [x13, #256]
+    stp q2, q3, [x13, #288]
+    stp q4, q5, [x13, #320]
+    stp q6, q7, [x13, #352]
+    stp q16, q17, [x13, #384]
+    stp q18, q19, [x13, #416]
+    stp q20, q21, [x13, #448]
+    stp q22, q23, [x13, #480]
+
+    // ------------------------------------------------------------------
+    // Subtile 2 (columns 8-11)
+    // ------------------------------------------------------------------
+    ldp q0, q1, [x14, #512]
+    ldp q2, q3, [x14, #544]
+    ldp q4, q5, [x14, #576]
+    ldp q6, q7, [x14, #608]
+    ldp q16, q17, [x14, #640]
+    ldp q18, q19, [x14, #672]
+    ldp q20, q21, [x14, #704]
+    ldp q22, q23, [x14, #736]
+
+    mov x15, x10                   // Ai ptr
+    add x16, x11, #32             // Aj ptr + 32 (cols 8-11)
+    add x17, x16, x23             // end ptr
+
+    .p2align 4
+L_syrk_kloop_s2:
+    ldp q24, q25, [x15]
+    ldp q26, q27, [x15, #32]
+    ldr q28, [x16]
+
+    fmla v0.4s, v24.4s, v28.s[0]
+    fmla v1.4s, v25.4s, v28.s[0]
+    fmla v2.4s, v26.4s, v28.s[0]
+    fmla v3.4s, v27.4s, v28.s[0]
+    fmla v4.4s, v24.4s, v28.s[1]
+    fmla v5.4s, v25.4s, v28.s[1]
+    fmla v6.4s, v26.4s, v28.s[1]
+    fmla v7.4s, v27.4s, v28.s[1]
+    fmla v16.4s, v24.4s, v28.s[2]
+    fmla v17.4s, v25.4s, v28.s[2]
+    fmla v18.4s, v26.4s, v28.s[2]
+    fmla v19.4s, v27.4s, v28.s[2]
+    fmla v20.4s, v24.4s, v28.s[3]
+    fmla v21.4s, v25.4s, v28.s[3]
+    fmla v22.4s, v26.4s, v28.s[3]
+    fmla v23.4s, v27.4s, v28.s[3]
+
+    ldp q24, q25, [x15, #64]
+    ldp q26, q27, [x15, #96]
+    ldr q28, [x16, #64]
+
+    fmla v0.4s, v24.4s, v28.s[0]
+    fmla v1.4s, v25.4s, v28.s[0]
+    fmla v2.4s, v26.4s, v28.s[0]
+    fmla v3.4s, v27.4s, v28.s[0]
+    fmla v4.4s, v24.4s, v28.s[1]
+    fmla v5.4s, v25.4s, v28.s[1]
+    fmla v6.4s, v26.4s, v28.s[1]
+    fmla v7.4s, v27.4s, v28.s[1]
+    fmla v16.4s, v24.4s, v28.s[2]
+    fmla v17.4s, v25.4s, v28.s[2]
+    fmla v18.4s, v26.4s, v28.s[2]
+    fmla v19.4s, v27.4s, v28.s[2]
+    fmla v20.4s, v24.4s, v28.s[3]
+    fmla v21.4s, v25.4s, v28.s[3]
+    fmla v22.4s, v26.4s, v28.s[3]
+    fmla v23.4s, v27.4s, v28.s[3]
+
+    ldp q24, q25, [x15, #128]
+    ldp q26, q27, [x15, #160]
+    ldr q28, [x16, #128]
+
+    fmla v0.4s, v24.4s, v28.s[0]
+    fmla v1.4s, v25.4s, v28.s[0]
+    fmla v2.4s, v26.4s, v28.s[0]
+    fmla v3.4s, v27.4s, v28.s[0]
+    fmla v4.4s, v24.4s, v28.s[1]
+    fmla v5.4s, v25.4s, v28.s[1]
+    fmla v6.4s, v26.4s, v28.s[1]
+    fmla v7.4s, v27.4s, v28.s[1]
+    fmla v16.4s, v24.4s, v28.s[2]
+    fmla v17.4s, v25.4s, v28.s[2]
+    fmla v18.4s, v26.4s, v28.s[2]
+    fmla v19.4s, v27.4s, v28.s[2]
+    fmla v20.4s, v24.4s, v28.s[3]
+    fmla v21.4s, v25.4s, v28.s[3]
+    fmla v22.4s, v26.4s, v28.s[3]
+    fmla v23.4s, v27.4s, v28.s[3]
+
+    ldp q24, q25, [x15, #192]
+    ldp q26, q27, [x15, #224]
+    ldr q28, [x16, #192]
+
+    fmla v0.4s, v24.4s, v28.s[0]
+    fmla v1.4s, v25.4s, v28.s[0]
+    fmla v2.4s, v26.4s, v28.s[0]
+    fmla v3.4s, v27.4s, v28.s[0]
+    fmla v4.4s, v24.4s, v28.s[1]
+    fmla v5.4s, v25.4s, v28.s[1]
+    fmla v6.4s, v26.4s, v28.s[1]
+    fmla v7.4s, v27.4s, v28.s[1]
+    fmla v16.4s, v24.4s, v28.s[2]
+    fmla v17.4s, v25.4s, v28.s[2]
+    fmla v18.4s, v26.4s, v28.s[2]
+    fmla v19.4s, v27.4s, v28.s[2]
+    fmla v20.4s, v24.4s, v28.s[3]
+    fmla v21.4s, v25.4s, v28.s[3]
+    fmla v22.4s, v26.4s, v28.s[3]
+    fmla v23.4s, v27.4s, v28.s[3]
+
+    add x15, x15, #256
+    add x16, x16, #256
+    cmp x16, x17
+    b.lo L_syrk_kloop_s2
+
+    // Store subtile 2
+    stp q0, q1, [x13, #512]
+    stp q2, q3, [x13, #544]
+    stp q4, q5, [x13, #576]
+    stp q6, q7, [x13, #608]
+    stp q16, q17, [x13, #640]
+    stp q18, q19, [x13, #672]
+    stp q20, q21, [x13, #704]
+    stp q22, q23, [x13, #736]
+
+    // ------------------------------------------------------------------
+    // Subtile 3 (columns 12-15)
+    // ------------------------------------------------------------------
+    ldp q0, q1, [x14, #768]
+    ldp q2, q3, [x14, #800]
+    ldp q4, q5, [x14, #832]
+    ldp q6, q7, [x14, #864]
+    ldp q16, q17, [x14, #896]
+    ldp q18, q19, [x14, #928]
+    ldp q20, q21, [x14, #960]
+    ldp q22, q23, [x14, #992]
+
+    mov x15, x10                   // Ai ptr
+    add x16, x11, #48             // Aj ptr + 48 (cols 12-15)
+    add x17, x16, x23             // end ptr
+
+    .p2align 4
+L_syrk_kloop_s3:
+    ldp q24, q25, [x15]
+    ldp q26, q27, [x15, #32]
+    ldr q28, [x16]
+
+    fmla v0.4s, v24.4s, v28.s[0]
+    fmla v1.4s, v25.4s, v28.s[0]
+    fmla v2.4s, v26.4s, v28.s[0]
+    fmla v3.4s, v27.4s, v28.s[0]
+    fmla v4.4s, v24.4s, v28.s[1]
+    fmla v5.4s, v25.4s, v28.s[1]
+    fmla v6.4s, v26.4s, v28.s[1]
+    fmla v7.4s, v27.4s, v28.s[1]
+    fmla v16.4s, v24.4s, v28.s[2]
+    fmla v17.4s, v25.4s, v28.s[2]
+    fmla v18.4s, v26.4s, v28.s[2]
+    fmla v19.4s, v27.4s, v28.s[2]
+    fmla v20.4s, v24.4s, v28.s[3]
+    fmla v21.4s, v25.4s, v28.s[3]
+    fmla v22.4s, v26.4s, v28.s[3]
+    fmla v23.4s, v27.4s, v28.s[3]
+
+    ldp q24, q25, [x15, #64]
+    ldp q26, q27, [x15, #96]
+    ldr q28, [x16, #64]
+
+    fmla v0.4s, v24.4s, v28.s[0]
+    fmla v1.4s, v25.4s, v28.s[0]
+    fmla v2.4s, v26.4s, v28.s[0]
+    fmla v3.4s, v27.4s, v28.s[0]
+    fmla v4.4s, v24.4s, v28.s[1]
+    fmla v5.4s, v25.4s, v28.s[1]
+    fmla v6.4s, v26.4s, v28.s[1]
+    fmla v7.4s, v27.4s, v28.s[1]
+    fmla v16.4s, v24.4s, v28.s[2]
+    fmla v17.4s, v25.4s, v28.s[2]
+    fmla v18.4s, v26.4s, v28.s[2]
+    fmla v19.4s, v27.4s, v28.s[2]
+    fmla v20.4s, v24.4s, v28.s[3]
+    fmla v21.4s, v25.4s, v28.s[3]
+    fmla v22.4s, v26.4s, v28.s[3]
+    fmla v23.4s, v27.4s, v28.s[3]
+
+    ldp q24, q25, [x15, #128]
+    ldp q26, q27, [x15, #160]
+    ldr q28, [x16, #128]
+
+    fmla v0.4s, v24.4s, v28.s[0]
+    fmla v1.4s, v25.4s, v28.s[0]
+    fmla v2.4s, v26.4s, v28.s[0]
+    fmla v3.4s, v27.4s, v28.s[0]
+    fmla v4.4s, v24.4s, v28.s[1]
+    fmla v5.4s, v25.4s, v28.s[1]
+    fmla v6.4s, v26.4s, v28.s[1]
+    fmla v7.4s, v27.4s, v28.s[1]
+    fmla v16.4s, v24.4s, v28.s[2]
+    fmla v17.4s, v25.4s, v28.s[2]
+    fmla v18.4s, v26.4s, v28.s[2]
+    fmla v19.4s, v27.4s, v28.s[2]
+    fmla v20.4s, v24.4s, v28.s[3]
+    fmla v21.4s, v25.4s, v28.s[3]
+    fmla v22.4s, v26.4s, v28.s[3]
+    fmla v23.4s, v27.4s, v28.s[3]
+
+    ldp q24, q25, [x15, #192]
+    ldp q26, q27, [x15, #224]
+    ldr q28, [x16, #192]
+
+    fmla v0.4s, v24.4s, v28.s[0]
+    fmla v1.4s, v25.4s, v28.s[0]
+    fmla v2.4s, v26.4s, v28.s[0]
+    fmla v3.4s, v27.4s, v28.s[0]
+    fmla v4.4s, v24.4s, v28.s[1]
+    fmla v5.4s, v25.4s, v28.s[1]
+    fmla v6.4s, v26.4s, v28.s[1]
+    fmla v7.4s, v27.4s, v28.s[1]
+    fmla v16.4s, v24.4s, v28.s[2]
+    fmla v17.4s, v25.4s, v28.s[2]
+    fmla v18.4s, v26.4s, v28.s[2]
+    fmla v19.4s, v27.4s, v28.s[2]
+    fmla v20.4s, v24.4s, v28.s[3]
+    fmla v21.4s, v25.4s, v28.s[3]
+    fmla v22.4s, v26.4s, v28.s[3]
+    fmla v23.4s, v27.4s, v28.s[3]
+
+    add x15, x15, #256
+    add x16, x16, #256
+    cmp x16, x17
+    b.lo L_syrk_kloop_s3
+
+    // Store subtile 3
+    stp q0, q1, [x13, #768]
+    stp q2, q3, [x13, #800]
+    stp q4, q5, [x13, #832]
+    stp q6, q7, [x13, #864]
+    stp q16, q17, [x13, #896]
+    stp q18, q19, [x13, #928]
+    stp q20, q21, [x13, #960]
+    stp q22, q23, [x13, #992]
+
+    b L_syrk_post_diag_block
+
+L_syrk_diag_block:
+    // ------------------------------------------------------------------
+    // Diagonal block fast path (bi == bj)
+    // We already computed subtile 0 densely (columns 0-3).
+    // For subtiles 1/2/3 we skip row chunks that are fully above diagonal:
+    //   subtile 1: keep rows 4..15  (3 chunks)
+    //   subtile 2: keep rows 8..15  (2 chunks)
+    //   subtile 3: keep rows 12..15 (1 chunk)
+    // ------------------------------------------------------------------
+
+    // ------------------------------------------------------------------
+    // Diagonal subtile 1 (columns 4-7), row chunks 1..3 only
+    // ------------------------------------------------------------------
+    ldr q4,  [x14, #272]
+    ldr q5,  [x14, #336]
+    ldr q6,  [x14, #400]
+    ldr q7,  [x14, #464]
+    ldr q16, [x14, #288]
+    ldr q17, [x14, #352]
+    ldr q18, [x14, #416]
+    ldr q19, [x14, #480]
+    ldr q20, [x14, #304]
+    ldr q21, [x14, #368]
+    ldr q22, [x14, #432]
+    ldr q23, [x14, #496]
+
+    mov x15, x10
+    add x16, x11, #16
+    add x17, x16, x23
+
+    .p2align 4
+L_syrk_diag_kloop_s1:
+    ldr q25, [x15, #16]
+    ldr q26, [x15, #32]
+    ldr q27, [x15, #48]
+    ldr q28, [x16]
+
+    fmla v4.4s,  v25.4s, v28.s[0]
+    fmla v5.4s,  v25.4s, v28.s[1]
+    fmla v6.4s,  v25.4s, v28.s[2]
+    fmla v7.4s,  v25.4s, v28.s[3]
+    fmla v16.4s, v26.4s, v28.s[0]
+    fmla v17.4s, v26.4s, v28.s[1]
+    fmla v18.4s, v26.4s, v28.s[2]
+    fmla v19.4s, v26.4s, v28.s[3]
+    fmla v20.4s, v27.4s, v28.s[0]
+    fmla v21.4s, v27.4s, v28.s[1]
+    fmla v22.4s, v27.4s, v28.s[2]
+    fmla v23.4s, v27.4s, v28.s[3]
+
+    ldr q25, [x15, #80]
+    ldr q26, [x15, #96]
+    ldr q27, [x15, #112]
+    ldr q28, [x16, #64]
+
+    fmla v4.4s,  v25.4s, v28.s[0]
+    fmla v5.4s,  v25.4s, v28.s[1]
+    fmla v6.4s,  v25.4s, v28.s[2]
+    fmla v7.4s,  v25.4s, v28.s[3]
+    fmla v16.4s, v26.4s, v28.s[0]
+    fmla v17.4s, v26.4s, v28.s[1]
+    fmla v18.4s, v26.4s, v28.s[2]
+    fmla v19.4s, v26.4s, v28.s[3]
+    fmla v20.4s, v27.4s, v28.s[0]
+    fmla v21.4s, v27.4s, v28.s[1]
+    fmla v22.4s, v27.4s, v28.s[2]
+    fmla v23.4s, v27.4s, v28.s[3]
+
+    ldr q25, [x15, #144]
+    ldr q26, [x15, #160]
+    ldr q27, [x15, #176]
+    ldr q28, [x16, #128]
+
+    fmla v4.4s,  v25.4s, v28.s[0]
+    fmla v5.4s,  v25.4s, v28.s[1]
+    fmla v6.4s,  v25.4s, v28.s[2]
+    fmla v7.4s,  v25.4s, v28.s[3]
+    fmla v16.4s, v26.4s, v28.s[0]
+    fmla v17.4s, v26.4s, v28.s[1]
+    fmla v18.4s, v26.4s, v28.s[2]
+    fmla v19.4s, v26.4s, v28.s[3]
+    fmla v20.4s, v27.4s, v28.s[0]
+    fmla v21.4s, v27.4s, v28.s[1]
+    fmla v22.4s, v27.4s, v28.s[2]
+    fmla v23.4s, v27.4s, v28.s[3]
+
+    ldr q25, [x15, #208]
+    ldr q26, [x15, #224]
+    ldr q27, [x15, #240]
+    ldr q28, [x16, #192]
+
+    fmla v4.4s,  v25.4s, v28.s[0]
+    fmla v5.4s,  v25.4s, v28.s[1]
+    fmla v6.4s,  v25.4s, v28.s[2]
+    fmla v7.4s,  v25.4s, v28.s[3]
+    fmla v16.4s, v26.4s, v28.s[0]
+    fmla v17.4s, v26.4s, v28.s[1]
+    fmla v18.4s, v26.4s, v28.s[2]
+    fmla v19.4s, v26.4s, v28.s[3]
+    fmla v20.4s, v27.4s, v28.s[0]
+    fmla v21.4s, v27.4s, v28.s[1]
+    fmla v22.4s, v27.4s, v28.s[2]
+    fmla v23.4s, v27.4s, v28.s[3]
+
+    add x15, x15, #256
+    add x16, x16, #256
+    cmp x16, x17
+    b.lo L_syrk_diag_kloop_s1
+
+    str q4,  [x13, #272]
+    str q5,  [x13, #336]
+    str q6,  [x13, #400]
+    str q7,  [x13, #464]
+    str q16, [x13, #288]
+    str q17, [x13, #352]
+    str q18, [x13, #416]
+    str q19, [x13, #480]
+    str q20, [x13, #304]
+    str q21, [x13, #368]
+    str q22, [x13, #432]
+    str q23, [x13, #496]
+
+    // ------------------------------------------------------------------
+    // Diagonal subtile 2 (columns 8-11), row chunks 2..3 only
+    // ------------------------------------------------------------------
+    ldr q16, [x14, #544]
+    ldr q17, [x14, #608]
+    ldr q18, [x14, #672]
+    ldr q19, [x14, #736]
+    ldr q20, [x14, #560]
+    ldr q21, [x14, #624]
+    ldr q22, [x14, #688]
+    ldr q23, [x14, #752]
+
+    mov x15, x10
+    add x16, x11, #32
+    add x17, x16, x23
+
+    .p2align 4
+L_syrk_diag_kloop_s2:
+    ldr q26, [x15, #32]
+    ldr q27, [x15, #48]
+    ldr q28, [x16]
+
+    fmla v16.4s, v26.4s, v28.s[0]
+    fmla v17.4s, v26.4s, v28.s[1]
+    fmla v18.4s, v26.4s, v28.s[2]
+    fmla v19.4s, v26.4s, v28.s[3]
+    fmla v20.4s, v27.4s, v28.s[0]
+    fmla v21.4s, v27.4s, v28.s[1]
+    fmla v22.4s, v27.4s, v28.s[2]
+    fmla v23.4s, v27.4s, v28.s[3]
+
+    ldr q26, [x15, #96]
+    ldr q27, [x15, #112]
+    ldr q28, [x16, #64]
+
+    fmla v16.4s, v26.4s, v28.s[0]
+    fmla v17.4s, v26.4s, v28.s[1]
+    fmla v18.4s, v26.4s, v28.s[2]
+    fmla v19.4s, v26.4s, v28.s[3]
+    fmla v20.4s, v27.4s, v28.s[0]
+    fmla v21.4s, v27.4s, v28.s[1]
+    fmla v22.4s, v27.4s, v28.s[2]
+    fmla v23.4s, v27.4s, v28.s[3]
+
+    ldr q26, [x15, #160]
+    ldr q27, [x15, #176]
+    ldr q28, [x16, #128]
+
+    fmla v16.4s, v26.4s, v28.s[0]
+    fmla v17.4s, v26.4s, v28.s[1]
+    fmla v18.4s, v26.4s, v28.s[2]
+    fmla v19.4s, v26.4s, v28.s[3]
+    fmla v20.4s, v27.4s, v28.s[0]
+    fmla v21.4s, v27.4s, v28.s[1]
+    fmla v22.4s, v27.4s, v28.s[2]
+    fmla v23.4s, v27.4s, v28.s[3]
+
+    ldr q26, [x15, #224]
+    ldr q27, [x15, #240]
+    ldr q28, [x16, #192]
+
+    fmla v16.4s, v26.4s, v28.s[0]
+    fmla v17.4s, v26.4s, v28.s[1]
+    fmla v18.4s, v26.4s, v28.s[2]
+    fmla v19.4s, v26.4s, v28.s[3]
+    fmla v20.4s, v27.4s, v28.s[0]
+    fmla v21.4s, v27.4s, v28.s[1]
+    fmla v22.4s, v27.4s, v28.s[2]
+    fmla v23.4s, v27.4s, v28.s[3]
+
+    add x15, x15, #256
+    add x16, x16, #256
+    cmp x16, x17
+    b.lo L_syrk_diag_kloop_s2
+
+    str q16, [x13, #544]
+    str q17, [x13, #608]
+    str q18, [x13, #672]
+    str q19, [x13, #736]
+    str q20, [x13, #560]
+    str q21, [x13, #624]
+    str q22, [x13, #688]
+    str q23, [x13, #752]
+
+    // ------------------------------------------------------------------
+    // Diagonal subtile 3 (columns 12-15), row chunk 3 only
+    // ------------------------------------------------------------------
+    ldr q20, [x14, #816]
+    ldr q21, [x14, #880]
+    ldr q22, [x14, #944]
+    ldr q23, [x14, #1008]
+
+    mov x15, x10
+    add x16, x11, #48
+    add x17, x16, x23
+
+    .p2align 4
+L_syrk_diag_kloop_s3:
+    ldr q27, [x15, #48]
+    ldr q28, [x16]
+
+    fmla v20.4s, v27.4s, v28.s[0]
+    fmla v21.4s, v27.4s, v28.s[1]
+    fmla v22.4s, v27.4s, v28.s[2]
+    fmla v23.4s, v27.4s, v28.s[3]
+
+    ldr q27, [x15, #112]
+    ldr q28, [x16, #64]
+
+    fmla v20.4s, v27.4s, v28.s[0]
+    fmla v21.4s, v27.4s, v28.s[1]
+    fmla v22.4s, v27.4s, v28.s[2]
+    fmla v23.4s, v27.4s, v28.s[3]
+
+    ldr q27, [x15, #176]
+    ldr q28, [x16, #128]
+
+    fmla v20.4s, v27.4s, v28.s[0]
+    fmla v21.4s, v27.4s, v28.s[1]
+    fmla v22.4s, v27.4s, v28.s[2]
+    fmla v23.4s, v27.4s, v28.s[3]
+
+    ldr q27, [x15, #240]
+    ldr q28, [x16, #192]
+
+    fmla v20.4s, v27.4s, v28.s[0]
+    fmla v21.4s, v27.4s, v28.s[1]
+    fmla v22.4s, v27.4s, v28.s[2]
+    fmla v23.4s, v27.4s, v28.s[3]
 
     add x15, x15, #256
     add x16, x16, #256
