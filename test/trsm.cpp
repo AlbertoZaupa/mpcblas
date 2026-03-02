@@ -65,8 +65,8 @@ int main(int argc, char** argv) {
     }
 
     // Function pointer for dispatch (currently only th16)
-    void (*trsm_impl)(f32*, f32*, f32*, u64, u64) = trsm_right_lower_t_th16;
-    void (*materialize_identity)(f32*, u64) = materialize_identity_th16;
+    void (*trsm_impl)(f32*, f32*, f32*, u64, u64) = s_trsm_right_lower_t_th16;
+    void (*materialize_identity)(f32*, u64) = s_materialize_identity_th16;
 
     // Memory: L (m*m), H (m*m), B (n*m), X (n*m), B_copy (n*m), X_ref (n*m)
     u64 L_elems = m * m;
@@ -89,7 +89,7 @@ int main(int argc, char** argv) {
     materialize_identity(P, n);
     fma_mm_nt_baseline(P, P, H, H, m, m, m, th);
 
-    // Factor: L <- chol(P).  cholesky_th16 overwrites P into L in-place.
+    // Factor: L <- chol(P).  s_cholesky_th16 overwrites P into L in-place.
     memset(L, 0, L_elems * sizeof(f32));
     cholesky_reference(L, P, m, th);
 

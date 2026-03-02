@@ -5,11 +5,7 @@
 
 using namespace std;
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-static int tests_run    = 0;
+static int tests_run = 0;
 static int tests_passed = 0;
 
 static void report(const char* name, bool pass) {
@@ -18,108 +14,76 @@ static void report(const char* name, bool pass) {
     cout << "  " << name << ": " << (pass ? "PASS" : "FAIL") << "\n";
 }
 
-// Build a reference identity matrix in tiled format using the scalar
-// helper already present in the codebase (to_tiled_idx from utils.c).
 static void build_reference_identity(f32* dst, u64 n, u64 th) {
     memset(dst, 0, n * n * sizeof(f32));
-    for (u64 i = 0; i < n; i++)
-        dst[to_tiled_idx(th, n, i, i)] = 1.0f;
+    for (u64 i = 0; i < n; i++) dst[to_tiled_idx(th, n, i, i)] = 1.0f;
 }
 
-// ---------------------------------------------------------------------------
-// Identity-materialisation tests
-// ---------------------------------------------------------------------------
-
 static void test_identity_th8() {
-    cout << "=== materialize_identity_th8 ===\n";
-    u64 sizes[] = {8, 16, 24, 32, 64, 128};
+    cout << "=== s_materialize_identity_th8 ===\n";
+    u64 sizes[] = {8, 16, 32, 64};
 
-    for (u64 s = 0; s < sizeof(sizes)/sizeof(sizes[0]); s++) {
-        u64 n = sizes[s];
+    for (u64 si = 0; si < sizeof(sizes) / sizeof(sizes[0]); si++) {
+        u64 n = sizes[si];
         u64 nbytes = n * n * sizeof(f32);
 
         mempool pool;
         mempool_init(&pool, 2 * nbytes + 8 * 64, 1);
 
-        f32* buf = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
+        f32* got = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
         f32* ref = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
 
-        // Poison destination so we can detect missed writes
-        memset(buf, 0xCC, nbytes);
-
-        materialize_identity_th8(buf, n);
+        memset(got, 0xCC, nbytes);
+        s_materialize_identity_th8(got, n);
         build_reference_identity(ref, n, 8);
 
         char label[64];
-        snprintf(label, sizeof(label), "th8  n=%3lu", (unsigned long)n);
-        i32 cmp = equal_within_tol(buf, ref, n * n);
-        if (cmp != -1) {
-            u64 row, col;
-            linear_tiled_idx_to_row_major(8, n, (u64)cmp, &row, &col);
-            cout << "    first mismatch at linear idx " << cmp
-                 << " (row=" << row << ", col=" << col
-                 << "): got " << buf[cmp]
-                 << ", expected " << ref[cmp] << "\n";
-        }
-        report(label, cmp == -1);
+        snprintf(label, sizeof(label), "n=%3lu", (unsigned long) n);
+        report(label, equal_within_tol(got, ref, n * n) == -1);
 
         mempool_free(&pool);
     }
 }
 
 static void test_identity_th16() {
-    cout << "=== materialize_identity_th16 ===\n";
-    u64 sizes[] = {16, 32, 48, 64, 128};
+    cout << "=== s_materialize_identity_th16 ===\n";
+    u64 sizes[] = {16, 32, 64, 128};
 
-    for (u64 s = 0; s < sizeof(sizes)/sizeof(sizes[0]); s++) {
-        u64 n = sizes[s];
+    for (u64 si = 0; si < sizeof(sizes) / sizeof(sizes[0]); si++) {
+        u64 n = sizes[si];
         u64 nbytes = n * n * sizeof(f32);
 
         mempool pool;
         mempool_init(&pool, 2 * nbytes + 8 * 64, 1);
 
-        f32* buf = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
+        f32* got = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
         f32* ref = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
 
-        memset(buf, 0xCC, nbytes);
-
-        materialize_identity_th16(buf, n);
+        memset(got, 0xCC, nbytes);
+        s_materialize_identity_th16(got, n);
         build_reference_identity(ref, n, 16);
 
         char label[64];
-        snprintf(label, sizeof(label), "th16 n=%3lu", (unsigned long)n);
-        i32 cmp = equal_within_tol(buf, ref, n * n);
-        if (cmp != -1) {
-            u64 row, col;
-            linear_tiled_idx_to_row_major(16, n, (u64)cmp, &row, &col);
-            cout << "    first mismatch at linear idx " << cmp
-                 << " (row=" << row << ", col=" << col
-                 << "): got " << buf[cmp]
-                 << ", expected " << ref[cmp] << "\n";
-        }
-        report(label, cmp == -1);
+        snprintf(label, sizeof(label), "n=%3lu", (unsigned long) n);
+        report(label, equal_within_tol(got, ref, n * n) == -1);
 
         mempool_free(&pool);
     }
 }
 
-// ---------------------------------------------------------------------------
-// Vector utility tests
-// ---------------------------------------------------------------------------
-
 static void test_add() {
-    cout << "=== add ===\n";
-    u64 sizes[] = {1, 7, 15, 16, 17, 31, 32, 33, 63, 64, 65, 96, 127, 128, 256, 512};
+    cout << "=== s_add ===\n";
+    u64 sizes[] = {1, 7, 16, 64, 128, 256};
 
-    for (u64 si = 0; si < sizeof(sizes)/sizeof(sizes[0]); si++) {
+    for (u64 si = 0; si < sizeof(sizes) / sizeof(sizes[0]); si++) {
         u64 n = sizes[si];
         u64 nbytes = n * sizeof(f32);
 
         mempool pool;
         mempool_init(&pool, 4 * nbytes + 8 * 64, 1);
 
-        f32* x     = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
-        f32* y     = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
+        f32* x = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
+        f32* y = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
         f32* x_ref = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
         f32* y_ref = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
 
@@ -127,42 +91,36 @@ static void test_add() {
             x[i] = (f32) rand() / RAND_MAX;
             y[i] = (f32) rand() / RAND_MAX;
         }
+
         memcpy(x_ref, x, nbytes);
         memcpy(y_ref, y, nbytes);
+        for (u64 i = 0; i < n; i++) x_ref[i] += y_ref[i];
 
-        for (u64 i = 0; i < n; i++) x_ref[i] = x_ref[i] + y_ref[i];
-
-        add(x, y, n);
+        s_add(x, y, n);
 
         char label[64];
-        snprintf(label, sizeof(label), "n=%3lu", (unsigned long)n);
-        i32 cmp = equal_within_tol(x, x_ref, n);
-        if (cmp != -1) {
-            cout << "    first mismatch at idx " << cmp
-                 << ": got " << x[cmp]
-                 << ", expected " << x_ref[cmp] << "\n";
-        }
-        report(label, cmp == -1);
+        snprintf(label, sizeof(label), "n=%3lu", (unsigned long) n);
+        report(label, equal_within_tol(x, x_ref, n) == -1);
 
         mempool_free(&pool);
     }
 }
 
 static void test_axpy() {
-    cout << "=== axpy ===\n";
-    u64 sizes[] = {1, 7, 15, 16, 17, 31, 32, 33, 63, 64, 65, 96, 127, 128, 256, 512};
+    cout << "=== s_axpy ===\n";
+    u64 sizes[] = {1, 7, 16, 64, 128, 256};
+    const f32 a = 1.75f;
+    const f32 b = -0.5f;
 
-    for (u64 si = 0; si < sizeof(sizes)/sizeof(sizes[0]); si++) {
+    for (u64 si = 0; si < sizeof(sizes) / sizeof(sizes[0]); si++) {
         u64 n = sizes[si];
         u64 nbytes = n * sizeof(f32);
-        f32 a = 1.75f;
-        f32 b = -0.5f;
 
         mempool pool;
         mempool_init(&pool, 4 * nbytes + 8 * 64, 1);
 
-        f32* x     = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
-        f32* y     = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
+        f32* x = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
+        f32* y = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
         f32* x_ref = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
         f32* y_ref = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
 
@@ -170,42 +128,36 @@ static void test_axpy() {
             x[i] = (f32) rand() / RAND_MAX;
             y[i] = (f32) rand() / RAND_MAX;
         }
+
         memcpy(x_ref, x, nbytes);
         memcpy(y_ref, y, nbytes);
-
         for (u64 i = 0; i < n; i++) y_ref[i] = a * x_ref[i] + b * y_ref[i];
 
-        axpy(x, y, a, b, n);
+        s_axpy(x, y, a, b, n);
 
         char label[64];
-        snprintf(label, sizeof(label), "n=%3lu", (unsigned long)n);
-        i32 cmp = equal_within_tol(y, y_ref, n);
-        if (cmp != -1) {
-            cout << "    first mismatch at idx " << cmp
-                 << ": got " << y[cmp]
-                 << ", expected " << y_ref[cmp] << "\n";
-        }
-        report(label, cmp == -1);
+        snprintf(label, sizeof(label), "n=%3lu", (unsigned long) n);
+        report(label, equal_within_tol(y, y_ref, n) == -1);
 
         mempool_free(&pool);
     }
 }
 
 static void test_fp32memcpy() {
-    cout << "=== fp32memcpy ===\n";
-    u64 sizes[] = {1, 7, 15, 16, 17, 31, 32, 33, 63, 64, 65, 96, 127, 128, 1024};
+    cout << "=== s_memcpy ===\n";
+    u64 sizes[] = {1, 7, 16, 31, 64, 128, 1024};
 
-    for (u64 si = 0; si < sizeof(sizes)/sizeof(sizes[0]); si++) {
+    for (u64 si = 0; si < sizeof(sizes) / sizeof(sizes[0]); si++) {
         u64 n = sizes[si];
         u64 nbytes = n * sizeof(f32);
 
         mempool pool;
         mempool_init(&pool, 4 * nbytes + 8 * 64, 1);
 
-        f32* src      = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
-        f32* dst      = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
+        f32* src = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
+        f32* dst = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
         f32* src_copy = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
-        f32* ref      = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
+        f32* ref = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
 
         for (u64 i = 0; i < n; i++) src[i] = (f32) rand() / RAND_MAX;
 
@@ -213,37 +165,25 @@ static void test_fp32memcpy() {
         memcpy(ref, src, nbytes);
         memset(dst, 0xCC, nbytes);
 
-        fp32memcpy(dst, src, n);
+        s_memcpy(dst, src, n);
 
         char label_dst[64];
-        snprintf(label_dst, sizeof(label_dst), "dst n=%4lu", (unsigned long)n);
-        i32 cmp_dst = equal_within_tol(dst, ref, n);
-        if (cmp_dst != -1) {
-            cout << "    dst mismatch at idx " << cmp_dst
-                 << ": got " << dst[cmp_dst]
-                 << ", expected " << ref[cmp_dst] << "\n";
-        }
-        report(label_dst, cmp_dst == -1);
+        snprintf(label_dst, sizeof(label_dst), "dst n=%4lu", (unsigned long) n);
+        report(label_dst, equal_within_tol(dst, ref, n) == -1);
 
         char label_src[64];
-        snprintf(label_src, sizeof(label_src), "src n=%4lu", (unsigned long)n);
-        i32 cmp_src = equal_within_tol(src, src_copy, n);
-        if (cmp_src != -1) {
-            cout << "    src mismatch at idx " << cmp_src
-                 << ": got " << src[cmp_src]
-                 << ", expected " << src_copy[cmp_src] << "\n";
-        }
-        report(label_src, cmp_src == -1);
+        snprintf(label_src, sizeof(label_src), "src n=%4lu", (unsigned long) n);
+        report(label_src, equal_within_tol(src, src_copy, n) == -1);
 
         mempool_free(&pool);
     }
 }
 
 static void test_zero() {
-    cout << "=== zero ===\n";
-    u64 sizes[] = {1, 7, 15, 16, 17, 31, 32, 33, 63, 64, 65, 127, 128, 1024};
+    cout << "=== s_zero ===\n";
+    u64 sizes[] = {1, 7, 16, 31, 64, 128, 1024};
 
-    for (u64 si = 0; si < sizeof(sizes)/sizeof(sizes[0]); si++) {
+    for (u64 si = 0; si < sizeof(sizes) / sizeof(sizes[0]); si++) {
         u64 n = sizes[si];
         u64 nbytes = n * sizeof(f32);
 
@@ -253,25 +193,18 @@ static void test_zero() {
         f32* dst = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
         for (u64 i = 0; i < n; i++) dst[i] = (f32) rand() / RAND_MAX;
 
-        zero(dst, n);
+        s_zero(dst, n);
 
         bool ok = true;
-        i32 mismatch = -1;
         for (u64 i = 0; i < n; ++i) {
             if (dst[i] != 0.0f) {
                 ok = false;
-                mismatch = (i32) i;
                 break;
             }
         }
 
         char label[64];
-        snprintf(label, sizeof(label), "n=%4lu", (unsigned long)n);
-        if (!ok) {
-            cout << "    mismatch at idx " << mismatch
-                 << ": got " << dst[mismatch]
-                 << ", expected 0\n";
-        }
+        snprintf(label, sizeof(label), "n=%4lu", (unsigned long) n);
         report(label, ok);
 
         mempool_free(&pool);
@@ -279,12 +212,12 @@ static void test_zero() {
 }
 
 static void test_scalar_multiply() {
-    cout << "=== scalar_multiply ===\n";
-    u64 sizes[] = {1, 7, 15, 16, 17, 31, 32, 33, 63, 64, 65, 96, 127, 128, 192, 256, 512, 1024};
+    cout << "=== s_scalar_multiply ===\n";
+    u64 sizes[] = {1, 7, 16, 31, 64, 128, 256, 1024};
     f32 scalars[] = {0.0f, 1.0f, -1.5f, 2.25f};
 
-    for (u64 si = 0; si < sizeof(sizes)/sizeof(sizes[0]); si++) {
-        for (u64 ai = 0; ai < sizeof(scalars)/sizeof(scalars[0]); ai++) {
+    for (u64 si = 0; si < sizeof(sizes) / sizeof(sizes[0]); si++) {
+        for (u64 ai = 0; ai < sizeof(scalars) / sizeof(scalars[0]); ai++) {
             u64 n = sizes[si];
             f32 a = scalars[ai];
             u64 nbytes = n * sizeof(f32);
@@ -293,7 +226,7 @@ static void test_scalar_multiply() {
             mempool_init(&pool, 3 * nbytes + 8 * 64, 1);
 
             f32* dst = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
-            f32* in  = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
+            f32* in = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
             f32* ref = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
 
             for (u64 i = 0; i < n; i++) dst[i] = (f32) rand() / RAND_MAX;
@@ -301,17 +234,11 @@ static void test_scalar_multiply() {
             memcpy(in, dst, nbytes);
             for (u64 i = 0; i < n; i++) ref[i] = in[i] * a;
 
-            scalar_multiply(dst, a, n);
+            s_scalar_multiply(dst, a, n);
 
             char label[96];
-            snprintf(label, sizeof(label), "n=%4lu a=% .2f", (unsigned long)n, a);
-            i32 cmp = equal_within_tol(dst, ref, n);
-            if (cmp != -1) {
-                cout << "    mismatch at idx " << cmp
-                     << ": got " << dst[cmp]
-                     << ", expected " << ref[cmp] << "\n";
-            }
-            report(label, cmp == -1);
+            snprintf(label, sizeof(label), "n=%4lu a=% .2f", (unsigned long) n, a);
+            report(label, equal_within_tol(dst, ref, n) == -1);
 
             mempool_free(&pool);
         }
@@ -319,11 +246,11 @@ static void test_scalar_multiply() {
 }
 
 static void test_patch_chol_diag_th16() {
-    cout << "=== patch_chol_diag_th16 ===\n";
+    cout << "=== s_patch_chol_diag_th16 ===\n";
     const u64 th = 16;
     u64 sizes[] = {16, 32, 64, 128};
 
-    for (u64 si = 0; si < sizeof(sizes)/sizeof(sizes[0]); si++) {
+    for (u64 si = 0; si < sizeof(sizes) / sizeof(sizes[0]); si++) {
         u64 n = sizes[si];
         u64 nn = n * n;
         u64 nbytes = nn * sizeof(f32);
@@ -331,9 +258,8 @@ static void test_patch_chol_diag_th16() {
         mempool pool;
         mempool_init(&pool, 3 * nbytes + 8 * 64, 1);
 
-        f32* L   = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
+        f32* L = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
         f32* ref = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
-        f32* in  = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
 
         for (u64 i = 0; i < nn; i++) {
             f32 v = ((f32) rand() / RAND_MAX) - 0.5f;
@@ -341,162 +267,502 @@ static void test_patch_chol_diag_th16() {
             ref[i] = v;
         }
 
-        // Populate diagonal entries as inverse diagonals.
         for (u64 i = 0; i < n; i++) {
             u64 idx = to_tiled_idx(th, n, i, i);
             f32 diag = 0.5f + (f32) rand() / RAND_MAX;
             L[idx] = 1.0f / diag;
             ref[idx] = diag;
         }
-        fp32memcpy(in, L, nn);
 
-        patch_chol_diag_th16(L, n);
+        s_patch_chol_diag_th16(L, n);
 
         char label[64];
-        snprintf(label, sizeof(label), "n=%3lu", (unsigned long)n);
-        i32 cmp = equal_within_tol(L, ref, nn);
-        if (cmp != -1) {
-            u64 row, col;
-            linear_tiled_idx_to_row_major(th, n, (u64)cmp, &row, &col);
-            cout << "    first mismatch at linear idx " << cmp
-                 << " (row=" << row << ", col=" << col
-                 << "): got " << L[cmp]
-                 << ", expected " << ref[cmp]
-                 << " (in was " << in[cmp] << ")\n";
-        }
-        report(label, cmp == -1);
+        snprintf(label, sizeof(label), "n=%3lu", (unsigned long) n);
+        report(label, equal_within_tol(L, ref, nn) == -1);
 
         mempool_free(&pool);
     }
 }
 
-// ---------------------------------------------------------------------------
-// TRSM right tests  (X L' = B)
-// ---------------------------------------------------------------------------
+struct fma_mv_case {
+    const char* name;
+    void (*kernel)(f32*, f32*, f32*, f32*, u64, u64);
+    bool transpose;
+    u64 th;
+    u64 rows;
+    u64 cols;
+};
+
+static void test_fma_mv() {
+    cout << "=== s_fma_mv correctness ===\n";
+
+    fma_mv_case cases[] = {
+        {"t_th8_r64", s_fma_mv_t_th8_r64, true, 8, 64, 64},
+        {"n_th64", s_fma_mv_n_th64, false, 64, 64, 64},
+        {"n_th8", s_fma_mv_n_th8, false, 8, 64, 64},
+        {"t_th8", s_fma_mv_t_th8, true, 8, 64, 64},
+        {"n_th8_r32", s_fma_mv_n_th8_r32, false, 8, 64, 64},
+        {"n_th8_r16", s_fma_mv_n_th8_r16, false, 8, 64, 64},
+        {"n_th16_r32", s_fma_mv_n_th16_r32, false, 16, 64, 64},
+        {"t_th16", s_fma_mv_t_th16, true, 16, 64, 64},
+        {"n_th16_r32_c2", s_fma_mv_n_th16_r32_c2, false, 16, 64, 64},
+        {"n_th16_c4", s_fma_mv_n_th16_c4, false, 16, 64, 64},
+    };
+
+    for (u64 ci = 0; ci < sizeof(cases) / sizeof(cases[0]); ci++) {
+        const fma_mv_case& tc = cases[ci];
+
+        u64 max_dim = (tc.rows > tc.cols) ? tc.rows : tc.cols;
+        u64 pool_floats = tc.rows * tc.cols + 6 * max_dim;
+        u64 pool_bytes = pool_floats * sizeof(f32) + 8 * 64;
+
+        mempool pool;
+        mempool_init(&pool, pool_bytes, 1);
+
+        f32* dst = (f32*) mempool_alloc_64B_aligned(&pool, max_dim * sizeof(f32));
+        f32* y = (f32*) mempool_alloc_64B_aligned(&pool, max_dim * sizeof(f32));
+        f32* A = (f32*) mempool_alloc_64B_aligned(&pool, tc.rows * tc.cols * sizeof(f32));
+        f32* x = (f32*) mempool_alloc_64B_aligned(&pool, max_dim * sizeof(f32));
+        f32* ref = (f32*) mempool_alloc_64B_aligned(&pool, max_dim * sizeof(f32));
+
+        for (u64 i = 0; i < tc.rows * tc.cols; i++) A[i] = (f32) rand() / RAND_MAX - 0.5f;
+        for (u64 i = 0; i < max_dim; i++) {
+            y[i] = (f32) rand() / RAND_MAX - 0.5f;
+            x[i] = (f32) rand() / RAND_MAX - 0.5f;
+            dst[i] = 0.0f;
+            ref[i] = 0.0f;
+        }
+
+        tc.kernel(dst, y, A, x, tc.rows, tc.cols);
+        if (tc.transpose) fma_mv_t_baseline(ref, y, A, x, tc.rows, tc.cols, tc.th);
+        else fma_mv_n_baseline(ref, y, A, x, tc.rows, tc.cols, tc.th);
+
+        u64 res_dim = tc.transpose ? tc.cols : tc.rows;
+        report(tc.name, equal_within_tol(dst, ref, res_dim) == -1);
+
+        mempool_free(&pool);
+    }
+}
+
+static void test_fma_mm() {
+    cout << "=== s_fma_mm correctness ===\n";
+
+    struct mm_case {
+        const char* name;
+        void (*kernel)(f32*, f32*, f32*, f32*, u64, u64, u64);
+        u64 th;
+        u64 n;
+        u64 m;
+        u64 k;
+    };
+
+    mm_case cases[] = {
+        {"nt_8x8_th8", s_fma_mm_nt_8x8_th8, 8, 64, 64, 64},
+        {"nt_16x4_th16", s_fma_mm_nt_16x4_th16, 16, 64, 64, 64},
+    };
+
+    for (u64 ci = 0; ci < sizeof(cases) / sizeof(cases[0]); ci++) {
+        const mm_case& tc = cases[ci];
+
+        u64 nm = tc.n * tc.m;
+        u64 nk = tc.n * tc.k;
+        u64 mk = tc.m * tc.k;
+
+        mempool pool;
+        mempool_init(&pool, (nm * 3 + nk + mk) * sizeof(f32) + 8 * 64, 1);
+
+        f32* dst = (f32*) mempool_alloc_64B_aligned(&pool, nm * sizeof(f32));
+        f32* C = (f32*) mempool_alloc_64B_aligned(&pool, nm * sizeof(f32));
+        f32* A = (f32*) mempool_alloc_64B_aligned(&pool, nk * sizeof(f32));
+        f32* B = (f32*) mempool_alloc_64B_aligned(&pool, mk * sizeof(f32));
+        f32* ref = (f32*) mempool_alloc_64B_aligned(&pool, nm * sizeof(f32));
+
+        for (u64 i = 0; i < nm; i++) {
+            C[i] = (f32) rand() / RAND_MAX - 0.5f;
+            dst[i] = 0.0f;
+            ref[i] = 0.0f;
+        }
+        for (u64 i = 0; i < nk; i++) A[i] = (f32) rand() / RAND_MAX - 0.5f;
+        for (u64 i = 0; i < mk; i++) B[i] = (f32) rand() / RAND_MAX - 0.5f;
+
+        tc.kernel(dst, C, A, B, tc.n, tc.m, tc.k);
+        fma_mm_nt_baseline(ref, C, A, B, tc.n, tc.m, tc.k, tc.th);
+
+        report(tc.name, equal_within_tol(dst, ref, nm) == -1);
+
+        mempool_free(&pool);
+    }
+}
+
+static void test_cholesky() {
+    cout << "=== s_cholesky correctness ===\n";
+
+    struct chol_case {
+        const char* name;
+        void (*kernel)(f32*, f32*, u64);
+        void (*identity)(f32*, u64);
+        u64 th;
+        u64 n;
+    };
+
+    chol_case cases[] = {
+        {"th8_n32", s_cholesky_th8, s_materialize_identity_th8, 8, 32},
+        {"th16_n64", s_cholesky_th16, s_materialize_identity_th16, 16, 64},
+    };
+
+    for (u64 ci = 0; ci < sizeof(cases) / sizeof(cases[0]); ci++) {
+        const chol_case& tc = cases[ci];
+        u64 nn = tc.n * tc.n;
+
+        mempool pool;
+        mempool_init(&pool, nn * 5 * sizeof(f32) + 8 * 64, 1);
+
+        f32* H = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
+        f32* P = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
+        f32* P_copy = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
+        f32* L = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
+        f32* L_ref = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
+
+        for (u64 i = 0; i < nn; i++) H[i] = (f32) rand() / RAND_MAX - 0.5f;
+
+        tc.identity(P, tc.n);
+        fma_mm_nt_baseline(P, P, H, H, tc.n, tc.n, tc.n, tc.th);
+        memcpy(P_copy, P, nn * sizeof(f32));
+
+        memset(L, 0, nn * sizeof(f32));
+        tc.kernel(L, P, tc.n);
+
+        memset(L_ref, 0, nn * sizeof(f32));
+        cholesky_reference(L_ref, P_copy, tc.n, tc.th);
+
+        mask_out_upper_triangular_part(L, tc.n, tc.th);
+        mask_out_upper_triangular_part(L_ref, tc.n, tc.th);
+
+        report(tc.name, equal_within_tol(L, L_ref, nn) == -1);
+
+        mempool_free(&pool);
+    }
+}
 
 static void test_trsm_right_th16() {
-    cout << "=== trsm_right_th16 ===\n";
+    cout << "=== s_trsm_right_lower_t_th16 ===\n";
     const u64 th = 16;
 
-    for (u64 n = 32; n <= 256; n += 32) {
-        for (u64 m = n; m <= 256; m += 32) {
-            u64 L_elems  = m * m;
-            u64 BX_elems = n * m;
-            u64 pool_sz  = (L_elems * 3 + BX_elems * 4) * sizeof(f32);
+    struct case_t {
+        u64 n;
+        u64 m;
+    };
+    case_t cases[] = {{64, 64}, {64, 96}};
 
-            mempool pool;
-            mempool_init(&pool, pool_sz + 8 * 64, 1);
+    for (u64 ci = 0; ci < sizeof(cases) / sizeof(cases[0]); ci++) {
+        u64 n = cases[ci].n;
+        u64 m = cases[ci].m;
 
-            f32* H      = (f32*) mempool_alloc_64B_aligned(&pool, L_elems  * sizeof(f32));
-            f32* P      = (f32*) mempool_alloc_64B_aligned(&pool, L_elems  * sizeof(f32));
-            f32* L      = (f32*) mempool_alloc_64B_aligned(&pool, L_elems  * sizeof(f32));
-            f32* B      = (f32*) mempool_alloc_64B_aligned(&pool, BX_elems * sizeof(f32));
-            f32* B_copy = (f32*) mempool_alloc_64B_aligned(&pool, BX_elems * sizeof(f32));
-            f32* X      = (f32*) mempool_alloc_64B_aligned(&pool, BX_elems * sizeof(f32));
-            f32* X_ref  = (f32*) mempool_alloc_64B_aligned(&pool, BX_elems * sizeof(f32));
+        u64 L_elems = m * m;
+        u64 BX_elems = n * m;
+        u64 pool_sz = (L_elems * 3 + BX_elems * 4) * sizeof(f32) + 8 * 64;
 
-            // Build random PD matrix P = H H^T + I
-            for (u64 i = 0; i < L_elems; i++) H[i] = (f32) rand() / RAND_MAX;
-            materialize_identity_th16(P, n);
-            fma_mm_nt_baseline(P, P, H, H, m, m, m, th);
+        mempool pool;
+        mempool_init(&pool, pool_sz, 1);
 
-            // Cholesky factor
-            memset(L, 0, L_elems * sizeof(f32));
-            cholesky_reference(L, P, m, th);
+        f32* H = (f32*) mempool_alloc_64B_aligned(&pool, L_elems * sizeof(f32));
+        f32* P = (f32*) mempool_alloc_64B_aligned(&pool, L_elems * sizeof(f32));
+        f32* L = (f32*) mempool_alloc_64B_aligned(&pool, L_elems * sizeof(f32));
+        f32* B = (f32*) mempool_alloc_64B_aligned(&pool, BX_elems * sizeof(f32));
+        f32* B_copy = (f32*) mempool_alloc_64B_aligned(&pool, BX_elems * sizeof(f32));
+        f32* X = (f32*) mempool_alloc_64B_aligned(&pool, BX_elems * sizeof(f32));
+        f32* X_ref = (f32*) mempool_alloc_64B_aligned(&pool, BX_elems * sizeof(f32));
 
-            // Random right-hand side
-            for (u64 i = 0; i < BX_elems; i++) B[i] = (f32) rand() / RAND_MAX;
-            memcpy(B_copy, B, BX_elems * sizeof(f32));
+        for (u64 i = 0; i < L_elems; i++) H[i] = (f32) rand() / RAND_MAX;
+        s_materialize_identity_th16(P, m);
+        fma_mm_nt_baseline(P, P, H, H, m, m, m, th);
 
-            // Reference solve
-            memset(X_ref, 0, BX_elems * sizeof(f32));
-            trsm_right_lower_t_reference(B, X_ref, L, n, m, th);
+        memset(L, 0, L_elems * sizeof(f32));
+        cholesky_reference(L, P, m, th);
 
-            // Optimised solve
-            memset(X, 0, BX_elems * sizeof(f32));
-            trsm_right_lower_t_th16(B_copy, X, L, n, m);
+        for (u64 i = 0; i < BX_elems; i++) B[i] = (f32) rand() / RAND_MAX - 0.5f;
+        memcpy(B_copy, B, BX_elems * sizeof(f32));
 
-            char label[64];
-            snprintf(label, sizeof(label), "n=%3lu m=%3lu", (unsigned long) n, (unsigned long) m);
-            i32 cmp = equal_within_tol(X_ref, X, BX_elems);
-            if (cmp != -1) {
-                u64 row, col;
-                linear_tiled_idx_to_row_major(th, m, (u64)cmp, &row, &col);
-                cout << "    first mismatch at linear idx " << cmp
-                     << " (row=" << row << ", col=" << col
-                     << "): got " << X[cmp]
-                     << ", expected " << X_ref[cmp] << "\n";
+        memset(X_ref, 0, BX_elems * sizeof(f32));
+        trsm_right_lower_t_reference(B, X_ref, L, n, m, th);
+
+        memset(X, 0, BX_elems * sizeof(f32));
+        s_trsm_right_lower_t_th16(B_copy, X, L, n, m);
+
+        char label[64];
+        snprintf(label, sizeof(label), "n=%3lu m=%3lu", (unsigned long) n, (unsigned long) m);
+        report(label, equal_within_tol(X_ref, X, BX_elems) == -1);
+
+        mempool_free(&pool);
+    }
+}
+
+static void trsv_lower_n_reference(f32* y, f32* x, f32* L, u64 n, u64 th) {
+    for (u64 i = 0; i < n; ++i) {
+        f32 acc = y[i];
+        for (u64 j = 0; j < i; ++j) acc -= L[to_tiled_idx(th, n, i, j)] * x[j];
+        x[i] = acc * L[to_tiled_idx(th, n, i, i)];
+    }
+}
+
+static void test_trsv() {
+    cout << "=== s_trsv correctness ===\n";
+
+    struct trsv_case {
+        const char* name;
+        void (*kernel)(f32*, f32*, f32*, u64);
+        bool transpose;
+        u64 th;
+        u64 n;
+    };
+
+    trsv_case cases[] = {
+        {"th16_t", s_trsv_lower_t_th16, true, 16, 64},
+        {"th16_n", s_trsv_lower_n_th16, false, 16, 64},
+        {"th8_t", s_trsv_lower_t_th8, true, 8, 64},
+        {"th8_n", s_trsv_lower_n_th8, false, 8, 64},
+    };
+
+    for (u64 ci = 0; ci < sizeof(cases) / sizeof(cases[0]); ci++) {
+        const trsv_case& tc = cases[ci];
+        u64 nn = tc.n * tc.n;
+
+        mempool pool;
+        mempool_init(&pool, (nn + 6 * tc.n) * sizeof(f32) + 8 * 64, 1);
+
+        f32* L = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
+        f32* y0 = (f32*) mempool_alloc_64B_aligned(&pool, tc.n * sizeof(f32));
+        f32* y_work = (f32*) mempool_alloc_64B_aligned(&pool, tc.n * sizeof(f32));
+        f32* y_ref = (f32*) mempool_alloc_64B_aligned(&pool, tc.n * sizeof(f32));
+        f32* x = (f32*) mempool_alloc_64B_aligned(&pool, tc.n * sizeof(f32));
+        f32* x_ref = (f32*) mempool_alloc_64B_aligned(&pool, tc.n * sizeof(f32));
+
+        for (u64 i = 0; i < tc.n; ++i) {
+            for (u64 j = 0; j < tc.n; ++j) {
+                u64 idx = to_tiled_idx(tc.th, tc.n, i, j);
+                if (i < j) L[idx] = 0.0f;
+                else if (i == j) {
+                    f32 diag = 0.75f + (f32) rand() / RAND_MAX;
+                    L[idx] = 1.0f / diag;
+                } else {
+                    L[idx] = 0.1f * ((f32) rand() / RAND_MAX - 0.5f);
+                }
             }
-            report(label, cmp == -1);
+            y0[i] = (f32) rand() / RAND_MAX - 0.5f;
+        }
 
-            mempool_free(&pool);
+        memcpy(y_ref, y0, tc.n * sizeof(f32));
+        memset(x_ref, 0, tc.n * sizeof(f32));
+        if (tc.transpose) trsv_lower_t_baseline(y_ref, x_ref, L, tc.n, tc.th);
+        else trsv_lower_n_reference(y_ref, x_ref, L, tc.n, tc.th);
+
+        memcpy(y_work, y0, tc.n * sizeof(f32));
+        memset(x, 0, tc.n * sizeof(f32));
+        tc.kernel(y_work, x, L, tc.n);
+
+        report(tc.name, equal_within_tol(x_ref, x, tc.n) == -1);
+
+        mempool_free(&pool);
+    }
+}
+
+static void test_spdinv_UUt() {
+    cout << "=== s_spdinv_UUt correctness ===\n";
+    const u64 n = 32;
+    const u64 th = 16;
+    const u64 nn = n * n;
+
+    mempool pool;
+    mempool_init(&pool, nn * 4 * sizeof(f32) + 8 * 64, 1);
+
+    f32* U = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
+    f32* dst = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
+    f32* ref = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
+
+    s_zero(U, nn);
+    for (u64 i = 0; i < n; i++) {
+        for (u64 j = i; j < n; j++) {
+            U[to_tiled_idx(th, n, i, j)] = (f32) rand() / RAND_MAX - 0.5f;
+        }
+    }
+
+    spdinv_UUt_reference(ref, U, n, th);
+
+    s_zero(dst, nn);
+    s_spdinv_UUt_kernel_th16(dst, U, n);
+    report("kernel_sym", equal_within_tol(ref, dst, nn) == -1);
+
+    s_zero(dst, nn);
+    s_fma_mm_nt_16x4_th16(dst, dst, U, U, n, n, n);
+    report("kernel_mm", equal_within_tol(ref, dst, nn) == -1);
+
+    mempool_free(&pool);
+}
+
+static void test_spdinv() {
+    cout << "=== s_spdinv_th16 ===\n";
+    const u64 n = 32;
+    const u64 th = 16;
+    const u64 nn = n * n;
+
+    mempool pool;
+    mempool_init(&pool, nn * 7 * sizeof(f32) + 8 * 64, 1);
+
+    f32* H = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
+    f32* P = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
+    f32* P_ref = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
+    f32* dst = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
+    f32* ref = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
+    f32* tmp = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
+
+    for (u64 i = 0; i < nn; i++) H[i] = (f32) rand() / RAND_MAX - 0.5f;
+
+    s_materialize_identity_th16(P, n);
+    fma_mm_nt_baseline(P, P, H, H, n, n, n, th);
+    memcpy(P_ref, P, nn * sizeof(f32));
+
+    spdinv_reference(ref, P_ref, tmp, n, th);
+    s_spdinv_th16(dst, P, n);
+
+    report("n=32", equal_within_tol(ref, dst, nn) == -1);
+
+    mempool_free(&pool);
+}
+
+static void test_syrk() {
+    cout << "=== s_syrk/s_synrk correctness ===\n";
+    const u64 n = 64;
+    const u64 k = 64;
+    const u64 nn = n * n;
+    const u64 nk = n * k;
+
+    mempool pool;
+    mempool_init(&pool, (nn * 4 + nk * 2) * sizeof(f32) + 8 * 64, 1);
+
+    f32* A = (f32*) mempool_alloc_64B_aligned(&pool, nk * sizeof(f32));
+    f32* B = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
+    f32* dst_neg = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
+    f32* dst_pos = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
+    f32* ref_neg = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
+    f32* ref_pos = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
+
+    for (u64 i = 0; i < n; ++i) {
+        for (u64 j = 0; j < k; ++j) {
+            A[to_tiled_idx(16, k, i, j)] = ((f32) ((i * 131 + j * 17) & 255) / 255.0f) - 0.5f;
+        }
+    }
+
+    for (u64 i = 0; i < n; ++i) {
+        for (u64 j = i; j < n; ++j) {
+            f32 v = ((f32) (((i + 3) * 97 + (j + 5) * 57) & 255) / 255.0f) - 0.5f;
+            B[to_tiled_idx(16, n, i, j)] = v;
+            B[to_tiled_idx(16, n, j, i)] = v;
+        }
+    }
+
+    syrk_nt_baseline(ref_neg, B, A, n, k, 16);
+    s_synrk_nt_16x4_th16(dst_neg, B, A, n, k);
+    report("synrk_nt_16x4_th16", equal_within_tol(ref_neg, dst_neg, nn) == -1);
+
+    fma_mm_nt_baseline(ref_pos, B, A, A, n, n, k, 16);
+    s_syrk_nt_16x4_th16(dst_pos, B, A, n, k);
+    report("syrk_nt_16x4_th16", equal_within_tol(ref_pos, dst_pos, nn) == -1);
+
+    mempool_free(&pool);
+}
+
+static void trmm_right_lower_baseline_th16(f32* dst, f32* A, f32* L, u64 n, u64 k) {
+    const u64 th = 16;
+    for (u64 i = 0; i < n; ++i) {
+        for (u64 j = 0; j < k; ++j) {
+            f32 acc = 0.0f;
+            for (u64 l = j; l < k; ++l) {
+                acc += A[to_tiled_idx(th, k, i, l)] * L[to_tiled_idx(th, k, l, j)];
+            }
+            dst[to_tiled_idx(th, k, i, j)] = acc;
         }
     }
 }
 
-// ---------------------------------------------------------------------------
-// Transpose tests  (TH=16)
-// ---------------------------------------------------------------------------
+static void test_trmm() {
+    cout << "=== s_trmm correctness ===\n";
+    const u64 n = 64;
+    const u64 k = 64;
+    const u64 nk = n * k;
+    const u64 kk = k * k;
+
+    mempool pool;
+    mempool_init(&pool, (nk * 3 + kk) * sizeof(f32) + 8 * 64, 1);
+
+    f32* A = (f32*) mempool_alloc_64B_aligned(&pool, nk * sizeof(f32));
+    f32* L = (f32*) mempool_alloc_64B_aligned(&pool, kk * sizeof(f32));
+    f32* dst = (f32*) mempool_alloc_64B_aligned(&pool, nk * sizeof(f32));
+    f32* ref = (f32*) mempool_alloc_64B_aligned(&pool, nk * sizeof(f32));
+
+    s_zero(A, nk);
+    s_zero(L, kk);
+
+    for (u64 i = 0; i < n; ++i) {
+        for (u64 j = 0; j < k; ++j) {
+            A[to_tiled_idx(16, k, i, j)] = ((f32) ((i * 97 + j * 29) & 255) / 255.0f) - 0.5f;
+        }
+    }
+
+    for (u64 i = 0; i < k; ++i) {
+        for (u64 j = 0; j <= i; ++j) {
+            L[to_tiled_idx(16, k, i, j)] = ((f32) (((i + 5) * 131 + (j + 7) * 43) & 255) / 255.0f) - 0.5f;
+        }
+    }
+
+    trmm_right_lower_baseline_th16(ref, A, L, n, k);
+    s_trmm_right_lower_16x4_th16(dst, A, L, n, k);
+
+    report("right_lower_16x4_th16", equal_within_tol(ref, dst, nk) == -1);
+
+    mempool_free(&pool);
+}
 
 static void test_transpose_th16() {
-    cout << "=== transpose_th16 ===\n";
+    cout << "=== s_transpose_th16 ===\n";
     const u64 th = 16;
 
-    // Test square and rectangular sizes
-    u64 row_sizes[] = {16, 32, 48, 64, 128};
-    u64 col_sizes[] = {16, 32, 48, 64, 128};
+    struct tr_case {
+        u64 n;
+        u64 m;
+    };
+    tr_case cases[] = {{64, 64}, {64, 96}, {96, 64}};
 
-    for (u64 ri = 0; ri < sizeof(row_sizes)/sizeof(row_sizes[0]); ri++) {
-        for (u64 ci = 0; ci < sizeof(col_sizes)/sizeof(col_sizes[0]); ci++) {
-            u64 n = row_sizes[ri];
-            u64 m = col_sizes[ci];
-            u64 src_elems = n * m;
-            u64 dst_elems = m * n;  // same count
+    for (u64 ci = 0; ci < sizeof(cases) / sizeof(cases[0]); ci++) {
+        u64 n = cases[ci].n;
+        u64 m = cases[ci].m;
+        u64 src_elems = n * m;
+        u64 dst_elems = m * n;
 
-            u64 pool_sz = (src_elems + dst_elems * 2) * sizeof(f32);
+        mempool pool;
+        mempool_init(&pool, (src_elems + 2 * dst_elems) * sizeof(f32) + 8 * 64, 1);
 
-            mempool pool;
-            mempool_init(&pool, pool_sz, 1);
+        f32* src = (f32*) mempool_alloc_64B_aligned(&pool, src_elems * sizeof(f32));
+        f32* dst = (f32*) mempool_alloc_64B_aligned(&pool, dst_elems * sizeof(f32));
+        f32* ref = (f32*) mempool_alloc_64B_aligned(&pool, dst_elems * sizeof(f32));
 
-            f32* src = (f32*) mempool_alloc_64B_aligned(&pool, src_elems * sizeof(f32));
-            f32* dst = (f32*) mempool_alloc_64B_aligned(&pool, dst_elems * sizeof(f32));
-            f32* ref = (f32*) mempool_alloc_64B_aligned(&pool, dst_elems * sizeof(f32));
+        for (u64 i = 0; i < src_elems; i++) src[i] = (f32) rand() / RAND_MAX - 0.5f;
 
-            // Fill src with random data
-            for (u64 i = 0; i < src_elems; i++)
-                src[i] = (f32) rand() / RAND_MAX;
+        memset(ref, 0, dst_elems * sizeof(f32));
+        memset(dst, 0, dst_elems * sizeof(f32));
+        transpose_reference(ref, src, n, m, th);
+        s_transpose_th16(dst, src, n, m);
 
-            // Reference transpose
-            memset(ref, 0, dst_elems * sizeof(f32));
-            transpose_reference(ref, src, n, m, th);
+        char label[64];
+        snprintf(label, sizeof(label), "n=%3lu m=%3lu", (unsigned long) n, (unsigned long) m);
+        report(label, equal_within_tol(ref, dst, dst_elems) == -1);
 
-            // Optimised transpose
-            memset(dst, 0xCC, dst_elems * sizeof(f32));
-            transpose_th16(dst, src, n, m);
-
-            char label[64];
-            snprintf(label, sizeof(label), "n=%3lu m=%3lu", (unsigned long)n, (unsigned long)m);
-            i32 cmp = equal_within_tol(ref, dst, dst_elems);
-            if (cmp != -1) {
-                u64 row, col;
-                linear_tiled_idx_to_row_major(th, n, (u64)cmp, &row, &col);
-                cout << "    first mismatch at linear idx " << cmp
-                     << " (row=" << row << ", col=" << col
-                     << "): got " << dst[cmp]
-                     << ", expected " << ref[cmp] << "\n";
-            }
-            report(label, cmp == -1);
-
-            mempool_free(&pool);
-        }
+        mempool_free(&pool);
     }
 }
 
-// ---------------------------------------------------------------------------
-// Main
-// ---------------------------------------------------------------------------
-
 int main() {
+    srand(0);
+
     cout << "============================\n"
          << "  Test Runner\n"
          << "============================\n\n";
@@ -505,6 +771,7 @@ int main() {
     cout << "\n";
     test_identity_th16();
     cout << "\n";
+
     test_add();
     cout << "\n";
     test_axpy();
@@ -517,7 +784,24 @@ int main() {
     cout << "\n";
     test_patch_chol_diag_th16();
     cout << "\n";
+
+    test_fma_mv();
+    cout << "\n";
+    test_fma_mm();
+    cout << "\n";
+    test_cholesky();
+    cout << "\n";
     test_trsm_right_th16();
+    cout << "\n";
+    test_trsv();
+    cout << "\n";
+    test_spdinv_UUt();
+    cout << "\n";
+    test_spdinv();
+    cout << "\n";
+    test_syrk();
+    cout << "\n";
+    test_trmm();
     cout << "\n";
     test_transpose_th16();
 

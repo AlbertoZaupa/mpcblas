@@ -1,11 +1,11 @@
 .text
-    .globl _fma_mm_nt_8x8_th8
-    .globl _fma_mm_nt_16x4_th16
-    .globl _rank16_update
+    .globl _s_fma_mm_nt_8x8_th8
+    .globl _s_fma_mm_nt_16x4_th16
+    .globl _s_rank16_update
     .p2align 2
 
 // ============================================================================
-// _fma_mm_nt_16x4_th16
+// _s_fma_mm_nt_16x4_th16
 // C += A * B'   (NT matmul with TH=16 tiling)
 // x0=C, x1=A, x2=B, x3=n, x4=m, x5=k
 //
@@ -17,7 +17,7 @@
 // Scratch: v24-v27 (A loads), v28 (B loads).
 // ============================================================================
     .p2align 2
-_fma_mm_nt_16x4_th16:
+_s_fma_mm_nt_16x4_th16:
     stp x19, x20, [sp, #-16]!
     mov x19, x1
     mov x1, x2
@@ -281,7 +281,7 @@ L_Kloop_s3:
 
 
 // ============================================================================
-// _rank16_update
+// _s_rank16_update
 // B -= X * L'  (rank-16 blocked update for TRSM)
 // x0=B_slice, x1=X_slice, x2=L_slice, x3=nbx, x4=nbl, x5=Ts
 //
@@ -296,7 +296,7 @@ L_Kloop_s3:
 // Scratch: v24-v27 (X column), v28 (L broadcast)
 // ============================================================================
     .p2align 2
-_rank16_update:
+_s_rank16_update:
     // Save callee-saved registers
     stp x19, x20, [sp, #-96]!
     stp x21, x22, [sp, #16]
@@ -738,11 +738,11 @@ L_rank16_end:
 
 
 // ============================================================================
-// _fma_mm_nt_8x8_th8
+// _s_fma_mm_nt_8x8_th8
 // C += A * B'   (TH=8)
 // x0=C, x1=A, x2=B, x3=n, x4=m, x5=k
 // ============================================================================
-_fma_mm_nt_8x8_th8:
+_s_fma_mm_nt_8x8_th8:
     stp x19, x20, [sp, #-16]!
     mov x19, x1
     mov x1, x2

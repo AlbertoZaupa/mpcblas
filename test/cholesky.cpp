@@ -50,8 +50,8 @@ int main(int argc, char** argv) {
     }
 
     // Function pointers for dynamic dispatch
-    void (*cholesky_impl)(f32*, f32*, u64) = (th == 8) ? cholesky_th8 : cholesky_th16;
-    void (*materialize_identity)(f32*, u64) = (th == 8) ? materialize_identity_th8 : materialize_identity_th16;
+    void (*cholesky_impl)(f32*, f32*, u64) = (th == 8) ? s_cholesky_th8 : s_cholesky_th16;
+    void (*materialize_identity)(f32*, u64) = (th == 8) ? s_materialize_identity_th8 : s_materialize_identity_th16;
 
     mempool pool;
     mempool_init(&pool, (n*n * 5) * 4, 1); // Allocate enough space

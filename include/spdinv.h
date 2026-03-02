@@ -3,7 +3,7 @@
 
 #include <defs.h>
 
-void spdinv_UUt_kernel_th16(f32* dst, f32* U, u64 n);
-void spdinv_th16(f32* dst, f32* P, u64 n);
+void s_spdinv_UUt_kernel_th16(f32* dst, f32* U, u64 n);
+void s_spdinv_th16(f32* dst, f32* P, u64 n);
 
 #endif

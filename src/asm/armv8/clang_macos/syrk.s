@@ -29,10 +29,10 @@
 //     x27, x28 = scratch for block pointers
 
 .text
-    .globl _synrk_nt_16x4_th16
+    .globl _s_synrk_nt_16x4_th16
     .p2align 2
 
-_synrk_nt_16x4_th16:
+_s_synrk_nt_16x4_th16:
     // Save callee-saved registers
     stp x19, x20, [sp, #-96]!
     stp x21, x22, [sp, #16]
@@ -1049,10 +1049,10 @@ L_synrk_done:
 //     x27, x28 = scratch for block pointers
 
 .text
-    .globl _syrk_nt_16x4_th16
+    .globl _s_syrk_nt_16x4_th16
     .p2align 2
 
-_syrk_nt_16x4_th16:
+_s_syrk_nt_16x4_th16:
     // Save callee-saved registers
     stp x19, x20, [sp, #-96]!
     stp x21, x22, [sp, #16]

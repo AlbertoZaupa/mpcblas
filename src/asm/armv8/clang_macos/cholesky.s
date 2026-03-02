@@ -1,9 +1,9 @@
 .section __TEXT,__text,regular,pure_instructions
 .build_version macos, 15, 0    sdk_version 15, 2
-.globl _cholesky_asm_8x8
+.globl _s_cholesky_asm_8x8
 .p2align 2
 
-_cholesky_asm_8x8:
+_s_cholesky_asm_8x8:
     .cfi_startproc
     // Load P columns (16 registers, 256 bytes)
     // x1 is input P
@@ -252,9 +252,9 @@ _cholesky_asm_8x8:
     .cfi_endproc
 
 
-.globl _cholesky_rank8_update
+.globl _s_cholesky_rank8_update
 .p2align 2
-_cholesky_rank8_update:
+_s_cholesky_rank8_update:
     .cfi_startproc
     lsl x3, x3, #2
     mov x4, x0
@@ -463,17 +463,17 @@ L_End:
     .cfi_endproc
 
 // ============================================================================
-// cholesky_rank16_update(L_panel, P_trailing, nb, TS)
+// s_cholesky_rank16_update(L_panel, P_trailing, nb, TS)
 // P -= L @ L.T for TH=16 blocks
 // x0 = L_panel base
 // x1 = P_trailing base
 // x2 = nb (number of blocks)
 // x3 = TS (tile stride in floats)
 // ============================================================================
-    .globl _cholesky_rank16_update
+    .globl _s_cholesky_rank16_update
     .p2align 2
 
-_cholesky_rank16_update:
+_s_cholesky_rank16_update:
     .cfi_startproc
     // Convert TS to bytes
     lsl x3, x3, #2

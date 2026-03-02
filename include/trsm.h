@@ -3,10 +3,10 @@
 
 #include <defs.h>
 
-void trsm_right_lower_t_th16(f32* B, f32* X, f32* L, u64 n, u64 m);
-void trsv_lower_n_th16(f32* y, f32* x, f32* L, u64 n);
-void trsv_lower_t_th16(f32* y, f32* x, f32* L, u64 n);
-void trsv_lower_n_th8(f32* y, f32* x, f32* L, u64 n);
-void trsv_lower_t_th8(f32* y, f32* x, f32* L, u64 n);
+void s_trsm_right_lower_t_th16(f32* B, f32* X, f32* L, u64 n, u64 m);
+void s_trsv_lower_n_th16(f32* y, f32* x, f32* L, u64 n);
+void s_trsv_lower_t_th16(f32* y, f32* x, f32* L, u64 n);
+void s_trsv_lower_n_th8(f32* y, f32* x, f32* L, u64 n);
+void s_trsv_lower_t_th8(f32* y, f32* x, f32* L, u64 n);
 
 #endif

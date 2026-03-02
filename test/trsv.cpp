@@ -67,10 +67,10 @@ int main(int argc, char** argv) {
     }
 
     trsv_kernel_t trsv_kernel = nullptr;
-    if (th == 16 && op == 't') trsv_kernel = trsv_lower_t_th16;
-    else if (th == 8 && op == 't') trsv_kernel = trsv_lower_t_th8;
-    else if (th == 16 && op == 'n') trsv_kernel = trsv_lower_n_th16;
-    else if (th == 8 && op == 'n') trsv_kernel = trsv_lower_n_th8;
+    if (th == 16 && op == 't') trsv_kernel = s_trsv_lower_t_th16;
+    else if (th == 8 && op == 't') trsv_kernel = s_trsv_lower_t_th8;
+    else if (th == 16 && op == 'n') trsv_kernel = s_trsv_lower_n_th16;
+    else if (th == 8 && op == 'n') trsv_kernel = s_trsv_lower_n_th8;
 
     std::cout << "Running TRSV Benchmark (" << (op == 't' ? "L' x = y" : "L x = y") << ")\n";
     std::cout << "n = " << n << ", nreps = " << nreps << ", th = " << th << ", op = " << op << "\n";

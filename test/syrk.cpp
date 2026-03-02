@@ -61,9 +61,9 @@ int main(int argc, char** argv) {
     f32* mm_neg  = (f32*)mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
     f32* mm_pos  = (f32*)mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
 
-    zero(A, nk);
-    zero(A_neg, nk);
-    zero(B, nn);
+    s_zero(A, nk);
+    s_zero(A_neg, nk);
+    s_zero(B, nn);
 
     // Fill A with deterministic data in tiled layout.
     for (u64 i = 0; i < n; ++i)
@@ -79,13 +79,13 @@ int main(int argc, char** argv) {
         }
     }
 
-    fp32memcpy(A_neg, A, nk);
-    scalar_multiply(A_neg, -1.0f, nk);
+    s_memcpy(A_neg, A, nk);
+    s_scalar_multiply(A_neg, -1.0f, nk);
 
     if (check_correctness) {
-        cout << "Checking correctness (synrk_nt_16x4_th16) ... ";
+        cout << "Checking correctness (s_synrk_nt_16x4_th16) ... ";
         syrk_nt_baseline(ref_neg, B, A, n, k, 16);
-        synrk_nt_16x4_th16(dst_neg, B, A, n, k);
+        s_synrk_nt_16x4_th16(dst_neg, B, A, n, k);
 
         i32 mismatch_idx = equal_within_tol(ref_neg, dst_neg, nn);
         if (mismatch_idx >= 0) {
@@ -98,9 +98,9 @@ int main(int argc, char** argv) {
         }
         cout << "OK\n";
 
-        cout << "Checking correctness (syrk_nt_16x4_th16) ... ";
+        cout << "Checking correctness (s_syrk_nt_16x4_th16) ... ";
         fma_mm_nt_baseline(ref_pos, B, A, A, n, n, k, 16);
-        syrk_nt_16x4_th16(dst_pos, B, A, n, k);
+        s_syrk_nt_16x4_th16(dst_pos, B, A, n, k);
 
         mismatch_idx = equal_within_tol(ref_pos, dst_pos, nn);
         if (mismatch_idx >= 0) {
@@ -117,25 +117,25 @@ int main(int argc, char** argv) {
     }
 
     // Warm-up
-    synrk_nt_16x4_th16(dst_neg, B, A, n, k);
-    syrk_nt_16x4_th16(dst_pos, B, A, n, k);
-    fma_mm_nt_16x4_th16(mm_neg, B, A, A_neg, n, n, k);
-    fma_mm_nt_16x4_th16(mm_pos, B, A, A, n, n, k);
+    s_synrk_nt_16x4_th16(dst_neg, B, A, n, k);
+    s_syrk_nt_16x4_th16(dst_pos, B, A, n, k);
+    s_fma_mm_nt_16x4_th16(mm_neg, B, A, A_neg, n, n, k);
+    s_fma_mm_nt_16x4_th16(mm_pos, B, A, A, n, n, k);
 
     auto t0 = chrono::high_resolution_clock::now();
-    for (u64 r = 0; r < nreps; ++r) synrk_nt_16x4_th16(dst_neg, B, A, n, k);
+    for (u64 r = 0; r < nreps; ++r) s_synrk_nt_16x4_th16(dst_neg, B, A, n, k);
     auto t1 = chrono::high_resolution_clock::now();
 
     auto t2 = chrono::high_resolution_clock::now();
-    for (u64 r = 0; r < nreps; ++r) syrk_nt_16x4_th16(dst_pos, B, A, n, k);
+    for (u64 r = 0; r < nreps; ++r) s_syrk_nt_16x4_th16(dst_pos, B, A, n, k);
     auto t3 = chrono::high_resolution_clock::now();
 
     auto t4 = chrono::high_resolution_clock::now();
-    for (u64 r = 0; r < nreps; ++r) fma_mm_nt_16x4_th16(mm_neg, B, A, A_neg, n, n, k);
+    for (u64 r = 0; r < nreps; ++r) s_fma_mm_nt_16x4_th16(mm_neg, B, A, A_neg, n, n, k);
     auto t5 = chrono::high_resolution_clock::now();
 
     auto t6 = chrono::high_resolution_clock::now();
-    for (u64 r = 0; r < nreps; ++r) fma_mm_nt_16x4_th16(mm_pos, B, A, A, n, n, k);
+    for (u64 r = 0; r < nreps; ++r) s_fma_mm_nt_16x4_th16(mm_pos, B, A, A, n, n, k);
     auto t7 = chrono::high_resolution_clock::now();
 
     f64 synrk_ns = chrono::duration<f64, nano>(t1 - t0).count() / nreps;
@@ -145,14 +145,14 @@ int main(int argc, char** argv) {
 
     u64 nfmas = n * n * k;
     cout << "\nResults:\n";
-    cout << "  synrk_nt_16x4_th16 (B - A*A'): " << synrk_ns / 1e3
+    cout << "  s_synrk_nt_16x4_th16 (B - A*A'): " << synrk_ns / 1e3
          << " us, " << (nfmas / synrk_ns) << " Gfma/s\n";
-    cout << "  syrk_nt_16x4_th16  (B + A*A'): " << syrk_ns / 1e3
+    cout << "  s_syrk_nt_16x4_th16  (B + A*A'): " << syrk_ns / 1e3
          << " us, " << (nfmas / syrk_ns) << " Gfma/s\n";
     cout << "  perf ratio (syrk/synrk): " << (syrk_ns / synrk_ns) << "x\n";
-    cout << "  fma_mm_nt_16x4_th16 (B - A*A'): " << mm_neg_ns / 1e3
+    cout << "  s_fma_mm_nt_16x4_th16 (B - A*A'): " << mm_neg_ns / 1e3
          << " us, " << (nfmas / mm_neg_ns) << " Gfma/s\n";
-    cout << "  fma_mm_nt_16x4_th16 (B + A*A'): " << mm_pos_ns / 1e3
+    cout << "  s_fma_mm_nt_16x4_th16 (B + A*A'): " << mm_pos_ns / 1e3
          << " us, " << (nfmas / mm_pos_ns) << " Gfma/s\n";
 
     mempool_free(&pool);

@@ -86,9 +86,9 @@ int main(int argc, char** argv) {
     f32* mm_dst = (f32*)mempool_alloc_64B_aligned(&pool, nk * sizeof(f32));
     f32* mm_C   = (f32*)mempool_alloc_64B_aligned(&pool, nk * sizeof(f32));
 
-    zero(A, nk);
-    zero(L, kk);
-    zero(mm_C, nk);
+    s_zero(A, nk);
+    s_zero(L, kk);
+    s_zero(mm_C, nk);
 
     // Deterministic A
     for (u64 i = 0; i < n; ++i) {
@@ -107,7 +107,7 @@ int main(int argc, char** argv) {
     if (check_correctness) {
         cout << "Checking correctness ... ";
         trmm_right_lower_baseline_th16(ref, A, L, n, k);
-        trmm_right_lower_16x4_th16(dst, A, L, n, k);
+        s_trmm_right_lower_16x4_th16(dst, A, L, n, k);
 
         i32 mismatch_idx = equal_within_tol(ref, dst, nk);
         if (mismatch_idx >= 0) {
@@ -124,15 +124,15 @@ int main(int argc, char** argv) {
     }
 
     // Warm-up
-    trmm_right_lower_16x4_th16(dst, A, L, n, k);
-    fma_mm_nt_16x4_th16(mm_dst, mm_C, A, L, n, k, k);
+    s_trmm_right_lower_16x4_th16(dst, A, L, n, k);
+    s_fma_mm_nt_16x4_th16(mm_dst, mm_C, A, L, n, k, k);
 
     auto t0 = chrono::high_resolution_clock::now();
-    for (u64 r = 0; r < nreps; ++r) trmm_right_lower_16x4_th16(dst, A, L, n, k);
+    for (u64 r = 0; r < nreps; ++r) s_trmm_right_lower_16x4_th16(dst, A, L, n, k);
     auto t1 = chrono::high_resolution_clock::now();
 
     auto t2 = chrono::high_resolution_clock::now();
-    for (u64 r = 0; r < nreps; ++r) fma_mm_nt_16x4_th16(mm_dst, mm_C, A, L, n, k, k);
+    for (u64 r = 0; r < nreps; ++r) s_fma_mm_nt_16x4_th16(mm_dst, mm_C, A, L, n, k, k);
     auto t3 = chrono::high_resolution_clock::now();
 
     f64 trmm_ns = chrono::duration<f64, nano>(t1 - t0).count() / nreps;
@@ -142,9 +142,9 @@ int main(int argc, char** argv) {
     f64 mm_fmas = (f64)n * (f64)k * (f64)k;
 
     cout << "\nResults:\n";
-    cout << "  trmm_right_lower_16x4_th16: " << trmm_ns / 1e3 << " us, "
+    cout << "  s_trmm_right_lower_16x4_th16: " << trmm_ns / 1e3 << " us, "
          << (trmm_fmas / trmm_ns) << " Gfma/s\n";
-    cout << "  fma_mm_nt_16x4_th16:        " << mm_ns / 1e3 << " us, "
+    cout << "  s_fma_mm_nt_16x4_th16:        " << mm_ns / 1e3 << " us, "
          << (mm_fmas / mm_ns) << " Gfma/s\n";
     cout << "  time ratio (fma_mm / trmm): " << (mm_ns / trmm_ns) << "x\n";
 

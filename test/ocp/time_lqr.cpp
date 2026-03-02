@@ -131,14 +131,14 @@ int main(int argc, char** argv) {
     row_major_to_tiled(A_rm, A, n, n, 16);
     row_major_to_tiled(B_rm, B, n, m, 16);
 
-    materialize_identity_th16(Q, n);
-    materialize_identity_th16(R, m);
+    s_materialize_identity_th16(Q, n);
+    s_materialize_identity_th16(R, m);
 
     for (u64 k = 1; k < N; ++k) {
-        fp32memcpy(A + k * a_stage, A, a_stage);
-        fp32memcpy(B + k * b_stage, B, b_stage);
-        fp32memcpy(Q + k * q_stage, Q, q_stage);
-        fp32memcpy(R + k * r_stage, R, r_stage);
+        s_memcpy(A + k * a_stage, A, a_stage);
+        s_memcpy(B + k * b_stage, B, b_stage);
+        s_memcpy(Q + k * q_stage, Q, q_stage);
+        s_memcpy(R + k * r_stage, R, r_stage);
     }
 
     for (u64 i = 0; i < qvec_len; ++i) {

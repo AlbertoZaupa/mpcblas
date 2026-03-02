@@ -16,12 +16,12 @@ struct KernelInfo {
 // Wrappers to unify signatures
 static void wrap_fma_mm(f32* dst, f32* U, u64 n) {
     // Zero dst first since fma_mm_nt accumulates
-    zero(dst, n*n);
-    fma_mm_nt_16x4_th16(dst, dst, U, U, n, n, n);
+    s_zero(dst, n*n);
+    s_fma_mm_nt_16x4_th16(dst, dst, U, U, n, n, n);
 }
 
 KernelInfo kernels[] = {
-    {"pinv_UUt (sym)",    spdinv_UUt_kernel_th16,       false},
+    {"pinv_UUt (sym)",    s_spdinv_UUt_kernel_th16,       false},
     {"fma_mm_nt (generic)", wrap_fma_mm,              false},
 };
 const int NUM_KERNELS = sizeof(kernels) / sizeof(kernels[0]);
@@ -77,14 +77,14 @@ int main(int argc, char** argv) {
     f32* ref   = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
 
     // Initialize U as random upper triangular in TH=16 tiled format
-    zero(U, nn);
+    s_zero(U, nn);
     for (u64 i = 0; i < n; i++)
         for (u64 j = i; j < n; j++)
             U[to_tiled_idx(th, n, i, j)] = (f32)rand() / RAND_MAX - 0.5f;
 
     // Compute reference
     if (check_correctness) {
-        zero(ref, nn);
+        s_zero(ref, nn);
         spdinv_UUt_reference(ref, U, n, th);
     }
 
@@ -96,7 +96,7 @@ int main(int argc, char** argv) {
 
         if (check_correctness) {
             cout << "Checking correctness ... ";
-            zero(dst, nn);
+            s_zero(dst, nn);
             kernels[k].kernel(dst, U, n);
 
             i32 mismatch_idx = equal_within_tol(ref, dst, nn);

@@ -1,9 +1,9 @@
 .text
-    .globl _trmm_right_lower_16x4_th16
+    .globl _s_trmm_right_lower_16x4_th16
     .p2align 2
 
 // -----------------------------------------------------------------------------
-// _trmm_right_lower_16x4_th16(dst, A, L, n, k)
+// _s_trmm_right_lower_16x4_th16(dst, A, L, n, k)
 //
 // Computes dst = A * L for TH=16 tiled matrices, where:
 // - A is n x k (dense)
@@ -104,7 +104,7 @@
 2:
 .endm
 
-_trmm_right_lower_16x4_th16:
+_s_trmm_right_lower_16x4_th16:
     cbz x3, L_trmm_done
     cbz x4, L_trmm_done
 

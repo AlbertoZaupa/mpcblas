@@ -60,8 +60,8 @@ int main(int argc, char** argv) {
     f32* ref    = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
     f32* tmp    = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
 
-    void (*spdinv)(f32*, f32*, u64) = spdinv_th16;
-    void (*materialize_identity)(f32*, u64) = materialize_identity_th16;
+    void (*spdinv)(f32*, f32*, u64) = s_spdinv_th16;
+    void (*materialize_identity)(f32*, u64) = s_materialize_identity_th16;
 
     // Generate random H
     for (u64 i = 0; i < nn; ++i) H[i] = (f32)rand() / RAND_MAX;

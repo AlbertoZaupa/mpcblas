@@ -1,10 +1,10 @@
 .section __TEXT,__text,regular,pure_instructions
     .build_version macos, 15, 0    sdk_version 15, 2
-    .globl _trsm_cholesky_th8
-    .globl _trsm_cholesky_32x8_reuse_Lii
+    .globl _s_trsm_cholesky_th8
+    .globl _s_trsm_cholesky_32x8_reuse_Lii
     .p2align 2
 
-_trsm_cholesky_32x8_reuse_Lii:
+_s_trsm_cholesky_32x8_reuse_Lii:
     .cfi_startproc
     // Arguments:
     // x0 = Li (pointer to diagonal block)
@@ -217,7 +217,7 @@ L_Cloop_end1:
     .cfi_endproc
     .p2align 2
     
-_trsm_cholesky_th8:
+_s_trsm_cholesky_th8:
     .cfi_startproc
     // Arguments:
     // x0 = Li (pointer to i-th diagonal block of L)
@@ -420,12 +420,12 @@ L_Walk_down_cols:
 // x3 = nb (number of blocks)
 // x4 = TS (tile stride in floats)
 // ============================================================================
-    .globl _trsm_right_16x16_th16
-    .globl _trsm_right_lower_t_16x16_th16
+    .globl _s_trsm_right_16x16_th16
+    .globl _s_trsm_right_lower_t_16x16_th16
     .p2align 2
 
-_trsm_right_lower_t_16x16_th16:
-_trsm_right_16x16_th16:
+_s_trsm_right_lower_t_16x16_th16:
+_s_trsm_right_16x16_th16:
     .cfi_startproc
     // Convert TS to bytes
     lsl x4, x4, #2

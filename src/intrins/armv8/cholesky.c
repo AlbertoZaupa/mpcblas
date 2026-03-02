@@ -23,7 +23,7 @@ static inline void masked_store8_lower_f32(
     masked_store4_f32(dst_hi, src_hi, mask_hi);
 }
 
-void cholesky_blocked_16x16(f32* L, f32* P) {
+void s_cholesky_blocked_16x16(f32* L, f32* P) {
     // =========================================================================
     // STEP 1: Factorize L11 (Top-Left 8x8)
     // =========================================================================

@@ -5,8 +5,8 @@
 // void spdinv_UUt_kernel_nosym_th16(f32* dst, f32* U, u64 n);
 
 .text
-    .globl _spdinv_UUt_kernel_th16
-    .globl _spdinv_UUt_kernel_nosym_th16
+    .globl _s_spdinv_UUt_kernel_th16
+    .globl _s_spdinv_UUt_kernel_nosym_th16
     .p2align 2
 
 // ============================================================================
@@ -390,12 +390,12 @@ L_subtile_kblock_loop:
 
 
 // ============================================================================
-// _spdinv_UUt_kernel_th16
+// _s_spdinv_UUt_kernel_th16
 // Symmetry-exploiting: compute lower triangle (bi >= bj), transpose-copy upper
 // x0=dst, x1=U, x2=n
 // ============================================================================
     .p2align 2
-_spdinv_UUt_kernel_th16:
+_s_spdinv_UUt_kernel_th16:
     // Save callee-saved registers
     stp x19, x20, [sp, #-112]!
     stp x21, x22, [sp, #16]
@@ -1811,12 +1811,12 @@ L_sym_done:
 
 
 // ============================================================================
-// _spdinv_UUt_kernel_nosym_th16
+// _s_spdinv_UUt_kernel_nosym_th16
 // Non-symmetry-exploiting version (all blocks)
 // x0=dst, x1=U, x2=n
 // ============================================================================
     .p2align 2
-_spdinv_UUt_kernel_nosym_th16:
+_s_spdinv_UUt_kernel_nosym_th16:
     stp x19, x20, [sp, #-112]!
     stp x21, x22, [sp, #16]
     stp x23, x24, [sp, #32]

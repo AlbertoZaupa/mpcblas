@@ -1,8 +1,8 @@
 .text
-    .globl _trsv_lower_n_th16
-    .globl _trsv_lower_t_th16
-    .globl _trsv_lower_n_th8
-    .globl _trsv_lower_t_th8
+    .globl _s_trsv_lower_n_th16
+    .globl _s_trsv_lower_t_th16
+    .globl _s_trsv_lower_n_th8
+    .globl _s_trsv_lower_t_th8
     .p2align 2
 
 // -----------------------------------------------------------------------------
@@ -146,9 +146,9 @@
 .endm
 
 // -----------------------------------------------------------------------------
-// _trsv_lower_n_th16(y, x, L, n)
+// _s_trsv_lower_n_th16(y, x, L, n)
 // -----------------------------------------------------------------------------
-_trsv_lower_n_th16:
+_s_trsv_lower_n_th16:
     cbz x3, L_trsvn16_done
 
     lsr x4, x3, #4              // ntiles = n / 16
@@ -285,9 +285,9 @@ L_trsvn16_done:
     ret
 
 // -----------------------------------------------------------------------------
-// _trsv_lower_t_th16(y, x, L, n)
+// _s_trsv_lower_t_th16(y, x, L, n)
 // -----------------------------------------------------------------------------
-_trsv_lower_t_th16:
+_s_trsv_lower_t_th16:
     cbz x3, L_trsvt16_done
 
     lsr x4, x3, #4              // ntiles = n / 16
@@ -395,9 +395,9 @@ L_trsvt16_done:
     ret
 
 // -----------------------------------------------------------------------------
-// _trsv_lower_n_th8(y, x, L, n)
+// _s_trsv_lower_n_th8(y, x, L, n)
 // -----------------------------------------------------------------------------
-_trsv_lower_n_th8:
+_s_trsv_lower_n_th8:
     cbz x3, L_trsvn8_done
 
     lsr x4, x3, #3              // ntiles = n / 8
@@ -496,9 +496,9 @@ L_trsvn8_done:
     ret
 
 // -----------------------------------------------------------------------------
-// _trsv_lower_t_th8(y, x, L, n)
+// _s_trsv_lower_t_th8(y, x, L, n)
 // -----------------------------------------------------------------------------
-_trsv_lower_t_th8:
+_s_trsv_lower_t_th8:
     cbz x3, L_trsvt8_done
 
     lsr x4, x3, #3              // ntiles = n / 8

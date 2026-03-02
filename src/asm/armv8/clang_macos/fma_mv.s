@@ -1,24 +1,24 @@
     .text
-    .globl _fma_mv_t_th8_r64
-    .globl _fma_mv_n_th64
-    .globl _fma_mv_n_th8
-    .globl _fma_mv_t_th8
-    .globl _fma_mv_n_th8_r32
-    .globl _fma_mv_n_th8_r24
-    .globl _fma_mv_n_th8_r16
-    .globl _fma_mv_n_th16_r32
-    .globl _fma_mv_n_th16_r32_c2
-    .globl _fma_mv_n_th16_c4
-    .globl _fma_mv_t_th16
+    .globl _s_fma_mv_t_th8_r64
+    .globl _s_fma_mv_n_th64
+    .globl _s_fma_mv_n_th8
+    .globl _s_fma_mv_t_th8
+    .globl _s_fma_mv_n_th8_r32
+    .globl _s_fma_mv_n_th8_r24
+    .globl _s_fma_mv_n_th8_r16
+    .globl _s_fma_mv_n_th16_r32
+    .globl _s_fma_mv_n_th16_r32_c2
+    .globl _s_fma_mv_n_th16_c4
+    .globl _s_fma_mv_t_th16
     .p2align 2
 
 // ==========================================
-// _fma_mv_t_th8_r64 / _fma_mv_t_th8
+// _s_fma_mv_t_th8_r64 / _s_fma_mv_t_th8
 // Accumulators: v0-v7, v16-v23 (Total 16)
 // Scratch: v24-v31
 // ==========================================
-_fma_mv_t_th8_r64:
-_fma_mv_t_th8:
+_s_fma_mv_t_th8_r64:
+_s_fma_mv_t_th8:
     stp x19, x20, [sp, #-16]!
     mov x19, x1
     mov x1, x2
@@ -126,10 +126,10 @@ L_Cloop_t:
     ret
 
 // ==========================================
-// _fma_mv_n_th64
+// _s_fma_mv_n_th64
 // Accumulators: v0-v7, v16-v23
 // ==========================================
-_fma_mv_n_th64:
+_s_fma_mv_n_th64:
     stp x19, x20, [sp, #-16]!
     mov x19, x1
     mov x1, x2
@@ -281,8 +281,8 @@ L_Cloop_n64:
     ldp x19, x20, [sp], #16
     ret
 
-// _fma_mv_n_th8
-_fma_mv_n_th8:
+// _s_fma_mv_n_th8
+_s_fma_mv_n_th8:
     stp x19, x20, [sp, #-16]!
     mov x19, x1
     mov x1, x2
@@ -462,8 +462,8 @@ L_Cloop_n8:
     ldp x19, x20, [sp], #16
     ret
 
-// _fma_mv_n_th8_r32
-_fma_mv_n_th8_r32:
+// _s_fma_mv_n_th8_r32
+_s_fma_mv_n_th8_r32:
     stp x19, x20, [sp, #-16]!
     mov x19, x1
     mov x1, x2
@@ -560,8 +560,8 @@ L_Cloop_n8_32:
     ldp x19, x20, [sp], #16
     ret
 
-// _fma_mv_n_th8_r24
-_fma_mv_n_th8_r24:
+// _s_fma_mv_n_th8_r24
+_s_fma_mv_n_th8_r24:
     stp x19, x20, [sp, #-16]!
     mov x19, x1
     mov x1, x2
@@ -680,8 +680,8 @@ L_Cloop_n8_24:
     ldp x19, x20, [sp], #16
     ret
 
-// _fma_mv_n_th8_r16
-_fma_mv_n_th8_r16:
+// _s_fma_mv_n_th8_r16
+_s_fma_mv_n_th8_r16:
     stp x19, x20, [sp, #-16]!
     mov x19, x1
     mov x1, x2
@@ -769,14 +769,14 @@ L_Cloop_n8_16:
     ret
 
 // ==========================================
-// _fma_mv_n_th16_r32
+// _s_fma_mv_n_th16_r32
 // y += A * x.  A is rows x cols, TH=16.  rows multiple of 32.
 // x0=y, x1=A, x2=x, x3=rows, x4=cols
 // 2 tiles of TH=16 per row-group (32 rows).
 // Stride = cols * 64 (one tile = 16 cols * 4 bytes per float = 64 bytes per column)
 // ==========================================
     .p2align 2
-_fma_mv_n_th16_r32:
+_s_fma_mv_n_th16_r32:
     stp x19, x20, [sp, #-16]!
     mov x19, x1
     mov x1, x2
@@ -848,13 +848,13 @@ L_n_th16_r32_ColLoop:
     ret
 
 // ==========================================
-// _fma_mv_n_th16_r32_c2
+// _s_fma_mv_n_th16_r32_c2
 // y += A * x. A is rows x cols, TH=16, rows multiple of 32.
 // Assumption: cols is a multiple of 2.
 // Keeps 2 accumulators per output vector (even/odd columns).
 // ==========================================
     .p2align 2
-_fma_mv_n_th16_r32_c2:
+_s_fma_mv_n_th16_r32_c2:
     stp x19, x20, [sp, #-16]!
     mov x19, x1
     mov x1, x2
@@ -958,14 +958,14 @@ L_n_th16_r32_c2_ColLoop:
     ret
 
 // ==========================================
-// _fma_mv_n_th16_c4
+// _s_fma_mv_n_th16_c4
 // y += A * x. A is rows x cols, TH=16, rows multiple of 16.
 // Assumption: cols is a multiple of 4.
 // Keeps 4 accumulators per output component (column classes mod 4).
 // Processes one TH=16 tile per outer iteration.
 // ==========================================
     .p2align 2
-_fma_mv_n_th16_c4:
+_s_fma_mv_n_th16_c4:
     stp x19, x20, [sp, #-16]!
     mov x19, x1
     mov x1, x2
@@ -1070,7 +1070,7 @@ L_n_th16_c4_ColLoop:
     ret
 
 // ==========================================
-// _fma_mv_t_th16
+// _s_fma_mv_t_th16
 // y += A^T * x.  A is rows x cols, TH=16.
 // x0=y, x1=A, x2=x, x3=rows, x4=cols
 // Processes 8 output y elements per outer iteration.
@@ -1078,7 +1078,7 @@ L_n_th16_c4_ColLoop:
 // Stride = cols * 64
 // ==========================================
     .p2align 2
-_fma_mv_t_th16:
+_s_fma_mv_t_th16:
     stp x19, x20, [sp, #-16]!
     mov x19, x1
     mov x1, x2
