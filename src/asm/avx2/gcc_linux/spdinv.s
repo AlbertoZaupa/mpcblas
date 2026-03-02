@@ -1,10 +1,10 @@
-# spdinv_UUt_kernel_th16 / spdinv_UUt_kernel_nosym_th16
+# s_spdinv_UUt_kernel_th16 / s_spdinv_UUt_kernel_nosym_th16
 #
 # Compute dst = U * U' where U is upper triangular, TH=16 tiled.
 # This is an NT matmul (C += A * B') with A = B = U.
 #
-# void spdinv_UUt_kernel_th16(f32* dst, f32* U, u64 n);
-# void spdinv_UUt_kernel_nosym_th16(f32* dst, f32* U, u64 n);
+# void s_spdinv_UUt_kernel_th16(f32* dst, f32* U, u64 n);
+# void s_spdinv_UUt_kernel_nosym_th16(f32* dst, f32* U, u64 n);
 
 .section .text
 
@@ -12,7 +12,7 @@
 # Shared 16x16 microkernel subroutine
 #
 # Computes a 16x4 subtile: accum[16x4] += A_strip[16 x nk*16] * B_strip[4 x nk*16]'
-# where accum starts as zero.
+# where accum starts as s_zero.
 #
 # Entry:
 #   r13 = A pointer (to first column of A in this k-range)
@@ -288,13 +288,13 @@ subtile_16x4_kernel:
     ret
 
 # ============================================================================
-# spdinv_UUt_kernel_nosym_th16
+# s_spdinv_UUt_kernel_nosym_th16
 # ============================================================================
-    .global spdinv_UUt_kernel_nosym_th16
-    .type spdinv_UUt_kernel_nosym_th16, @function
+    .global s_spdinv_UUt_kernel_nosym_th16
+    .type s_spdinv_UUt_kernel_nosym_th16, @function
     .p2align 5
 
-spdinv_UUt_kernel_nosym_th16:
+s_spdinv_UUt_kernel_nosym_th16:
     pushq %r12
     pushq %r13
     pushq %r14
@@ -460,18 +460,18 @@ spdinv_UUt_kernel_nosym_th16:
     vzeroupper
     ret
 
-    .size spdinv_UUt_kernel_nosym_th16, .-spdinv_UUt_kernel_nosym_th16
+    .size s_spdinv_UUt_kernel_nosym_th16, .-s_spdinv_UUt_kernel_nosym_th16
 
 
 # ============================================================================
-# spdinv_UUt_kernel_th16
+# s_spdinv_UUt_kernel_th16
 # Symmetry-exploiting: compute lower triangle (bi >= bj), transpose-copy upper
 # ============================================================================
-    .global spdinv_UUt_kernel_th16
-    .type spdinv_UUt_kernel_th16, @function
+    .global s_spdinv_UUt_kernel_th16
+    .type s_spdinv_UUt_kernel_th16, @function
     .p2align 5
 
-spdinv_UUt_kernel_th16:
+s_spdinv_UUt_kernel_th16:
     pushq %r12
     pushq %r13
     pushq %r14
@@ -654,6 +654,6 @@ spdinv_UUt_kernel_th16:
     vzeroupper
     ret
 
-    .size spdinv_UUt_kernel_th16, .-spdinv_UUt_kernel_th16
+    .size s_spdinv_UUt_kernel_th16, .-s_spdinv_UUt_kernel_th16
 
     .section .note.GNU-stack,"",@progbits

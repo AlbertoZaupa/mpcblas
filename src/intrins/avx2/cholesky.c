@@ -2,7 +2,7 @@
 #include <immintrin.h>
 #include <math.h>
 
-void cholesky_blocked_16x16(f32* L, f32* P) {
+void s_cholesky_blocked_16x16(f32* L, f32* P) {
     // =========================================================================
     // STEP 1: Factorize L11 (Top-Left 8x8) - SIMPLIFIED
     // =========================================================================
