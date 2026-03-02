@@ -534,6 +534,62 @@ static void test_trsm_right_th16() {
     }
 }
 
+#if defined(__aarch64__) || defined(__arm64__)
+static void test_d_trsm_right_th8() {
+    cout << "=== d_trsm_right_lower_t_th8 ===\n";
+    const u64 th = 8;
+
+    struct case_t {
+        u64 n;
+        u64 m;
+    };
+    case_t cases[] = {{64, 64}, {64, 96}};
+
+    for (u64 ci = 0; ci < sizeof(cases) / sizeof(cases[0]); ci++) {
+        u64 n = cases[ci].n;
+        u64 m = cases[ci].m;
+
+        u64 L_elems = m * m;
+        u64 BX_elems = n * m;
+        u64 pool_sz = (L_elems * 3 + BX_elems * 4) * sizeof(f64) + 8 * 64;
+
+        mempool pool;
+        mempool_init(&pool, pool_sz, 1);
+
+        f64* H = (f64*) mempool_alloc_64B_aligned(&pool, L_elems * sizeof(f64));
+        f64* P = (f64*) mempool_alloc_64B_aligned(&pool, L_elems * sizeof(f64));
+        f64* L = (f64*) mempool_alloc_64B_aligned(&pool, L_elems * sizeof(f64));
+        f64* B = (f64*) mempool_alloc_64B_aligned(&pool, BX_elems * sizeof(f64));
+        f64* B_copy = (f64*) mempool_alloc_64B_aligned(&pool, BX_elems * sizeof(f64));
+        f64* X = (f64*) mempool_alloc_64B_aligned(&pool, BX_elems * sizeof(f64));
+        f64* X_ref = (f64*) mempool_alloc_64B_aligned(&pool, BX_elems * sizeof(f64));
+
+        for (u64 i = 0; i < L_elems; i++) H[i] = (f64) rand() / RAND_MAX - 0.5;
+        memset(P, 0, L_elems * sizeof(f64));
+        for (u64 i = 0; i < m; i++) P[to_tiled_idx(th, m, i, i)] = 1.0;
+        d_fma_mm_nt_baseline(P, P, H, H, m, m, m, th);
+
+        memset(L, 0, L_elems * sizeof(f64));
+        d_cholesky_reference(L, P, m, th);
+
+        for (u64 i = 0; i < BX_elems; i++) B[i] = (f64) rand() / RAND_MAX - 0.5;
+        memcpy(B_copy, B, BX_elems * sizeof(f64));
+
+        memset(X_ref, 0, BX_elems * sizeof(f64));
+        d_trsm_right_lower_t_reference(B, X_ref, L, n, m, th);
+
+        memset(X, 0, BX_elems * sizeof(f64));
+        d_trsm_right_lower_t_th8(B_copy, X, L, n, m);
+
+        char label[64];
+        snprintf(label, sizeof(label), "n=%3lu m=%3lu", (unsigned long) n, (unsigned long) m);
+        report(label, equal_within_tol_d(X_ref, X, BX_elems) == -1);
+
+        mempool_free(&pool);
+    }
+}
+#endif
+
 static void trsv_lower_n_reference(f32* y, f32* x, f32* L, u64 n, u64 th) {
     for (u64 i = 0; i < n; ++i) {
         f32 acc = y[i];
@@ -834,6 +890,10 @@ int main() {
     cout << "\n";
     test_trsm_right_th16();
     cout << "\n";
+#if defined(__aarch64__) || defined(__arm64__)
+    test_d_trsm_right_th8();
+    cout << "\n";
+#endif
     test_trsv();
     cout << "\n";
     test_spdinv_UUt();

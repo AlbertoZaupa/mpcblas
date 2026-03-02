@@ -102,6 +102,28 @@ void s_cholesky_reference(f32* L, f32* P, u64 n, u64 th) {
     }
 }
 
+void d_cholesky_reference(f64* L, f64* P, u64 n, u64 th) {
+    for (u64 i = 0; i < n; ++i) {
+        for (u64 j = 0; j <= i; ++j) {
+            f64 sum = 0.0;
+            for (u64 k = 0; k < j; ++k) {
+                f64 Lik = L[to_tiled_idx(th, n, i, k)];
+                f64 Ljk = L[to_tiled_idx(th, n, j, k)];
+                sum += Lik * Ljk;
+            }
+
+            if (i == j) {
+                f64 val = P[to_tiled_idx(th, n, i, i)] - sum;
+                if (val <= 0.0) val = 1e-12;
+                L[to_tiled_idx(th, n, i, i)] = 1.0 / sqrt(val);
+            } else {
+                f64 val = P[to_tiled_idx(th, n, i, j)] - sum;
+                L[to_tiled_idx(th, n, i, j)] = val * L[to_tiled_idx(th, n, j, j)];
+            }
+        }
+    }
+}
+
 void s_trsm_right_lower_t_reference(f32* B, f32* X, f32* L, u64 n, u64 m, u64 th) {
     // Solves X L^T = B via forward substitution (column j from 0 to m-1).
     // L is m x m lower-triangular Cholesky factor (tiled, diag stores 1/L_jj).
@@ -109,6 +131,18 @@ void s_trsm_right_lower_t_reference(f32* B, f32* X, f32* L, u64 n, u64 m, u64 th
     for (u64 j = 0; j < m; j++) {
         for (u64 i = 0; i < n; i++) {
             f32 sum = B[to_tiled_idx(th, m, i, j)];
+            for (u64 k = 0; k < j; k++) {
+                sum -= X[to_tiled_idx(th, m, i, k)] * L[to_tiled_idx(th, m, j, k)];
+            }
+            X[to_tiled_idx(th, m, i, j)] = sum * L[to_tiled_idx(th, m, j, j)];
+        }
+    }
+}
+
+void d_trsm_right_lower_t_reference(f64* B, f64* X, f64* L, u64 n, u64 m, u64 th) {
+    for (u64 j = 0; j < m; j++) {
+        for (u64 i = 0; i < n; i++) {
+            f64 sum = B[to_tiled_idx(th, m, i, j)];
             for (u64 k = 0; k < j; k++) {
                 sum -= X[to_tiled_idx(th, m, i, k)] * L[to_tiled_idx(th, m, j, k)];
             }
