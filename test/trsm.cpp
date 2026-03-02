@@ -87,11 +87,11 @@ int main(int argc, char** argv) {
 
     f32* P = L; // reuse L buffer temporarily for P
     materialize_identity(P, n);
-    fma_mm_nt_baseline(P, P, H, H, m, m, m, th);
+    s_fma_mm_nt_baseline(P, P, H, H, m, m, m, th);
 
     // Factor: L <- chol(P).  s_cholesky_th16 overwrites P into L in-place.
     memset(L, 0, L_elems * sizeof(f32));
-    cholesky_reference(L, P, m, th);
+    s_cholesky_reference(L, P, m, th);
 
     // Build random B
     for (u64 i = 0; i < BX_elems; ++i) B[i] = (f32) rand() / RAND_MAX;
@@ -102,7 +102,7 @@ int main(int argc, char** argv) {
         // Reference solve
         f32* X_ref = (f32*) mempool_alloc_64B_aligned(&pool, BX_elems * sizeof(f32));
         memset(X_ref, 0, BX_elems * sizeof(f32));
-        trsm_right_lower_t_reference(B, X_ref, L, n, m, th);
+        s_trsm_right_lower_t_reference(B, X_ref, L, n, m, th);
 
         // Optimised solve
         memcpy(B_copy, B, BX_elems * sizeof(f32));

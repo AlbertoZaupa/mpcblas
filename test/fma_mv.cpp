@@ -108,57 +108,57 @@ i32 main(i32 argc, char** argv) {
     
     // Default assignments
     fma_mv = s_fma_mv_n_th64; 
-    fma_mv_baseline = fma_mv_n_baseline;
+    fma_mv_baseline = s_fma_mv_n_baseline;
     tile_height = 8;
 
     switch (fma_mv_id) {
         case 0:
             fma_mv = s_fma_mv_t_th8_r64;
-            fma_mv_baseline = fma_mv_t_baseline;
+            fma_mv_baseline = s_fma_mv_t_baseline;
             break;
         case 1:
             fma_mv = s_fma_mv_n_th64;
-            fma_mv_baseline = fma_mv_n_baseline;
+            fma_mv_baseline = s_fma_mv_n_baseline;
             tile_height = 64;
             break;
         case 2:
             fma_mv = s_fma_mv_n_th8;
-            fma_mv_baseline = fma_mv_n_baseline;
+            fma_mv_baseline = s_fma_mv_n_baseline;
             break;
         case 3:
             fma_mv = s_fma_mv_t_th8;
-            fma_mv_baseline = fma_mv_t_baseline;
+            fma_mv_baseline = s_fma_mv_t_baseline;
             break;
         case 4:
             fma_mv = s_fma_mv_n_th8_r32;
-            fma_mv_baseline = fma_mv_n_baseline;
+            fma_mv_baseline = s_fma_mv_n_baseline;
             break;
         case 5:
             fma_mv = s_fma_mv_n_th8_r24;
-            fma_mv_baseline = fma_mv_n_baseline;
+            fma_mv_baseline = s_fma_mv_n_baseline;
             break;
         case 6:
             fma_mv = s_fma_mv_n_th8_r16;
-            fma_mv_baseline = fma_mv_n_baseline;
+            fma_mv_baseline = s_fma_mv_n_baseline;
             break;
         case 7:
             fma_mv = s_fma_mv_n_th16_r32;
-            fma_mv_baseline = fma_mv_n_baseline;
+            fma_mv_baseline = s_fma_mv_n_baseline;
             tile_height = 16;
             break;
         case 8:
             fma_mv = s_fma_mv_t_th16;
-            fma_mv_baseline = fma_mv_t_baseline;
+            fma_mv_baseline = s_fma_mv_t_baseline;
             tile_height = 16;
             break;
         case 9:
             fma_mv = s_fma_mv_n_th16_r32_c2;
-            fma_mv_baseline = fma_mv_n_baseline;
+            fma_mv_baseline = s_fma_mv_n_baseline;
             tile_height = 16;
             break;
         case 10:
             fma_mv = s_fma_mv_n_th16_c4;
-            fma_mv_baseline = fma_mv_n_baseline;
+            fma_mv_baseline = s_fma_mv_n_baseline;
             tile_height = 16;
             break;
         default:

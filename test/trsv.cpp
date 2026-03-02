@@ -124,7 +124,7 @@ int main(int argc, char** argv) {
 
         memcpy(y_ref, y0, n * sizeof(f32));
         memset(x_ref, 0, n * sizeof(f32));
-        if (op == 't') trsv_lower_t_baseline(y_ref, x_ref, L, n, th);
+        if (op == 't') s_trsv_lower_t_baseline(y_ref, x_ref, L, n, th);
         else trsv_lower_n_reference(y_ref, x_ref, L, n, th);
 
         memcpy(y_work, y0, n * sizeof(f32));

@@ -4,7 +4,7 @@
 // dst = y + A * x
 // A: rows x cols. Tiled (tile_height).
 // y,dst: rows. x: cols.
-void fma_mv_n_baseline(f32* dst, f32* y, f32* A, f32* x, u64 rows, u64 cols, u64 tile_height) {
+void s_fma_mv_n_baseline(f32* dst, f32* y, f32* A, f32* x, u64 rows, u64 cols, u64 tile_height) {
     for (u64 i = 0; i < rows; i++) dst[i] = y[i];
     // Iterate over vertical tiles
     for (u64 r = 0; r < rows; r += tile_height) {
@@ -24,7 +24,7 @@ void fma_mv_n_baseline(f32* dst, f32* y, f32* A, f32* x, u64 rows, u64 cols, u64
 // dst = y + A^T * x
 // A: rows x cols. Tiled (tile_height).
 // y,dst: cols. x: rows.
-void fma_mv_t_baseline(f32* dst, f32* y, f32* A, f32* x, u64 rows, u64 cols, u64 tile_height) {
+void s_fma_mv_t_baseline(f32* dst, f32* y, f32* A, f32* x, u64 rows, u64 cols, u64 tile_height) {
     for (u64 i = 0; i < cols; i++) dst[i] = y[i];
     // Iterate over vertical tiles
     for (u64 r = 0; r < rows; r += tile_height) {
@@ -43,7 +43,7 @@ void fma_mv_t_baseline(f32* dst, f32* y, f32* A, f32* x, u64 rows, u64 cols, u64
 
 // dst = C + A @ B.T
 // A, B, C tiled with configurable tile height
-void fma_mm_nt_baseline(f32* dst, f32* C, f32* A, f32* B, u64 n, u64 m, u64 k, u64 TH) {
+void s_fma_mm_nt_baseline(f32* dst, f32* C, f32* A, f32* B, u64 n, u64 m, u64 k, u64 TH) {
     for (u64 i = 0; i < n * m; i++) dst[i] = C[i];
     for (u64 i=0; i<n; i+= TH)
         for (u64 j=0; j<m; j+=TH)
@@ -53,9 +53,19 @@ void fma_mm_nt_baseline(f32* dst, f32* C, f32* A, f32* B, u64 n, u64 m, u64 k, u
                         dst[i*m + j*TH + iB*TH + iA] += A[i*k + l*TH + iA] * B[j*k + l*TH + iB];
 }
 
+void d_fma_mm_nt_baseline(f64* dst, f64* C, f64* A, f64* B, u64 n, u64 m, u64 k, u64 TH) {
+    for (u64 i = 0; i < n * m; i++) dst[i] = C[i];
+    for (u64 i=0; i<n; i+=TH)
+        for (u64 j=0; j<m; j+=TH)
+            for (u64 l=0; l<k; l++)
+                for (u64 iB=0; iB<TH; iB++)
+                    for (u64 iA=0; iA<TH; iA++)
+                        dst[i*m + j*TH + iB*TH + iA] += A[i*k + l*TH + iA] * B[j*k + l*TH + iB];
+}
+
 // dst = B - A @ A'
 // A is n x k, B and dst are n x n, all in tiled format with tile height TH.
-void syrk_nt_baseline(f32* dst, f32* B, f32* A, u64 n, u64 k, u64 TH) {
+void s_syrk_nt_baseline(f32* dst, f32* B, f32* A, u64 n, u64 k, u64 TH) {
     for (u64 i = 0; i < n; ++i) {
         for (u64 j = 0; j <= i; ++j) {
             f32 acc = B[to_tiled_idx(TH, n, i, j)];
@@ -68,7 +78,7 @@ void syrk_nt_baseline(f32* dst, f32* B, f32* A, u64 n, u64 k, u64 TH) {
     }
 }
 
-void cholesky_reference(f32* L, f32* P, u64 n, u64 th) {
+void s_cholesky_reference(f32* L, f32* P, u64 n, u64 th) {
     for (u64 i = 0; i < n; ++i) {
         for (u64 j = 0; j <= i; ++j) {
             f32 sum = 0.0f;
@@ -92,7 +102,7 @@ void cholesky_reference(f32* L, f32* P, u64 n, u64 th) {
     }
 }
 
-void trsm_right_lower_t_reference(f32* B, f32* X, f32* L, u64 n, u64 m, u64 th) {
+void s_trsm_right_lower_t_reference(f32* B, f32* X, f32* L, u64 n, u64 m, u64 th) {
     // Solves X L^T = B via forward substitution (column j from 0 to m-1).
     // L is m x m lower-triangular Cholesky factor (tiled, diag stores 1/L_jj).
     // B, X are n x m (tiled with tile height th, m columns).
@@ -115,7 +125,7 @@ void trsm_right_lower_t_reference(f32* B, f32* X, f32* L, u64 n, u64 m, u64 th) 
 // Diagonal elements are assumed to store their inverse.
 //
 // This routine updates y in place during the blocked back-substitution.
-void trsv_lower_t_baseline(f32* y, f32* x, f32* L, u64 n, u64 th) {
+void s_trsv_lower_t_baseline(f32* y, f32* x, f32* L, u64 n, u64 th) {
     if (n == 0 || th == 0) return;
 
     u64 ntiles = n / th;
@@ -155,7 +165,7 @@ void trsv_lower_t_baseline(f32* y, f32* x, f32* L, u64 n, u64 th) {
 // dst = U * U' where U is upper triangular (stored in TH-tiled format).
 // C[i,j] = sum_k U[i,k] * U[j,k]
 // U upper triangular: U[i,k] != 0 only when k >= i, U[j,k] != 0 only when k >= j.
-void spdinv_UUt_reference(f32* dst, f32* U, u64 n, u64 th) {
+void s_spdinv_UUt_reference(f32* dst, f32* U, u64 n, u64 th) {
     for (u64 i = 0; i < n; i++) {
         for (u64 j = 0; j < n; j++) {
             f32 sum = 0.0f;
@@ -172,13 +182,13 @@ void spdinv_UUt_reference(f32* dst, f32* U, u64 n, u64 th) {
 // Computes dst = P^{-1} where P is symmetric positive definite.
 // Uses scratch buffer (tmp) which must be n*n floats, 64-byte aligned.
 // P is destroyed during the computation.
-void spdinv_reference(f32* dst, f32* P, f32* tmp, u64 n, u64 th) {
+void s_spdinv_reference(f32* dst, f32* P, f32* tmp, u64 n, u64 th) {
     u64 nn = n * n;
 
     // Step 1: Cholesky factorization P = L L'
     // L goes into dst (zeroed first).
     for (u64 i=0; i<nn; ++i) dst[i] = 0.0f;
-    cholesky_reference(dst, P, n, th);
+    s_cholesky_reference(dst, P, n, th);
 
     // Step 2: Solve X L' = I  =>  X = L^{-1}
     // Materialize identity into tmp, then solve into tmp.
@@ -188,14 +198,14 @@ void spdinv_reference(f32* dst, f32* P, f32* tmp, u64 n, u64 th) {
         tmp[to_tiled_idx(th, n, i, i)] = 1.0f;
     }
     // tmp = I, dst = L. Solve X L' = I => X into P (reuse as scratch)
-    trsm_right_lower_t_reference(tmp, P, dst, n, n, th);
+    s_trsm_right_lower_t_reference(tmp, P, dst, n, n, th);
     // Now P = L^{-1} = X (an upper triangular matrix)
 
     // Step 3: dst = X * X' = P^{-1}
-    spdinv_UUt_reference(dst, P, n, th);
+    s_spdinv_UUt_reference(dst, P, n, th);
 }
 
-void transpose_reference(f32* dst, f32* src, u64 nrows, u64 ncols, u64 th) {
+void s_transpose_reference(f32* dst, f32* src, u64 nrows, u64 ncols, u64 th) {
     for (u64 i = 0; i < nrows; i++)
         for (u64 j = 0; j < ncols; j++)
             dst[to_tiled_idx(th, nrows, j, i)] = src[to_tiled_idx(th, ncols, i, j)];

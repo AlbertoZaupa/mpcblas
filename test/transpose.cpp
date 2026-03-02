@@ -105,7 +105,7 @@ int main(int argc, char** argv) {
 
         f32* ref = (f32*) malloc(dst_elems * sizeof(f32));
         memset(ref, 0, dst_elems * sizeof(f32));
-        transpose_reference(ref, src, n, m, th);
+        s_transpose_reference(ref, src, n, m, th);
 
         memset(dst, 0, dst_elems * sizeof(f32));
         s_transpose_th16(dst, src, n, m);

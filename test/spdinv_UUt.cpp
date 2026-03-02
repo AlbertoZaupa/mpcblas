@@ -85,7 +85,7 @@ int main(int argc, char** argv) {
     // Compute reference
     if (check_correctness) {
         s_zero(ref, nn);
-        spdinv_UUt_reference(ref, U, n, th);
+        s_spdinv_UUt_reference(ref, U, n, th);
     }
 
     int k_start = (kernel_id >= 0) ? kernel_id : 0;

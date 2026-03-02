@@ -68,7 +68,7 @@ int main(int argc, char** argv) {
     // Construct P = H * H^T + I
     materialize_identity(P, n);
     memset(L, 0, n*n*sizeof(f32));
-    fma_mm_nt_baseline(P, P, H, H, n, n, n, th); // P is TH=8 here (assumed default from fma)
+    s_fma_mm_nt_baseline(P, P, H, H, n, n, n, th); // P is TH=8 here (assumed default from fma)
 
     // Save P to P_copy because cholesky destroys P
     memcpy(P_copy, P, n*n*sizeof(f32));
@@ -82,7 +82,7 @@ int main(int argc, char** argv) {
         // Run reference cholesky on original P (P_copy)
         f32* L_ref = (f32*) mempool_alloc_64B_aligned(&pool, n*n*sizeof(f32));
         memset(L_ref, 0, n*n*sizeof(f32));
-        cholesky_reference(L_ref, P_copy, n, th);
+        s_cholesky_reference(L_ref, P_copy, n, th);
 
         // Compare L and L_ref
         mask_out_upper_triangular_part(L, n, th);

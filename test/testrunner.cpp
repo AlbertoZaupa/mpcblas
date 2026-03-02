@@ -334,8 +334,8 @@ static void test_fma_mv() {
         }
 
         tc.kernel(dst, y, A, x, tc.rows, tc.cols);
-        if (tc.transpose) fma_mv_t_baseline(ref, y, A, x, tc.rows, tc.cols, tc.th);
-        else fma_mv_n_baseline(ref, y, A, x, tc.rows, tc.cols, tc.th);
+        if (tc.transpose) s_fma_mv_t_baseline(ref, y, A, x, tc.rows, tc.cols, tc.th);
+        else s_fma_mv_n_baseline(ref, y, A, x, tc.rows, tc.cols, tc.th);
 
         u64 res_dim = tc.transpose ? tc.cols : tc.rows;
         report(tc.name, equal_within_tol(dst, ref, res_dim) == -1);
@@ -386,13 +386,50 @@ static void test_fma_mm() {
         for (u64 i = 0; i < mk; i++) B[i] = (f32) rand() / RAND_MAX - 0.5f;
 
         tc.kernel(dst, C, A, B, tc.n, tc.m, tc.k);
-        fma_mm_nt_baseline(ref, C, A, B, tc.n, tc.m, tc.k, tc.th);
+        s_fma_mm_nt_baseline(ref, C, A, B, tc.n, tc.m, tc.k, tc.th);
 
         report(tc.name, equal_within_tol(dst, ref, nm) == -1);
 
         mempool_free(&pool);
     }
 }
+
+#if defined(__aarch64__) || defined(__arm64__)
+static void test_d_fma_mm() {
+    cout << "=== d_fma_mm correctness ===\n";
+
+    const u64 th = 8;
+    const u64 n = 64;
+    const u64 m = 64;
+    const u64 k = 64;
+    const u64 nm = n * m;
+    const u64 nk = n * k;
+    const u64 mk = m * k;
+
+    mempool pool;
+    mempool_init(&pool, (nm * 3 + nk + mk) * sizeof(f64) + 8 * 64, 1);
+
+    f64* dst = (f64*) mempool_alloc_64B_aligned(&pool, nm * sizeof(f64));
+    f64* C = (f64*) mempool_alloc_64B_aligned(&pool, nm * sizeof(f64));
+    f64* A = (f64*) mempool_alloc_64B_aligned(&pool, nk * sizeof(f64));
+    f64* B = (f64*) mempool_alloc_64B_aligned(&pool, mk * sizeof(f64));
+    f64* ref = (f64*) mempool_alloc_64B_aligned(&pool, nm * sizeof(f64));
+
+    for (u64 i = 0; i < nm; i++) {
+        C[i] = (f64) rand() / RAND_MAX - 0.5;
+        dst[i] = 0.0;
+        ref[i] = 0.0;
+    }
+    for (u64 i = 0; i < nk; i++) A[i] = (f64) rand() / RAND_MAX - 0.5;
+    for (u64 i = 0; i < mk; i++) B[i] = (f64) rand() / RAND_MAX - 0.5;
+
+    d_fma_mm_nt_8x4_th8(dst, C, A, B, n, m, k);
+    d_fma_mm_nt_baseline(ref, C, A, B, n, m, k, th);
+
+    report("d_nt_8x4_th8", equal_within_tol_d(dst, ref, nm) == -1);
+    mempool_free(&pool);
+}
+#endif
 
 static void test_cholesky() {
     cout << "=== s_cholesky correctness ===\n";
@@ -426,14 +463,14 @@ static void test_cholesky() {
         for (u64 i = 0; i < nn; i++) H[i] = (f32) rand() / RAND_MAX - 0.5f;
 
         tc.identity(P, tc.n);
-        fma_mm_nt_baseline(P, P, H, H, tc.n, tc.n, tc.n, tc.th);
+        s_fma_mm_nt_baseline(P, P, H, H, tc.n, tc.n, tc.n, tc.th);
         memcpy(P_copy, P, nn * sizeof(f32));
 
         memset(L, 0, nn * sizeof(f32));
         tc.kernel(L, P, tc.n);
 
         memset(L_ref, 0, nn * sizeof(f32));
-        cholesky_reference(L_ref, P_copy, tc.n, tc.th);
+        s_cholesky_reference(L_ref, P_copy, tc.n, tc.th);
 
         mask_out_upper_triangular_part(L, tc.n, tc.th);
         mask_out_upper_triangular_part(L_ref, tc.n, tc.th);
@@ -475,16 +512,16 @@ static void test_trsm_right_th16() {
 
         for (u64 i = 0; i < L_elems; i++) H[i] = (f32) rand() / RAND_MAX;
         s_materialize_identity_th16(P, m);
-        fma_mm_nt_baseline(P, P, H, H, m, m, m, th);
+        s_fma_mm_nt_baseline(P, P, H, H, m, m, m, th);
 
         memset(L, 0, L_elems * sizeof(f32));
-        cholesky_reference(L, P, m, th);
+        s_cholesky_reference(L, P, m, th);
 
         for (u64 i = 0; i < BX_elems; i++) B[i] = (f32) rand() / RAND_MAX - 0.5f;
         memcpy(B_copy, B, BX_elems * sizeof(f32));
 
         memset(X_ref, 0, BX_elems * sizeof(f32));
-        trsm_right_lower_t_reference(B, X_ref, L, n, m, th);
+        s_trsm_right_lower_t_reference(B, X_ref, L, n, m, th);
 
         memset(X, 0, BX_elems * sizeof(f32));
         s_trsm_right_lower_t_th16(B_copy, X, L, n, m);
@@ -553,7 +590,7 @@ static void test_trsv() {
 
         memcpy(y_ref, y0, tc.n * sizeof(f32));
         memset(x_ref, 0, tc.n * sizeof(f32));
-        if (tc.transpose) trsv_lower_t_baseline(y_ref, x_ref, L, tc.n, tc.th);
+        if (tc.transpose) s_trsv_lower_t_baseline(y_ref, x_ref, L, tc.n, tc.th);
         else trsv_lower_n_reference(y_ref, x_ref, L, tc.n, tc.th);
 
         memcpy(y_work, y0, tc.n * sizeof(f32));
@@ -586,7 +623,7 @@ static void test_spdinv_UUt() {
         }
     }
 
-    spdinv_UUt_reference(ref, U, n, th);
+    s_spdinv_UUt_reference(ref, U, n, th);
 
     s_zero(dst, nn);
     s_spdinv_UUt_kernel_th16(dst, U, n);
@@ -618,10 +655,10 @@ static void test_spdinv() {
     for (u64 i = 0; i < nn; i++) H[i] = (f32) rand() / RAND_MAX - 0.5f;
 
     s_materialize_identity_th16(P, n);
-    fma_mm_nt_baseline(P, P, H, H, n, n, n, th);
+    s_fma_mm_nt_baseline(P, P, H, H, n, n, n, th);
     memcpy(P_ref, P, nn * sizeof(f32));
 
-    spdinv_reference(ref, P_ref, tmp, n, th);
+    s_spdinv_reference(ref, P_ref, tmp, n, th);
     s_spdinv_th16(dst, P, n);
 
     report("n=32", equal_within_tol(ref, dst, nn) == -1);
@@ -660,11 +697,11 @@ static void test_syrk() {
         }
     }
 
-    syrk_nt_baseline(ref_neg, B, A, n, k, 16);
+    s_syrk_nt_baseline(ref_neg, B, A, n, k, 16);
     s_synrk_nt_16x4_th16(dst_neg, B, A, n, k);
     report("synrk_nt_16x4_th16", equal_within_tol(ref_neg, dst_neg, nn) == -1);
 
-    fma_mm_nt_baseline(ref_pos, B, A, A, n, n, k, 16);
+    s_fma_mm_nt_baseline(ref_pos, B, A, A, n, n, k, 16);
     s_syrk_nt_16x4_th16(dst_pos, B, A, n, k);
     report("syrk_nt_16x4_th16", equal_within_tol(ref_pos, dst_pos, nn) == -1);
 
@@ -749,7 +786,7 @@ static void test_transpose_th16() {
 
         memset(ref, 0, dst_elems * sizeof(f32));
         memset(dst, 0, dst_elems * sizeof(f32));
-        transpose_reference(ref, src, n, m, th);
+        s_transpose_reference(ref, src, n, m, th);
         s_transpose_th16(dst, src, n, m);
 
         char label[64];
@@ -789,6 +826,10 @@ int main() {
     cout << "\n";
     test_fma_mm();
     cout << "\n";
+#if defined(__aarch64__) || defined(__arm64__)
+    test_d_fma_mm();
+    cout << "\n";
+#endif
     test_cholesky();
     cout << "\n";
     test_trsm_right_th16();

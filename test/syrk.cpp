@@ -84,7 +84,7 @@ int main(int argc, char** argv) {
 
     if (check_correctness) {
         cout << "Checking correctness (s_synrk_nt_16x4_th16) ... ";
-        syrk_nt_baseline(ref_neg, B, A, n, k, 16);
+        s_syrk_nt_baseline(ref_neg, B, A, n, k, 16);
         s_synrk_nt_16x4_th16(dst_neg, B, A, n, k);
 
         i32 mismatch_idx = equal_within_tol(ref_neg, dst_neg, nn);
@@ -99,7 +99,7 @@ int main(int argc, char** argv) {
         cout << "OK\n";
 
         cout << "Checking correctness (s_syrk_nt_16x4_th16) ... ";
-        fma_mm_nt_baseline(ref_pos, B, A, A, n, n, k, 16);
+        s_fma_mm_nt_baseline(ref_pos, B, A, A, n, n, k, 16);
         s_syrk_nt_16x4_th16(dst_pos, B, A, n, k);
 
         mismatch_idx = equal_within_tol(ref_pos, dst_pos, nn);

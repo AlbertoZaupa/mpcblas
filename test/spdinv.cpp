@@ -68,7 +68,7 @@ int main(int argc, char** argv) {
 
     // Construct P = H * H' + I (in tiled format)
     materialize_identity(P, n);
-    fma_mm_nt_baseline(P, P, H, H, n, n, n, th);
+    s_fma_mm_nt_baseline(P, P, H, H, n, n, n, th);
 
     // Save P for benchmarking (pinv_th16 destroys P)
     memcpy(P_copy, P, nn * sizeof(f32));
@@ -79,7 +79,7 @@ int main(int argc, char** argv) {
         // Run reference
         f32* P_ref = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
         memcpy(P_ref, P_copy, nn * sizeof(f32));
-        spdinv_reference(ref, P_ref, tmp, n, th);
+        s_spdinv_reference(ref, P_ref, tmp, n, th);
 
         // Run optimized
         memcpy(P, P_copy, nn * sizeof(f32));
