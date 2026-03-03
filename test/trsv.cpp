@@ -7,6 +7,9 @@
 using namespace std;
 
 using trsv_kernel_t = void (*)(f32*, f32*, f32*, u64);
+#if defined(__aarch64__) || defined(__arm64__)
+using d_trsv_kernel_t = void (*)(f64*, f64*, f64*, u64);
+#endif
 
 static void trsv_lower_n_reference(f32* y, f32* x, f32* L, u64 n, u64 th) {
     for (u64 i = 0; i < n; ++i) {
@@ -17,6 +20,29 @@ static void trsv_lower_n_reference(f32* y, f32* x, f32* L, u64 n, u64 th) {
         x[i] = acc * L[to_tiled_idx(th, n, i, i)];
     }
 }
+
+#if defined(__aarch64__) || defined(__arm64__)
+static void trsv_lower_n_reference_d(f64* y, f64* x, f64* L, u64 n, u64 th) {
+    for (u64 i = 0; i < n; ++i) {
+        f64 acc = y[i];
+        for (u64 j = 0; j < i; ++j) {
+            acc -= L[to_tiled_idx(th, n, i, j)] * x[j];
+        }
+        x[i] = acc * L[to_tiled_idx(th, n, i, i)];
+    }
+}
+
+static void trsv_lower_t_reference_d(f64* y, f64* x, f64* L, u64 n, u64 th) {
+    for (u64 ii = n; ii > 0; --ii) {
+        u64 i = ii - 1;
+        f64 acc = y[i];
+        for (u64 j = i + 1; j < n; ++j) {
+            acc -= L[to_tiled_idx(th, n, j, i)] * x[j];
+        }
+        x[i] = acc * L[to_tiled_idx(th, n, i, i)];
+    }
+}
+#endif
 
 void printUsage(const char* progName) {
     std::cout << "Usage: " << progName << " [options]\n"
@@ -164,5 +190,83 @@ int main(int argc, char** argv) {
     std::cout << "Estimated Gfma/s: " << nfmuladd / avg_time_ns << "\n";
 
     mempool_free(&pool);
+
+#if defined(__aarch64__) || defined(__arm64__)
+    if (th == 8) {
+        d_trsv_kernel_t d_trsv_kernel = (op == 't') ? d_trsv_lower_t_th8 : d_trsv_lower_n_th8;
+        std::cout << "\nRunning FP64 TRSV Benchmark (" << (op == 't' ? "L' x = y" : "L x = y") << ")\n";
+
+        u64 total_bytes_d = (nn + 6 * n) * sizeof(f64);
+
+        mempool pool_d;
+        mempool_init(&pool_d, total_bytes_d, 1);
+
+        f64* L_d      = (f64*) mempool_alloc_64B_aligned(&pool_d, nn * sizeof(f64));
+        f64* y0_d     = (f64*) mempool_alloc_64B_aligned(&pool_d, n * sizeof(f64));
+        f64* y_work_d = (f64*) mempool_alloc_64B_aligned(&pool_d, n * sizeof(f64));
+        f64* y_ref_d  = (f64*) mempool_alloc_64B_aligned(&pool_d, n * sizeof(f64));
+        f64* x_d      = (f64*) mempool_alloc_64B_aligned(&pool_d, n * sizeof(f64));
+        f64* x_ref_d  = (f64*) mempool_alloc_64B_aligned(&pool_d, n * sizeof(f64));
+
+        for (u64 i = 0; i < n; ++i) {
+            for (u64 j = 0; j < n; ++j) {
+                u64 idx = to_tiled_idx(8, n, i, j);
+                if (i < j) L_d[idx] = 0.0;
+                else if (i == j) {
+                    f64 diag = 0.75 + (f64) rand() / RAND_MAX;
+                    L_d[idx] = 1.0 / diag;
+                } else {
+                    L_d[idx] = 0.1 * ((f64) rand() / RAND_MAX - 0.5);
+                }
+            }
+        }
+
+        for (u64 i = 0; i < n; ++i) y0_d[i] = (f64) rand() / RAND_MAX;
+
+        if (check_correctness) {
+            std::cout << "Checking correctness (fp64) ... ";
+
+            memcpy(y_ref_d, y0_d, n * sizeof(f64));
+            memset(x_ref_d, 0, n * sizeof(f64));
+            if (op == 't') trsv_lower_t_reference_d(y_ref_d, x_ref_d, L_d, n, 8);
+            else trsv_lower_n_reference_d(y_ref_d, x_ref_d, L_d, n, 8);
+
+            memcpy(y_work_d, y0_d, n * sizeof(f64));
+            memset(x_d, 0, n * sizeof(f64));
+            d_trsv_kernel(y_work_d, x_d, L_d, n);
+
+            i32 mismatch_idx = equal_within_tol_d(x_ref_d, x_d, n);
+            if (mismatch_idx >= 0) {
+                std::cerr << "FAILED!\n";
+                std::cerr << "First mismatch at index " << mismatch_idx << "\n";
+                std::cerr << "got " << x_d[mismatch_idx]
+                          << " expected " << x_ref_d[mismatch_idx] << "\n";
+                return 1;
+            }
+            std::cout << "OK!\n";
+        }
+
+        memcpy(y_work_d, y0_d, n * sizeof(f64));
+        memset(x_d, 0, n * sizeof(f64));
+        d_trsv_kernel(y_work_d, x_d, L_d, n);
+
+        auto dstart = chrono::high_resolution_clock::now();
+        for (u64 r = 0; r < nreps; ++r) {
+            d_trsv_kernel(y_work_d, x_d, L_d, n);
+        }
+        auto dend = chrono::high_resolution_clock::now();
+
+        f64 d_total_ns = chrono::duration<f64, std::nano>(dend - dstart).count();
+        f64 d_avg_time_ns = d_total_ns / nreps;
+
+        std::cout << "Avg time (fp64): " << d_avg_time_ns / 1e3 << " us\n";
+        std::cout << "Estimated Gfma/s (fp64): " << nfmuladd / d_avg_time_ns << "\n";
+
+        mempool_free(&pool_d);
+    } else {
+        std::cout << "\nSkipping fp64 TRSV benchmark: only available for th=8.\n";
+    }
+#endif
+
     return 0;
 }

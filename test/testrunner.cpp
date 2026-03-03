@@ -921,6 +921,25 @@ static void trsv_lower_n_reference(f32* y, f32* x, f32* L, u64 n, u64 th) {
     }
 }
 
+#if defined(__aarch64__) || defined(__arm64__)
+static void trsv_lower_n_reference_d(f64* y, f64* x, f64* L, u64 n, u64 th) {
+    for (u64 i = 0; i < n; ++i) {
+        f64 acc = y[i];
+        for (u64 j = 0; j < i; ++j) acc -= L[to_tiled_idx(th, n, i, j)] * x[j];
+        x[i] = acc * L[to_tiled_idx(th, n, i, i)];
+    }
+}
+
+static void trsv_lower_t_reference_d(f64* y, f64* x, f64* L, u64 n, u64 th) {
+    for (u64 ii = n; ii > 0; --ii) {
+        u64 i = ii - 1;
+        f64 acc = y[i];
+        for (u64 j = i + 1; j < n; ++j) acc -= L[to_tiled_idx(th, n, j, i)] * x[j];
+        x[i] = acc * L[to_tiled_idx(th, n, i, i)];
+    }
+}
+#endif
+
 static void test_trsv() {
     cout << "=== s_trsv correctness ===\n";
 
@@ -980,6 +999,65 @@ static void test_trsv() {
 
         mempool_free(&pool);
     }
+
+#if defined(__aarch64__) || defined(__arm64__)
+    cout << "=== d_trsv correctness ===\n";
+
+    struct d_trsv_case {
+        const char* name;
+        void (*kernel)(f64*, f64*, f64*, u64);
+        bool transpose;
+        u64 th;
+        u64 n;
+    };
+
+    d_trsv_case d_cases[] = {
+        {"d_th8_t", d_trsv_lower_t_th8, true, 8, 64},
+        {"d_th8_n", d_trsv_lower_n_th8, false, 8, 64},
+    };
+
+    for (u64 ci = 0; ci < sizeof(d_cases) / sizeof(d_cases[0]); ci++) {
+        const d_trsv_case& tc = d_cases[ci];
+        u64 nn = tc.n * tc.n;
+
+        mempool pool;
+        mempool_init(&pool, (nn + 6 * tc.n) * sizeof(f64) + 8 * 64, 1);
+
+        f64* L = (f64*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f64));
+        f64* y0 = (f64*) mempool_alloc_64B_aligned(&pool, tc.n * sizeof(f64));
+        f64* y_work = (f64*) mempool_alloc_64B_aligned(&pool, tc.n * sizeof(f64));
+        f64* y_ref = (f64*) mempool_alloc_64B_aligned(&pool, tc.n * sizeof(f64));
+        f64* x = (f64*) mempool_alloc_64B_aligned(&pool, tc.n * sizeof(f64));
+        f64* x_ref = (f64*) mempool_alloc_64B_aligned(&pool, tc.n * sizeof(f64));
+
+        for (u64 i = 0; i < tc.n; ++i) {
+            for (u64 j = 0; j < tc.n; ++j) {
+                u64 idx = to_tiled_idx(tc.th, tc.n, i, j);
+                if (i < j) L[idx] = 0.0;
+                else if (i == j) {
+                    f64 diag = 0.75 + (f64) rand() / RAND_MAX;
+                    L[idx] = 1.0 / diag;
+                } else {
+                    L[idx] = 0.1 * ((f64) rand() / RAND_MAX - 0.5);
+                }
+            }
+            y0[i] = (f64) rand() / RAND_MAX - 0.5;
+        }
+
+        memcpy(y_ref, y0, tc.n * sizeof(f64));
+        memset(x_ref, 0, tc.n * sizeof(f64));
+        if (tc.transpose) trsv_lower_t_reference_d(y_ref, x_ref, L, tc.n, tc.th);
+        else trsv_lower_n_reference_d(y_ref, x_ref, L, tc.n, tc.th);
+
+        memcpy(y_work, y0, tc.n * sizeof(f64));
+        memset(x, 0, tc.n * sizeof(f64));
+        tc.kernel(y_work, x, L, tc.n);
+
+        report(tc.name, equal_within_tol_d(x_ref, x, tc.n) == -1);
+
+        mempool_free(&pool);
+    }
+#endif
 }
 
 static void test_spdinv_UUt() {
