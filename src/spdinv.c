@@ -2,23 +2,35 @@
 #include <cholesky.h>
 #include <misc.h>
 
-extern void spdinv_UUt_kernel_th16(f32* dst, f32* L_inv_t, u64 n);
+extern void s_spdinv_UUt_kernel_th16(f32* dst, f32* L_inv_t, u64 n);
+extern void d_spdinv_UUt_kernel_th8(f64* dst, f64* U, u64 n);
 
 // Routine for computing the inverse of a positive definite matrix P.
 // It computes P = (L⁻1)' L⁻1, where LL' = P is the cholesky factorization
 // of P.
 // The routine takes ownership of Ps memory.
-void spdinv_th16(f32* dst, f32* P, u64 n) {
-    u64 n_bar = n >> 4; // n_bar = n / 16
-
+void s_spdinv_th16(f32* dst, f32* P, u64 n) {
     // We start by computing the cholesky factorization of P
-    zero(dst, n*n); // cholesky assumes zeroed out L
-    cholesky_th16(dst, P, n);
+    s_zero(dst, n*n); // cholesky assumes zeroed out L
+    s_cholesky_th16(dst, P, n);
 
     // We compute (L⁻1) by solving X L' = I
-    materialize_identity_th16(P, n); // Materialize the identiy matrix.
-    trsm_right_lower_t_th16(P, P, dst, n, n);
+    s_materialize_identity_th16(P, n); // Materialize the identiy matrix.
+    s_trsm_right_lower_t_th16(P, P, dst, n, n);
 
     // Compute the matmul P = (L⁻1)' L⁻1
-    spdinv_UUt_kernel_th16(dst, P, n);
+    s_spdinv_UUt_kernel_th16(dst, P, n);
+}
+
+// Routine for computing the inverse of a positive definite matrix P (TH=8, fp64).
+// It computes P = (L⁻1)' L⁻1, where LL' = P is the cholesky factorization of P.
+// The routine takes ownership of P's memory.
+void d_spdinv_th8(f64* dst, f64* P, u64 n) {
+    d_zero(dst, n*n);
+    d_cholesky_th8(dst, P, n);
+
+    d_materialize_identity_th8(P, n);
+    d_trsm_right_lower_t_th8(P, P, dst, n, n);
+
+    d_spdinv_UUt_kernel_th8(dst, P, n);
 }

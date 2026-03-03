@@ -1,13 +1,13 @@
 # ============================================================================
-# materialize_identity_th8 / materialize_identity_th16
+# s_materialize_identity_th8 / s_materialize_identity_th16
 #
 # Materializes an n x n identity matrix in tiled format.
 #
-# void materialize_identity_th8(f32* dst, u64 n)
+# void s_materialize_identity_th8(f32* dst, u64 n)
 #   - TH = 8, n must be a multiple of 8
 #   - Block size: 8x8 = 256 bytes
 #
-# void materialize_identity_th16(f32* dst, u64 n)
+# void s_materialize_identity_th16(f32* dst, u64 n)
 #   - TH = 16, n must be a multiple of 16
 #   - Block size: 16x16 = 1024 bytes
 #
@@ -15,22 +15,22 @@
 #   1. Write the first TH x TH identity block at dst.
 #   2. Save a pointer to this reference block.
 #   3. Loop (n/TH - 1) times:
-#      a. Write n/TH zero blocks (inner loop, unrolled by TH ymm stores).
+#      a. Write n/TH s_zero blocks (inner loop, unrolled by TH ymm stores).
 #      b. Copy the reference identity block to dst.
 #
 # Between consecutive identity blocks on the diagonal there are always
-# exactly n/TH zero blocks (end-of-tile zeros + beginning-of-next-tile
+# exactly n/TH s_zero blocks (end-of-tile zeros + beginning-of-next-tile
 # zeros cancel out to a constant).
 # ============================================================================
 
 .section .text
 
 # ============================================================================
-#  materialize_identity_th8
+#  s_materialize_identity_th8
 # ============================================================================
-    .global materialize_identity_th8
-    .type materialize_identity_th8, @function
-materialize_identity_th8:
+    .global s_materialize_identity_th8
+    .type s_materialize_identity_th8, @function
+s_materialize_identity_th8:
     # rdi = f32* dst
     # rsi = u64 n  (must be multiple of 8)
 
@@ -74,7 +74,7 @@ materialize_identity_th8:
 
     .p2align 4
 .Louter_th8:
-    # --- Write n/8 zero blocks (inner loop) --------------------------------
+    # --- Write n/8 s_zero blocks (inner loop) --------------------------------
     movq %r9, %rcx                  # rcx = inner loop counter (n/8)
 
     .p2align 4
@@ -116,15 +116,15 @@ materialize_identity_th8:
 .Ldone_th8:
     vzeroupper
     ret
-    .size materialize_identity_th8, .-materialize_identity_th8
+    .size s_materialize_identity_th8, .-s_materialize_identity_th8
 
 
 # ============================================================================
-#  materialize_identity_th16
+#  s_materialize_identity_th16
 # ============================================================================
-    .global materialize_identity_th16
-    .type materialize_identity_th16, @function
-materialize_identity_th16:
+    .global s_materialize_identity_th16
+    .type s_materialize_identity_th16, @function
+s_materialize_identity_th16:
     # rdi = f32* dst
     # rsi = u64 n  (must be multiple of 16)
 
@@ -200,7 +200,7 @@ materialize_identity_th16:
 
     .p2align 4
 .Louter_th16:
-    # --- Write n/16 zero blocks (inner loop) -------------------------------
+    # --- Write n/16 s_zero blocks (inner loop) -------------------------------
     movq %r9, %rcx                  # rcx = inner loop counter (n/16)
 
     .p2align 4
@@ -323,10 +323,10 @@ materialize_identity_th16:
 .Ldone_th16:
     vzeroupper
     ret
-    .size materialize_identity_th16, .-materialize_identity_th16
+    .size s_materialize_identity_th16, .-s_materialize_identity_th16
 
 # ============================================================================
-# zero(f32* dst, u64 n)
+# s_zero(f32* dst, u64 n)
 #
 # Zeroes out n fp32 elements at dst.
 # Main body: 16 floats per iteration (2 vmovups stores).
@@ -334,10 +334,10 @@ materialize_identity_th16:
 # ============================================================================
 
 .section .text
-    .global zero
-    .type zero, @function
+    .global s_zero
+    .type s_zero, @function
 
-zero:
+s_zero:
     # rdi = dst
     # rsi = n (elements)
     testq %rsi, %rsi
@@ -369,18 +369,18 @@ zero:
     vzeroupper
     ret
 
-    .size zero, .-zero
+    .size s_zero, .-s_zero
 
 # ===================================
-# void axpy(f32* x, f32* y, f32 a, f32 b, u64 n)
+# void s_axpy(f32* x, f32* y, f32 a, f32 b, u64 n)
 # Computes y = a * x + b * y
 # Main body: 16 fp32 / iter
 # Tail: scalar for n % 16
 # ===================================
 .section .text
-    .global axpy
-    .type axpy, @function
-axpy:
+    .global s_axpy
+    .type s_axpy, @function
+s_axpy:
     # rdi = x
     # rsi = y
     # rdx = n
@@ -435,20 +435,20 @@ axpy:
 .Laxpy_done:
     vzeroupper
     ret
-    .size axpy, .-axpy
+    .size s_axpy, .-s_axpy
 
 
 # ===============================
-# void add(f32* x, f32* y, u64 n)
+# void s_add(f32* x, f32* y, u64 n)
 # Computes x = x + y
 # Main body: 16 fp32 / iter
 # Tail: scalar for n % 16
 # ===============================
 
 .section .text
-    .global add
-    .type add, @function
-add:
+    .global s_add
+    .type s_add, @function
+s_add:
     # rdi = x
     # rsi = y
     # rdx = n
@@ -491,15 +491,15 @@ add:
 .Ladd_done:
     vzeroupper
     ret
-    .size add, .-add
+    .size s_add, .-s_add
     
 # ============================================================================
-# transpose_th16
+# s_transpose_th16
 #
 # Transpose an n x m matrix stored in TH=16 tiled format.
 # The result is an m x n matrix, also stored in TH=16 tiled format.
 #
-# void transpose_th16(f32* dst, f32* src, u64 nrows, u64 ncols);
+# void s_transpose_th16(f32* dst, f32* src, u64 nrows, u64 ncols);
 #
 # Arguments (System V AMD64 ABI):
 #   rdi = f32* dst   (output, m x n tiled)
@@ -536,11 +536,11 @@ add:
 # ============================================================================
 # Main transpose routine
 # ============================================================================
-    .global transpose_th16
-    .type transpose_th16, @function
+    .global s_transpose_th16
+    .type s_transpose_th16, @function
     .p2align 5
 
-transpose_th16:
+s_transpose_th16:
     # rdi = dst base, rsi = src base, rdx = nrows, rcx = ncols
 
     # Compute strides
@@ -787,21 +787,21 @@ transpose_th16:
     vzeroupper
     ret
 
-    .size transpose_th16, .-transpose_th16
+    .size s_transpose_th16, .-s_transpose_th16
 
 
 # ============================================================================
-# fp32memcpy
+# s_memcpy
 #
 # Copies n fp32 elements from src to dst.
 # Main body: 16 floats per iteration (2+2 vmovups instructions).
 # Tail: compact scalar copy for n % 16.
 # ============================================================================
-    .global fp32memcpy
-    .type fp32memcpy, @function
+    .global s_memcpy
+    .type s_memcpy, @function
     .p2align 5
 
-fp32memcpy:
+s_memcpy:
     # rdi = dst
     # rsi = src
     # rdx = n (elements)
@@ -837,20 +837,20 @@ fp32memcpy:
     vzeroupper
     ret
 
-    .size fp32memcpy, .-fp32memcpy
+    .size s_memcpy, .-s_memcpy
 
 # ============================================================================
-# scalar_multiply
-# void scalar_multiply(f32* dst, f32 a, u64 n)
+# s_scalar_multiply
+# void s_scalar_multiply(f32* dst, f32 a, u64 n)
 # Computes dst *= a.
 # Main body: 16 fp32 / iter
 # Tail: scalar for n % 16
 # ============================================================================
-    .global scalar_multiply
-    .type scalar_multiply, @function
+    .global s_scalar_multiply
+    .type s_scalar_multiply, @function
     .p2align 5
 
-scalar_multiply:
+s_scalar_multiply:
     # rdi = dst
     # rsi = n
     # xmm0 = a
@@ -893,21 +893,21 @@ scalar_multiply:
     vzeroupper
     ret
 
-    .size scalar_multiply, .-scalar_multiply
+    .size s_scalar_multiply, .-s_scalar_multiply
 
 # ============================================================================
-# patch_chol_diag_th16
-# void patch_chol_diag_th16(f32* dst, u64 n)
+# s_patch_chol_diag_th16
+# void s_patch_chol_diag_th16(f32* dst, u64 n)
 #
 # For TH=16 tiled lower-triangular factors, invert diagonal entries in place:
 #   dst(i,i) <- 1.0f / dst(i,i)
 # Assumptions: n is a multiple of 16.
 # ============================================================================
-    .global patch_chol_diag_th16
-    .type patch_chol_diag_th16, @function
+    .global s_patch_chol_diag_th16
+    .type s_patch_chol_diag_th16, @function
     .p2align 5
 
-patch_chol_diag_th16:
+s_patch_chol_diag_th16:
     # rdi = dst
     # rsi = n
 
@@ -998,7 +998,7 @@ patch_chol_diag_th16:
     vzeroupper
     ret
 
-    .size patch_chol_diag_th16, .-patch_chol_diag_th16
+    .size s_patch_chol_diag_th16, .-s_patch_chol_diag_th16
 
 
     .section .note.GNU-stack,"",@progbits

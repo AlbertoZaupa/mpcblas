@@ -1,10 +1,10 @@
 .section .text
-.global cholesky_asm_8x8
-.global cholesky_rank8_update
-.type cholesky_asm_8x8, @function
-.type cholesky_rank8_update, @function
+.global s_cholesky_asm_8x8
+.global s_cholesky_rank8_update
+.type s_cholesky_asm_8x8, @function
+.type s_cholesky_rank8_update, @function
 
-cholesky_asm_8x8:
+s_cholesky_asm_8x8:
 	endbr64
 	vmovss	(%rsi), %xmm0
 	vmovss	.LC0(%rip), %xmm3
@@ -185,7 +185,7 @@ cholesky_asm_8x8:
 	vzeroupper
 	ret
 
-.size cholesky_asm_8x8, .-cholesky_asm_8x8
+.size s_cholesky_asm_8x8, .-s_cholesky_asm_8x8
 
 .section .rodata.cst4,"aM",@progbits,4
 .align 4
@@ -196,7 +196,7 @@ cholesky_asm_8x8:
 	.long	-1090519040
 
 .section .text
-cholesky_rank8_update:
+s_cholesky_rank8_update:
     # Arguments:
     # rdi = L_start, rsi = P_start, rdx = nb, rcx = stride
     shl $2, %rcx          
@@ -324,14 +324,14 @@ cholesky_rank8_update:
     vmovaps %ymm7, 224(%rdi)
 
     # Advance
-    add %rcx, %rsi
-    add $256, %rdi
+    s_add %rcx, %rsi
+    s_add $256, %rdi
     inc %r9
     jmp .Loop_k
 
 .End_k:
-    add %rcx, %r10
-    add %rcx, %r11
+    s_add %rcx, %r10
+    s_add %rcx, %r11
     inc %r8
     jmp .Loop_j
 
@@ -340,12 +340,12 @@ cholesky_rank8_update:
     ret
 
 .section .text
-    .global cholesky_rank16_update
-    .type cholesky_rank16_update, @function
+    .global s_cholesky_rank16_update
+    .type s_cholesky_rank16_update, @function
 
-# cholesky_rank16_update(L_panel, P_trailing, nb, TS)
+# s_cholesky_rank16_update(L_panel, P_trailing, nb, TS)
 # P -= L @ L.T for TH=16 blocks, unrolled k-loop x4
-cholesky_rank16_update:
+s_cholesky_rank16_update:
     pushq %r12
     pushq %r13
     pushq %r14
@@ -689,7 +689,7 @@ cholesky_rank16_update:
     vzeroupper
     ret
 
-.size cholesky_rank16_update, .-cholesky_rank16_update
+.size s_cholesky_rank16_update, .-s_cholesky_rank16_update
 
-.size cholesky_rank8_update, .-cholesky_rank8_update
+.size s_cholesky_rank8_update, .-s_cholesky_rank8_update
 .section .note.GNU-stack,"",@progbits

@@ -10,7 +10,7 @@ using namespace std;
 /*
 Transpose benchmark utility.
 
-Times the AVX2 transpose_th16 kernel and compares it against
+Times the AVX2 s_transpose_th16 kernel and compares it against
 a simple memory read-write baseline (memreadwrite_th16) that
 touches the same number of bytes without performing any computation.
 
@@ -105,10 +105,10 @@ int main(int argc, char** argv) {
 
         f32* ref = (f32*) malloc(dst_elems * sizeof(f32));
         memset(ref, 0, dst_elems * sizeof(f32));
-        transpose_reference(ref, src, n, m, th);
+        s_transpose_reference(ref, src, n, m, th);
 
         memset(dst, 0, dst_elems * sizeof(f32));
-        transpose_th16(dst, src, n, m);
+        s_transpose_th16(dst, src, n, m);
 
         i32 mismatch_idx = equal_within_tol(ref, dst, dst_elems);
         if (mismatch_idx >= 0) {
@@ -135,11 +135,11 @@ int main(int argc, char** argv) {
     // ---- Benchmark: memory baseline ----
     {
         // Warmup
-        fp32memcpy(dst_baseline, src, n*m);
+        s_memcpy(dst_baseline, src, n*m);
 
         auto start = chrono::high_resolution_clock::now();
         for (u64 r = 0; r < nreps; ++r)
-            fp32memcpy(dst_baseline, src, n*m);
+            s_memcpy(dst_baseline, src, n*m);
         auto end = chrono::high_resolution_clock::now();
 
         f64 total_ns = chrono::duration<f64, nano>(end - start).count();
@@ -153,11 +153,11 @@ int main(int argc, char** argv) {
     // ---- Benchmark: transpose kernel ----
     {
         // Warmup
-        transpose_th16(dst, src, n, m);
+        s_transpose_th16(dst, src, n, m);
 
         auto start = chrono::high_resolution_clock::now();
         for (u64 r = 0; r < nreps; ++r)
-            transpose_th16(dst, src, n, m);
+            s_transpose_th16(dst, src, n, m);
         auto end = chrono::high_resolution_clock::now();
 
         f64 total_ns = chrono::duration<f64, nano>(end - start).count();

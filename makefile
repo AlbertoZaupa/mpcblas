@@ -99,7 +99,7 @@ libcholesky: $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/asm_trsm.
 	$(CC) -shared -o $(LIB_DIR)/libcholesky.so $^
 
 # Rule 8: testrunner
-testrunner: test/testrunner.cpp $(BUILD_DIR)/utils.o $(BUILD_DIR)/trsm.o $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/baselines.o $(BUILD_DIR)/intrins_cholesky.o $(BUILD_DIR)/misc.o $(BUILD_DIR)/asm_misc.o
+testrunner: test/testrunner.cpp $(LINALG_OBJS)
 	@mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
 

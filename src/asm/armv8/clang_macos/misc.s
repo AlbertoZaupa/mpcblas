@@ -1,33 +1,41 @@
 .text
-    .globl _materialize_identity_th16
-    .globl _materialize_identity_th8
-    .globl _zero
-    .globl _axpy
-    .globl _add
-    .globl _transpose_th16
-    .globl _memreadwrite_th16
-    .globl _fp32memcpy
-    .globl _scalar_multiply
-    .globl _patch_chol_diag_th16
+    .globl _s_materialize_identity_th16
+    .globl _s_materialize_identity_th8
+    .globl _s_zero
+    .globl _s_axpy
+    .globl _s_add
+    .globl _s_transpose_th16
+    .globl _s_memreadwrite_th16
+    .globl _s_memcpy
+    .globl _s_scalar_multiply
+    .globl _s_patch_chol_diag_th16
+    .globl _d_materialize_identity_th8
+    .globl _d_zero
+    .globl _d_add
+    .globl _d_axpy
+    .globl _d_transpose_th8
+    .globl _d_patch_chol_diag_th8
+    .globl _d_memcpy
+    .globl _d_scalar_multiply
     .p2align 2
 
 // ============================================================================
-// _fp32memcpy
+// _s_memcpy
 // Copies n fp32 elements from src to dst.
 // Main body: 16 floats per iteration (2+2 vector moves).
 // Tail: compact scalar copy for n % 16.
 // ============================================================================
-_fp32memcpy:
+_s_memcpy:
     // x0 = dst
     // x1 = src
     // x2 = n
 
-    cbz x2, L_fp32memcpy_done
+    cbz x2, L_s_memcpy_done
 
     lsr x3, x2, #4
-    cbz x3, L_fp32memcpy_tail
+    cbz x3, L_s_memcpy_tail
 
-L_fp32memcpy_loop16:
+L_s_memcpy_loop16:
     ldp q0, q1, [x1]
     ldp q2, q3, [x1, #32]
     stp q0, q1, [x0]
@@ -36,75 +44,75 @@ L_fp32memcpy_loop16:
     add x0, x0, #64
     add x1, x1, #64
     subs x3, x3, #1
-    b.ne L_fp32memcpy_loop16
+    b.ne L_s_memcpy_loop16
 
-L_fp32memcpy_tail:
+L_s_memcpy_tail:
     and x2, x2, #15
-    cbz x2, L_fp32memcpy_done
+    cbz x2, L_s_memcpy_done
 
-L_fp32memcpy_tail_loop:
+L_s_memcpy_tail_loop:
     ldr s0, [x1], #4
     str s0, [x0], #4
     subs x2, x2, #1
-    b.ne L_fp32memcpy_tail_loop
+    b.ne L_s_memcpy_tail_loop
 
-L_fp32memcpy_done:
+L_s_memcpy_done:
     ret
 // ============================================================================
-// _zero
+// _s_zero
 // Zeroes out n f32 elements at dst.
 // Main body: 16 floats per iteration (2 vector stores).
 // Tail: scalar stores for n % 16.
 // x0 = f32* dst, x1 = u64 n
 // ============================================================================
-_zero:
-    cbz x1, L_zero_done
+_s_zero:
+    cbz x1, L_s_zero_done
 
     movi v0.4s, #0
 
     lsr x3, x1, #4
-    cbz x3, L_zero_tail
+    cbz x3, L_s_zero_tail
 
     .p2align 4
-L_zero_loop16:
+L_s_zero_loop16:
     // 64 bytes per iteration (16 floats * 4 bytes)
     stp q0, q0, [x0]
     stp q0, q0, [x0, #32]
     add x0, x0, #64
     subs x3, x3, #1
-    b.ne L_zero_loop16
+    b.ne L_s_zero_loop16
 
-L_zero_tail:
+L_s_zero_tail:
     and x1, x1, #15
-    cbz x1, L_zero_done
+    cbz x1, L_s_zero_done
 
-L_zero_tail_loop:
+L_s_zero_tail_loop:
     str wzr, [x0], #4
     subs x1, x1, #1
-    b.ne L_zero_tail_loop
+    b.ne L_s_zero_tail_loop
 
-L_zero_done:
+L_s_zero_done:
     ret
 
 
 // ============================================================================
-// _axpy
+// _s_axpy
 // Computes y = a * x + b * y
 // x0 = f32* x, x1 = f32* y, s0 = a, s1 = b, x2 = u64 n
 // Main body: 16 fp32 / iter. Tail handles n % 16.
 // ============================================================================
     .p2align 2
-_axpy:
-    cbz x2, L_axpy_done
+_s_axpy:
+    cbz x2, L_s_axpy_done
 
     dup v30.4s, v0.s[0]            // a
     dup v31.4s, v1.s[0]            // b
 
     lsr x3, x2, #4
-    cbz x3, L_axpy_tail
+    cbz x3, L_s_axpy_tail
 
     .p2align 4
-L_axpy_loop16:
+L_s_axpy_loop16:
     ldp q0, q1, [x0]
     ldp q2, q3, [x0, #32]
     ldp q4, q5, [x1]
@@ -123,13 +131,13 @@ L_axpy_loop16:
     add x0, x0, #64
     add x1, x1, #64
     subs x3, x3, #1
-    b.ne L_axpy_loop16
+    b.ne L_s_axpy_loop16
 
-L_axpy_tail:
+L_s_axpy_tail:
     and x2, x2, #15
-    cbz x2, L_axpy_done
+    cbz x2, L_s_axpy_done
 
-L_axpy_tail_loop:
+L_s_axpy_tail_loop:
     ldr s2, [x0], #4
     ldr s3, [x1]
     fmul s2, s2, s0
@@ -137,27 +145,27 @@ L_axpy_tail_loop:
     fadd s2, s2, s3
     str s2, [x1], #4
     subs x2, x2, #1
-    b.ne L_axpy_tail_loop
+    b.ne L_s_axpy_tail_loop
 
-L_axpy_done:
+L_s_axpy_done:
     ret
 
 
 // ============================================================================
-// _add
+// _s_add
 // Computes x = x + y
 // x0 = f32* x, x1 = f32* y, x2 = u64 n
 // Main body: 16 fp32 / iter. Tail handles n % 16.
 // ============================================================================
     .p2align 2
-_add:
-    cbz x2, L_add_done
+_s_add:
+    cbz x2, L_s_add_done
 
     lsr x3, x2, #4
-    cbz x3, L_add_tail
+    cbz x3, L_s_add_tail
 
     .p2align 4
-L_add_loop16:
+L_s_add_loop16:
     ldp q0, q1, [x0]
     ldp q2, q3, [x1]
     fadd v0.4s, v0.4s, v2.4s
@@ -173,32 +181,32 @@ L_add_loop16:
     add x0, x0, #64
     add x1, x1, #64
     subs x3, x3, #1
-    b.ne L_add_loop16
+    b.ne L_s_add_loop16
 
-L_add_tail:
+L_s_add_tail:
     and x2, x2, #15
-    cbz x2, L_add_done
+    cbz x2, L_s_add_done
 
-L_add_tail_loop:
+L_s_add_tail_loop:
     ldr s0, [x0]
     ldr s1, [x1], #4
     fadd s0, s0, s1
     str s0, [x0], #4
     subs x2, x2, #1
-    b.ne L_add_tail_loop
+    b.ne L_s_add_tail_loop
 
-L_add_done:
+L_s_add_done:
     ret
 
 
 // ============================================================================
-// _materialize_identity_th16
+// _s_materialize_identity_th16
 // Write TH=16 tiled identity matrix.
 // x0 = f32* dst, x1 = u64 n (must be multiple of 16)
 // Block size = 16x16 = 1024 bytes
 // ============================================================================
     .p2align 2
-_materialize_identity_th16:
+_s_materialize_identity_th16:
     // Zero register
     movi v0.4s, #0
 
@@ -273,7 +281,7 @@ L_outer_th16:
     mov x3, x9                // inner loop counter
 
     .p2align 4
-L_zero_block_th16:
+L_s_zero_block_th16:
     stp q0, q0, [x0]
     stp q0, q0, [x0, #32]
     stp q0, q0, [x0, #64]
@@ -308,7 +316,7 @@ L_zero_block_th16:
     stp q0, q0, [x0, #992]
     add x0, x0, #1024
     sub x3, x3, #1
-    cbnz x3, L_zero_block_th16
+    cbnz x3, L_s_zero_block_th16
 
     // Copy reference identity block (1024 bytes)
     // Use 8 q-regs at a time, 4 rounds
@@ -394,13 +402,13 @@ L_done_th16:
 
 
 // ============================================================================
-// _materialize_identity_th8
+// _s_materialize_identity_th8
 // Write TH=8 tiled identity matrix.
 // x0 = f32* dst, x1 = u64 n (must be multiple of 8)
 // Block size = 8x8 = 256 bytes
 // ============================================================================
     .p2align 2
-_materialize_identity_th8:
+_s_materialize_identity_th8:
     movi v0.4s, #0
 
     // Zero out first 8x8 block (256 bytes)
@@ -436,7 +444,7 @@ L_outer_th8:
     mov x3, x9
 
     .p2align 4
-L_zero_block_th8:
+L_s_zero_block_th8:
     stp q0, q0, [x0]
     stp q0, q0, [x0, #32]
     stp q0, q0, [x0, #64]
@@ -447,7 +455,7 @@ L_zero_block_th8:
     stp q0, q0, [x0, #224]
     add x0, x0, #256
     sub x3, x3, #1
-    cbnz x3, L_zero_block_th8
+    cbnz x3, L_s_zero_block_th8
 
     // Copy reference identity block (256 bytes)
     ldp q1, q2, [x8]
@@ -476,7 +484,7 @@ L_done_th8:
 
 
 // ============================================================================
-// _transpose_th16
+// _s_transpose_th16
 //
 // Transpose an nrows x ncols matrix stored in TH=16 tiled format.
 // The result is ncols x nrows, also in TH=16 tiled format.
@@ -487,7 +495,7 @@ L_done_th8:
 // x3 = u64 ncols (multiple of 16)
 // ============================================================================
     .p2align 2
-_transpose_th16:
+_s_transpose_th16:
     // Preserve base pointers
     mov x12, x0                    // dst base
     mov x13, x1                    // src base
@@ -805,19 +813,19 @@ L_t_done:
 // computes dst *= a.
 // Main body: 16 fp32 / iter. Tail handles n % 16.
 // ====================================================
-_scalar_multiply:
+_s_scalar_multiply:
     // x0 = dst
     // s0 = a
     // x1 = n
 
-    cbz x1, .L_scalar_multiply_done
+    cbz x1, .L_s_scalar_multiply_done
     fmov s24, s0
 
     lsr x2, x1, #4
-    cbz x2, .L_scalar_multiply_tail
+    cbz x2, .L_s_scalar_multiply_tail
 
     // Main loop: 16 floats
-.L_scalar_multiply_loop16:
+.L_s_scalar_multiply_loop16:
     ldp q0, q1, [x0]
     ldp q2, q3, [x0, #32]
     fmul v0.4s, v0.4s, v24.s[0]
@@ -829,20 +837,20 @@ _scalar_multiply:
     stp q2, q3, [x0, #32]
     add x0, x0, #64
     subs x2, x2, #1
-    b.ne .L_scalar_multiply_loop16
+    b.ne .L_s_scalar_multiply_loop16
 
-.L_scalar_multiply_tail:
+.L_s_scalar_multiply_tail:
     and x1, x1, #15
-    cbz x1, .L_scalar_multiply_done
+    cbz x1, .L_s_scalar_multiply_done
 
-.L_scalar_multiply_tail_loop:
+.L_s_scalar_multiply_tail_loop:
     ldr s0, [x0]
     fmul s0, s0, s24
     str s0, [x0], #4
     subs x1, x1, #1
-    b.ne .L_scalar_multiply_tail_loop
+    b.ne .L_s_scalar_multiply_tail_loop
 
-.L_scalar_multiply_done:
+.L_s_scalar_multiply_done:
     ret
 
 // ====================================================
@@ -852,7 +860,7 @@ _scalar_multiply:
 //   dst(i,i) <- 1.0f / dst(i,i)
 // Assumptions: n is a multiple of 16.
 // ====================================================
-_patch_chol_diag_th16:
+_s_patch_chol_diag_th16:
     // x0 = dst
     // x1 = n
 
@@ -935,4 +943,502 @@ _patch_chol_diag_th16:
     b.ne .L_patch_block
 
 .L_patch_done:
+    ret
+
+// ============================================================================
+// _d_memcpy
+// Copies n fp64 elements from src to dst.
+// Main body: 8 doubles per iteration (4 q-reg moves).
+// Tail: scalar copy for n % 8.
+// ============================================================================
+_d_memcpy:
+    cbz x2, L_d_memcpy_done
+
+    lsr x3, x2, #3
+    cbz x3, L_d_memcpy_tail
+
+L_d_memcpy_loop8:
+    ldp q0, q1, [x1]
+    ldp q2, q3, [x1, #32]
+    stp q0, q1, [x0]
+    stp q2, q3, [x0, #32]
+    add x0, x0, #64
+    add x1, x1, #64
+    subs x3, x3, #1
+    b.ne L_d_memcpy_loop8
+
+L_d_memcpy_tail:
+    and x2, x2, #7
+    cbz x2, L_d_memcpy_done
+
+L_d_memcpy_tail_loop:
+    ldr d0, [x1], #8
+    str d0, [x0], #8
+    subs x2, x2, #1
+    b.ne L_d_memcpy_tail_loop
+
+L_d_memcpy_done:
+    ret
+
+// ============================================================================
+// _d_zero
+// Zeroes n fp64 elements at dst.
+// Main body: 8 doubles per iteration.
+// Tail: scalar stores for n % 8.
+// x0 = f64* dst, x1 = u64 n
+// ============================================================================
+_d_zero:
+    cbz x1, L_d_zero_done
+
+    movi v0.2d, #0
+    lsr x3, x1, #3
+    cbz x3, L_d_zero_tail
+
+L_d_zero_loop8:
+    stp q0, q0, [x0]
+    stp q0, q0, [x0, #32]
+    add x0, x0, #64
+    subs x3, x3, #1
+    b.ne L_d_zero_loop8
+
+L_d_zero_tail:
+    and x1, x1, #7
+    cbz x1, L_d_zero_done
+
+L_d_zero_tail_loop:
+    str xzr, [x0], #8
+    subs x1, x1, #1
+    b.ne L_d_zero_tail_loop
+
+L_d_zero_done:
+    ret
+
+// ============================================================================
+// _d_axpy
+// Computes y = a * x + b * y
+// x0 = f64* x, x1 = f64* y, d0 = a, d1 = b, x2 = u64 n
+// Main body: 8 fp64 / iter. Tail handles n % 8.
+// ============================================================================
+_d_axpy:
+    cbz x2, L_d_axpy_done
+
+    dup v30.2d, v0.d[0]
+    dup v31.2d, v1.d[0]
+
+    lsr x3, x2, #3
+    cbz x3, L_d_axpy_tail
+
+L_d_axpy_loop8:
+    ldp q0, q1, [x0]
+    ldp q2, q3, [x0, #32]
+    ldp q4, q5, [x1]
+    ldp q6, q7, [x1, #32]
+
+    fmul v0.2d, v0.2d, v30.2d
+    fmul v1.2d, v1.2d, v30.2d
+    fmla v0.2d, v4.2d, v31.2d
+    fmla v1.2d, v5.2d, v31.2d
+
+    fmul v2.2d, v2.2d, v30.2d
+    fmul v3.2d, v3.2d, v30.2d
+    fmla v2.2d, v6.2d, v31.2d
+    fmla v3.2d, v7.2d, v31.2d
+
+    stp q0, q1, [x1]
+    stp q2, q3, [x1, #32]
+
+    add x0, x0, #64
+    add x1, x1, #64
+    subs x3, x3, #1
+    b.ne L_d_axpy_loop8
+
+L_d_axpy_tail:
+    and x2, x2, #7
+    cbz x2, L_d_axpy_done
+
+L_d_axpy_tail_loop:
+    ldr d2, [x0], #8
+    ldr d3, [x1]
+    fmul d2, d2, d30
+    fmul d3, d3, d31
+    fadd d2, d2, d3
+    str d2, [x1], #8
+    subs x2, x2, #1
+    b.ne L_d_axpy_tail_loop
+
+L_d_axpy_done:
+    ret
+
+// ============================================================================
+// _d_add
+// Computes x = x + y
+// x0 = f64* x, x1 = f64* y, x2 = u64 n
+// Main body: 8 fp64 / iter. Tail handles n % 8.
+// ============================================================================
+_d_add:
+    cbz x2, L_d_add_done
+
+    lsr x3, x2, #3
+    cbz x3, L_d_add_tail
+
+L_d_add_loop8:
+    ldp q0, q1, [x0]
+    ldp q2, q3, [x1]
+    fadd v0.2d, v0.2d, v2.2d
+    fadd v1.2d, v1.2d, v3.2d
+    stp q0, q1, [x0]
+
+    ldp q0, q1, [x0, #32]
+    ldp q2, q3, [x1, #32]
+    fadd v0.2d, v0.2d, v2.2d
+    fadd v1.2d, v1.2d, v3.2d
+    stp q0, q1, [x0, #32]
+
+    add x0, x0, #64
+    add x1, x1, #64
+    subs x3, x3, #1
+    b.ne L_d_add_loop8
+
+L_d_add_tail:
+    and x2, x2, #7
+    cbz x2, L_d_add_done
+
+L_d_add_tail_loop:
+    ldr d0, [x0]
+    ldr d1, [x1], #8
+    fadd d0, d0, d1
+    str d0, [x0], #8
+    subs x2, x2, #1
+    b.ne L_d_add_tail_loop
+
+L_d_add_done:
+    ret
+
+// ============================================================================
+// _d_scalar_multiply
+// Computes dst *= a for n fp64 elements.
+// x0 = dst, d0 = a, x1 = n
+// ============================================================================
+_d_scalar_multiply:
+    cbz x1, L_d_scalar_mul_done
+    dup v24.2d, v0.d[0]
+
+    lsr x2, x1, #3
+    cbz x2, L_d_scalar_mul_tail
+
+L_d_scalar_mul_loop8:
+    ldp q0, q1, [x0]
+    ldp q2, q3, [x0, #32]
+    fmul v0.2d, v0.2d, v24.2d
+    fmul v1.2d, v1.2d, v24.2d
+    fmul v2.2d, v2.2d, v24.2d
+    fmul v3.2d, v3.2d, v24.2d
+    stp q0, q1, [x0]
+    stp q2, q3, [x0, #32]
+    add x0, x0, #64
+    subs x2, x2, #1
+    b.ne L_d_scalar_mul_loop8
+
+L_d_scalar_mul_tail:
+    and x1, x1, #7
+    cbz x1, L_d_scalar_mul_done
+
+L_d_scalar_mul_tail_loop:
+    ldr d1, [x0]
+    fmul d1, d1, d24
+    str d1, [x0], #8
+    subs x1, x1, #1
+    b.ne L_d_scalar_mul_tail_loop
+
+L_d_scalar_mul_done:
+    ret
+
+// ============================================================================
+// _d_materialize_identity_th8
+// Write TH=8 tiled identity matrix for fp64.
+// x0 = f64* dst, x1 = u64 n (multiple of 8)
+// Block size = 8x8 = 512 bytes
+// ============================================================================
+_d_materialize_identity_th8:
+    movi v0.2d, #0
+
+    // First 8x8 identity reference block.
+    stp q0, q0, [x0]
+    stp q0, q0, [x0, #32]
+    stp q0, q0, [x0, #64]
+    stp q0, q0, [x0, #96]
+    stp q0, q0, [x0, #128]
+    stp q0, q0, [x0, #160]
+    stp q0, q0, [x0, #192]
+    stp q0, q0, [x0, #224]
+    stp q0, q0, [x0, #256]
+    stp q0, q0, [x0, #288]
+    stp q0, q0, [x0, #320]
+    stp q0, q0, [x0, #352]
+    stp q0, q0, [x0, #384]
+    stp q0, q0, [x0, #416]
+    stp q0, q0, [x0, #448]
+    stp q0, q0, [x0, #480]
+
+    fmov d1, #1.0
+    str d1, [x0]
+    str d1, [x0, #72]
+    str d1, [x0, #144]
+    str d1, [x0, #216]
+    str d1, [x0, #288]
+    str d1, [x0, #360]
+    str d1, [x0, #432]
+    str d1, [x0, #504]
+
+    mov x8, x0
+    add x0, x0, #512
+
+    lsr x9, x1, #3            // n/8 blocks per tile row
+    sub x10, x9, #1
+    cbz x10, L_d_id_done
+
+L_d_id_outer:
+    mov x3, x9
+
+L_d_id_zero_blocks:
+    stp q0, q0, [x0]
+    stp q0, q0, [x0, #32]
+    stp q0, q0, [x0, #64]
+    stp q0, q0, [x0, #96]
+    stp q0, q0, [x0, #128]
+    stp q0, q0, [x0, #160]
+    stp q0, q0, [x0, #192]
+    stp q0, q0, [x0, #224]
+    stp q0, q0, [x0, #256]
+    stp q0, q0, [x0, #288]
+    stp q0, q0, [x0, #320]
+    stp q0, q0, [x0, #352]
+    stp q0, q0, [x0, #384]
+    stp q0, q0, [x0, #416]
+    stp q0, q0, [x0, #448]
+    stp q0, q0, [x0, #480]
+    add x0, x0, #512
+    subs x3, x3, #1
+    b.ne L_d_id_zero_blocks
+
+    // Copy reference identity block.
+    ldp q1, q2, [x8]
+    stp q1, q2, [x0]
+    ldp q1, q2, [x8, #32]
+    stp q1, q2, [x0, #32]
+    ldp q1, q2, [x8, #64]
+    stp q1, q2, [x0, #64]
+    ldp q1, q2, [x8, #96]
+    stp q1, q2, [x0, #96]
+    ldp q1, q2, [x8, #128]
+    stp q1, q2, [x0, #128]
+    ldp q1, q2, [x8, #160]
+    stp q1, q2, [x0, #160]
+    ldp q1, q2, [x8, #192]
+    stp q1, q2, [x0, #192]
+    ldp q1, q2, [x8, #224]
+    stp q1, q2, [x0, #224]
+    ldp q1, q2, [x8, #256]
+    stp q1, q2, [x0, #256]
+    ldp q1, q2, [x8, #288]
+    stp q1, q2, [x0, #288]
+    ldp q1, q2, [x8, #320]
+    stp q1, q2, [x0, #320]
+    ldp q1, q2, [x8, #352]
+    stp q1, q2, [x0, #352]
+    ldp q1, q2, [x8, #384]
+    stp q1, q2, [x0, #384]
+    ldp q1, q2, [x8, #416]
+    stp q1, q2, [x0, #416]
+    ldp q1, q2, [x8, #448]
+    stp q1, q2, [x0, #448]
+    ldp q1, q2, [x8, #480]
+    stp q1, q2, [x0, #480]
+    add x0, x0, #512
+
+    subs x10, x10, #1
+    b.ne L_d_id_outer
+
+L_d_id_done:
+    ret
+
+// ============================================================================
+// _d_transpose_th8
+// Transpose an nrows x ncols matrix in TH=8 tiled format (fp64).
+// x0 = dst, x1 = src, x2 = nrows, x3 = ncols
+// ============================================================================
+_d_transpose_th8:
+    mov x12, x0                    // dst base
+    mov x13, x1                    // src base
+    lsl x4, x3, #6                 // src tile-row stride in bytes (ncols * 64)
+    lsl x5, x2, #6                 // dst tile-row stride in bytes (nrows * 64)
+    lsr x6, x2, #3                 // n_tile_rows
+    lsr x7, x3, #3                 // n_tile_cols
+
+    mov x8, #0                     // bi
+L_d_t_loop_bi:
+    cmp x8, x6
+    b.ge L_d_t_done
+
+    mov x9, #0                     // bj
+L_d_t_loop_bj:
+    cmp x9, x7
+    b.ge L_d_t_next_bi
+
+    madd x10, x8, x4, x13
+    add x10, x10, x9, lsl #9       // + bj * 512
+    madd x11, x9, x5, x12
+    add x11, x11, x8, lsl #9       // + bi * 512
+
+    // Rows 0-1 -> dst columns 0-1
+    ldr q0, [x10]
+    ldr q1, [x10, #64]
+    ldr q2, [x10, #128]
+    ldr q3, [x10, #192]
+    ldr q4, [x10, #256]
+    ldr q5, [x10, #320]
+    ldr q6, [x10, #384]
+    ldr q7, [x10, #448]
+    trn1 v16.2d, v0.2d, v1.2d
+    trn2 v17.2d, v0.2d, v1.2d
+    trn1 v18.2d, v2.2d, v3.2d
+    trn2 v19.2d, v2.2d, v3.2d
+    trn1 v20.2d, v4.2d, v5.2d
+    trn2 v21.2d, v4.2d, v5.2d
+    trn1 v22.2d, v6.2d, v7.2d
+    trn2 v23.2d, v6.2d, v7.2d
+    stp q16, q18, [x11]
+    stp q20, q22, [x11, #32]
+    stp q17, q19, [x11, #64]
+    stp q21, q23, [x11, #96]
+
+    // Rows 2-3 -> dst columns 2-3
+    ldr q0, [x10, #16]
+    ldr q1, [x10, #80]
+    ldr q2, [x10, #144]
+    ldr q3, [x10, #208]
+    ldr q4, [x10, #272]
+    ldr q5, [x10, #336]
+    ldr q6, [x10, #400]
+    ldr q7, [x10, #464]
+    trn1 v16.2d, v0.2d, v1.2d
+    trn2 v17.2d, v0.2d, v1.2d
+    trn1 v18.2d, v2.2d, v3.2d
+    trn2 v19.2d, v2.2d, v3.2d
+    trn1 v20.2d, v4.2d, v5.2d
+    trn2 v21.2d, v4.2d, v5.2d
+    trn1 v22.2d, v6.2d, v7.2d
+    trn2 v23.2d, v6.2d, v7.2d
+    stp q16, q18, [x11, #128]
+    stp q20, q22, [x11, #160]
+    stp q17, q19, [x11, #192]
+    stp q21, q23, [x11, #224]
+
+    // Rows 4-5 -> dst columns 4-5
+    ldr q0, [x10, #32]
+    ldr q1, [x10, #96]
+    ldr q2, [x10, #160]
+    ldr q3, [x10, #224]
+    ldr q4, [x10, #288]
+    ldr q5, [x10, #352]
+    ldr q6, [x10, #416]
+    ldr q7, [x10, #480]
+    trn1 v16.2d, v0.2d, v1.2d
+    trn2 v17.2d, v0.2d, v1.2d
+    trn1 v18.2d, v2.2d, v3.2d
+    trn2 v19.2d, v2.2d, v3.2d
+    trn1 v20.2d, v4.2d, v5.2d
+    trn2 v21.2d, v4.2d, v5.2d
+    trn1 v22.2d, v6.2d, v7.2d
+    trn2 v23.2d, v6.2d, v7.2d
+    stp q16, q18, [x11, #256]
+    stp q20, q22, [x11, #288]
+    stp q17, q19, [x11, #320]
+    stp q21, q23, [x11, #352]
+
+    // Rows 6-7 -> dst columns 6-7
+    ldr q0, [x10, #48]
+    ldr q1, [x10, #112]
+    ldr q2, [x10, #176]
+    ldr q3, [x10, #240]
+    ldr q4, [x10, #304]
+    ldr q5, [x10, #368]
+    ldr q6, [x10, #432]
+    ldr q7, [x10, #496]
+    trn1 v16.2d, v0.2d, v1.2d
+    trn2 v17.2d, v0.2d, v1.2d
+    trn1 v18.2d, v2.2d, v3.2d
+    trn2 v19.2d, v2.2d, v3.2d
+    trn1 v20.2d, v4.2d, v5.2d
+    trn2 v21.2d, v4.2d, v5.2d
+    trn1 v22.2d, v6.2d, v7.2d
+    trn2 v23.2d, v6.2d, v7.2d
+    stp q16, q18, [x11, #384]
+    stp q20, q22, [x11, #416]
+    stp q17, q19, [x11, #448]
+    stp q21, q23, [x11, #480]
+
+    add x9, x9, #1
+    b L_d_t_loop_bj
+
+L_d_t_next_bi:
+    add x8, x8, #1
+    b L_d_t_loop_bi
+
+L_d_t_done:
+    ret
+
+// ============================================================================
+// _d_patch_chol_diag_th8
+// Invert diagonal entries in-place for TH=8 tiled fp64 lower factors.
+// x0 = dst, x1 = n (multiple of 8)
+// ============================================================================
+_d_patch_chol_diag_th8:
+    cbz x1, L_d_patch_done
+
+    lsr x2, x1, #3            // nblocks = n/8
+    cbz x2, L_d_patch_done
+
+    lsl x3, x1, #6            // n * 64
+    add x3, x3, #512          // diagonal-block stride in bytes
+    fmov d31, #1.0
+
+L_d_patch_block:
+    ldr d0, [x0]
+    fdiv d0, d31, d0
+    str d0, [x0]
+
+    ldr d0, [x0, #72]
+    fdiv d0, d31, d0
+    str d0, [x0, #72]
+
+    ldr d0, [x0, #144]
+    fdiv d0, d31, d0
+    str d0, [x0, #144]
+
+    ldr d0, [x0, #216]
+    fdiv d0, d31, d0
+    str d0, [x0, #216]
+
+    ldr d0, [x0, #288]
+    fdiv d0, d31, d0
+    str d0, [x0, #288]
+
+    ldr d0, [x0, #360]
+    fdiv d0, d31, d0
+    str d0, [x0, #360]
+
+    ldr d0, [x0, #432]
+    fdiv d0, d31, d0
+    str d0, [x0, #432]
+
+    ldr d0, [x0, #504]
+    fdiv d0, d31, d0
+    str d0, [x0, #504]
+
+    add x0, x0, x3
+    subs x2, x2, #1
+    b.ne L_d_patch_block
+
+L_d_patch_done:
     ret

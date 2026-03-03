@@ -1,11 +1,12 @@
 .text
-    .globl _fma_mm_nt_8x8_th8
-    .globl _fma_mm_nt_16x4_th16
-    .globl _rank16_update
+    .globl _s_fma_mm_nt_8x8_th8
+    .globl _s_fma_mm_nt_16x4_th16
+    .globl _d_fma_mm_nt_8x4_th8
+    .globl _s_rank16_update
     .p2align 2
 
 // ============================================================================
-// _fma_mm_nt_16x4_th16
+// _s_fma_mm_nt_16x4_th16
 // C += A * B'   (NT matmul with TH=16 tiling)
 // x0=C, x1=A, x2=B, x3=n, x4=m, x5=k
 //
@@ -17,7 +18,7 @@
 // Scratch: v24-v27 (A loads), v28 (B loads).
 // ============================================================================
     .p2align 2
-_fma_mm_nt_16x4_th16:
+_s_fma_mm_nt_16x4_th16:
     stp x19, x20, [sp, #-16]!
     mov x19, x1
     mov x1, x2
@@ -281,7 +282,7 @@ L_Kloop_s3:
 
 
 // ============================================================================
-// _rank16_update
+// _s_rank16_update
 // B -= X * L'  (rank-16 blocked update for TRSM)
 // x0=B_slice, x1=X_slice, x2=L_slice, x3=nbx, x4=nbl, x5=Ts
 //
@@ -296,7 +297,7 @@ L_Kloop_s3:
 // Scratch: v24-v27 (X column), v28 (L broadcast)
 // ============================================================================
     .p2align 2
-_rank16_update:
+_s_rank16_update:
     // Save callee-saved registers
     stp x19, x20, [sp, #-96]!
     stp x21, x22, [sp, #16]
@@ -738,11 +739,11 @@ L_rank16_end:
 
 
 // ============================================================================
-// _fma_mm_nt_8x8_th8
+// _s_fma_mm_nt_8x8_th8
 // C += A * B'   (TH=8)
 // x0=C, x1=A, x2=B, x3=n, x4=m, x5=k
 // ============================================================================
-_fma_mm_nt_8x8_th8:
+_s_fma_mm_nt_8x8_th8:
     stp x19, x20, [sp, #-16]!
     mov x19, x1
     mov x1, x2
@@ -881,6 +882,164 @@ L_Kloop_unrolled_4:
     add x1, x1, x9      
     cmp x0, x6
     b.ne L_RowloopA
+
+    ldp x19, x20, [sp], #16
+    ret
+
+
+// ============================================================================
+// _d_fma_mm_nt_8x4_th8
+// dst = C + A * B'   (TH=8, f64)
+// x0=dst, x1=C, x2=A, x3=B, x4=n, x5=m, x6=k
+// ============================================================================
+    .p2align 2
+_d_fma_mm_nt_8x4_th8:
+    stp x19, x20, [sp, #-16]!
+    mov x19, x1
+    mov x1, x2
+    mov x2, x3
+    mov x3, x4
+    mov x4, x5
+    mov x5, x6
+
+    // dst_end = dst + (n * m) * 8
+    mul x6, x3, x4
+    lsl x6, x6, #3
+    add x6, x0, x6
+
+    // B_end = B + (m * k) * 8
+    mul x7, x5, x4
+    lsl x7, x7, #3
+    add x7, x2, x7
+
+    // k_bytes = k * 8, tile_stride = k * 64
+    lsl x5, x5, #3
+    lsl x13, x5, #3
+
+L_dmm_rowA:
+    mov x16, x2
+
+L_dmm_rowB:
+    // ---- Subtile 0: columns [0..3] ----
+    mov x10, x16
+    mov x11, x1
+    mov x12, xzr
+
+    ldp q0, q1, [x19]
+    ldp q2, q3, [x19, #32]
+    ldp q4, q5, [x19, #64]
+    ldp q6, q7, [x19, #96]
+    ldp q16, q17, [x19, #128]
+    ldp q18, q19, [x19, #160]
+    ldp q20, q21, [x19, #192]
+    ldp q22, q23, [x19, #224]
+
+L_dmm_k_s0:
+    ldp q24, q25, [x11]
+    ldp q26, q27, [x11, #32]
+    ldp q28, q29, [x10]
+
+    fmla v0.2d, v24.2d, v28.d[0]
+    fmla v1.2d, v25.2d, v28.d[0]
+    fmla v2.2d, v26.2d, v28.d[0]
+    fmla v3.2d, v27.2d, v28.d[0]
+
+    fmla v4.2d, v24.2d, v28.d[1]
+    fmla v5.2d, v25.2d, v28.d[1]
+    fmla v6.2d, v26.2d, v28.d[1]
+    fmla v7.2d, v27.2d, v28.d[1]
+
+    fmla v16.2d, v24.2d, v29.d[0]
+    fmla v17.2d, v25.2d, v29.d[0]
+    fmla v18.2d, v26.2d, v29.d[0]
+    fmla v19.2d, v27.2d, v29.d[0]
+
+    fmla v20.2d, v24.2d, v29.d[1]
+    fmla v21.2d, v25.2d, v29.d[1]
+    fmla v22.2d, v26.2d, v29.d[1]
+    fmla v23.2d, v27.2d, v29.d[1]
+
+    add x10, x10, #64
+    add x11, x11, #64
+    add x12, x12, #8
+    cmp x12, x5
+    b.ne L_dmm_k_s0
+
+    stp q0, q1, [x0]
+    stp q2, q3, [x0, #32]
+    stp q4, q5, [x0, #64]
+    stp q6, q7, [x0, #96]
+    stp q16, q17, [x0, #128]
+    stp q18, q19, [x0, #160]
+    stp q20, q21, [x0, #192]
+    stp q22, q23, [x0, #224]
+
+    // ---- Subtile 1: columns [4..7] ----
+    add x10, x16, #32
+    mov x11, x1
+    mov x12, xzr
+
+    ldp q0, q1, [x19, #256]
+    ldp q2, q3, [x19, #288]
+    ldp q4, q5, [x19, #320]
+    ldp q6, q7, [x19, #352]
+    ldp q16, q17, [x19, #384]
+    ldp q18, q19, [x19, #416]
+    ldp q20, q21, [x19, #448]
+    ldp q22, q23, [x19, #480]
+
+L_dmm_k_s1:
+    ldp q24, q25, [x11]
+    ldp q26, q27, [x11, #32]
+    ldp q28, q29, [x10]
+
+    fmla v0.2d, v24.2d, v28.d[0]
+    fmla v1.2d, v25.2d, v28.d[0]
+    fmla v2.2d, v26.2d, v28.d[0]
+    fmla v3.2d, v27.2d, v28.d[0]
+
+    fmla v4.2d, v24.2d, v28.d[1]
+    fmla v5.2d, v25.2d, v28.d[1]
+    fmla v6.2d, v26.2d, v28.d[1]
+    fmla v7.2d, v27.2d, v28.d[1]
+
+    fmla v16.2d, v24.2d, v29.d[0]
+    fmla v17.2d, v25.2d, v29.d[0]
+    fmla v18.2d, v26.2d, v29.d[0]
+    fmla v19.2d, v27.2d, v29.d[0]
+
+    fmla v20.2d, v24.2d, v29.d[1]
+    fmla v21.2d, v25.2d, v29.d[1]
+    fmla v22.2d, v26.2d, v29.d[1]
+    fmla v23.2d, v27.2d, v29.d[1]
+
+    add x10, x10, #64
+    add x11, x11, #64
+    add x12, x12, #8
+    cmp x12, x5
+    b.ne L_dmm_k_s1
+
+    stp q0, q1, [x0, #256]
+    stp q2, q3, [x0, #288]
+    stp q4, q5, [x0, #320]
+    stp q6, q7, [x0, #352]
+    stp q16, q17, [x0, #384]
+    stp q18, q19, [x0, #416]
+    stp q20, q21, [x0, #448]
+    stp q22, q23, [x0, #480]
+
+    // Advance along m (one TH=8 tile)
+    add x16, x16, x13
+    add x0, x0, #512
+    add x19, x19, #512
+
+    cmp x16, x7
+    b.ne L_dmm_rowB
+
+    // Advance along n (one TH=8 tile)
+    add x1, x1, x13
+    cmp x0, x6
+    b.ne L_dmm_rowA
 
     ldp x19, x20, [sp], #16
     ret

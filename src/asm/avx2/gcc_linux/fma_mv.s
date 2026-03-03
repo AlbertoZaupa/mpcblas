@@ -1,23 +1,23 @@
 .section .rodata
     .align 32
 .section .text
-    .global fma_mv_t_th8_r64
-    .global fma_mv_n_th64
-    .global fma_mv_n_th8
-    .global fma_mv_n_th8_r32
-    .global fma_mv_n_th8_r24
-    .global fma_mv_n_th8_r16
-    .global fma_mv_t_th8
-    .global fma_mv_n_th16_r32
-    .global fma_mv_n_th16_r32_c2
-    .global fma_mv_n_th16_c4
-    .global fma_mv_t_th16
+    .global s_fma_mv_t_th8_r64
+    .global s_fma_mv_n_th64
+    .global s_fma_mv_n_th8
+    .global s_fma_mv_n_th8_r32
+    .global s_fma_mv_n_th8_r24
+    .global s_fma_mv_n_th8_r16
+    .global s_fma_mv_t_th8
+    .global s_fma_mv_n_th16_r32
+    .global s_fma_mv_n_th16_r32_c2
+    .global s_fma_mv_n_th16_c4
+    .global s_fma_mv_t_th16
 
-fma_mv_t_th8_r64:
+s_fma_mv_t_th8_r64:
     # Arguments: dst, y, A, x, n, m
     # rdi=dst, rsi=y, rdx=A, rcx=x, r8=n, r9=m
 
-fma_mv_t_th8_r64:
+s_fma_mv_t_th8_r64:
     # Arguments: dst, y, A, x, n, m
     # rdi=dst, rsi=y, rdx=A, rcx=x, r8=n, r9=m
     
@@ -230,7 +230,7 @@ fma_mv_t_th8_r64:
 
 
 
-fma_mv_n_th64:
+s_fma_mv_n_th64:
     # Arguments: dst, y, A, x, rows, cols
     # rdi=dst, rsi=y, rdx=A, rcx=x, r8=rows, r9=cols
     movq %rsi, %r10
@@ -372,7 +372,7 @@ fma_mv_n_th64:
     vzeroupper
     ret
 
-fma_mv_n_th8:
+s_fma_mv_n_th8:
     # Arguments: rdi=dst, rsi=y, rdx=A, rcx=x, r8=rows, r9=cols
     pushq %rbx
     pushq %rbp
@@ -569,7 +569,7 @@ fma_mv_n_th8:
     vzeroupper
     ret
 
-fma_mv_n_th8_r32:
+s_fma_mv_n_th8_r32:
     # New ABI:
     # rdi = dst, rsi = y, rdx = A, rcx = x, r8 = rows, r9 = cols
     # No pre-copy: accumulators are loaded from y and stored to dst.
@@ -638,7 +638,7 @@ fma_mv_n_th8_r32:
     addq $128, %r14
     
     # rsi is now at Tile 1 (Start). We want Tile 4 (Start).
-    # Need to add 3*Stride. 
+    # Need to s_add 3*Stride. 
     # Stride is in r11. 2*Stride is in rcx (recomputed at top). 
     # But rcx is clobbered inside Rloop setup? Yes.
     # Recompute or use arithmetic.
@@ -657,7 +657,7 @@ fma_mv_n_th8_r32:
     vzeroupper
     ret
 
-fma_mv_n_th8_r24:
+s_fma_mv_n_th8_r24:
     # New ABI:
     # rdi = dst, rsi = y, rdx = A, rcx = x, r8 = rows, r9 = cols
     # No pre-copy: accumulators are loaded from y and stored to dst.
@@ -733,7 +733,7 @@ fma_mv_n_th8_r24:
     vzeroupper
     ret
 
-fma_mv_n_th8_r16:
+s_fma_mv_n_th8_r16:
     # New ABI:
     # rdi = dst, rsi = y, rdx = A, rcx = x, r8 = rows, r9 = cols
     # No pre-copy: accumulators are loaded from y and stored to dst.
@@ -783,7 +783,7 @@ fma_mv_n_th8_r16:
     vzeroupper
     ret
 
-fma_mv_t_th8:
+s_fma_mv_t_th8:
     # Arguments: dst, y, A, x, n, m
     # rdi=dst, rsi=y, rdx=A, rcx=x, r8=n, r9=m
     # Assume: m (cols) multiple of 8 (in y/outer loop).
@@ -919,7 +919,7 @@ fma_mv_t_th8:
     vzeroupper
     ret
 
-fma_mv_n_th16_r32:
+s_fma_mv_n_th16_r32:
     # dst = y + A * x.  A is rows x cols, TH=16.  rows multiple of 32.
     # rdi=dst, rsi=y, rdx=A, rcx=x, r8=rows, r9=cols
     # 2 tiles of TH=16 per row-group (32 rows).
@@ -987,7 +987,7 @@ fma_mv_n_th16_r32:
     vzeroupper
     ret
 
-fma_mv_n_th16_r32_c2:
+s_fma_mv_n_th16_r32_c2:
     # dst = y + A * x. A is rows x cols, TH=16, rows multiple of 32.
     # Assumption: cols is a multiple of 2.
     # Keeps 2 accumulators per output vector (even/odd columns).
@@ -1073,7 +1073,7 @@ fma_mv_n_th16_r32_c2:
     vzeroupper
     ret
 
-fma_mv_n_th16_c4:
+s_fma_mv_n_th16_c4:
     # dst = y + A * x. A is rows x cols, TH=16, rows multiple of 16.
     # Assumption: cols is a multiple of 4.
     # Keeps 4 accumulators per output component (column classes mod 4).
@@ -1156,7 +1156,7 @@ fma_mv_n_th16_c4:
     vzeroupper
     ret
 
-fma_mv_t_th16:
+s_fma_mv_t_th16:
     # dst = y + A^T * x.  A is rows x cols, TH=16.
     # rdi=dst, rsi=y, rdx=A, rcx=x, r8=rows, r9=cols
     # Processes 8 output y elements per outer iteration.
@@ -1278,7 +1278,7 @@ fma_mv_t_th16:
     vshufps $0x55, %xmm7, %xmm7, %xmm15
     vaddss %xmm15, %xmm7, %xmm7
 
-    # Pack scalar results into one ymm, then vector add with y and store
+    # Pack scalar results into one ymm, then vector s_add with y and store
     vunpcklps %xmm1, %xmm0, %xmm8
     vunpcklps %xmm3, %xmm2, %xmm9
     vunpcklps %xmm5, %xmm4, %xmm10

@@ -1,7 +1,7 @@
 .section .text
-    .global trsm_cholesky_32x8_reuse_Lii
-    .global trsm_cholesky_th8
-    .type trsm_cholesky_32x8_reuse_Lii, @function
+    .global s_trsm_cholesky_32x8_reuse_Lii
+    .global s_trsm_cholesky_th8
+    .type s_trsm_cholesky_32x8_reuse_Lii, @function
     .type trsm_cholesky_mx8, @function
 
 # Can be used within Cholesky for matrices
@@ -9,7 +9,7 @@
 # rows and columns is multiple of 8.
 # TODO: Extend to greater sizes by adding
 # one outer loop.
-trsm_cholesky_32x8_reuse_Lii:
+s_trsm_cholesky_32x8_reuse_Lii:
     # Arguments: Li, Pi, K, TS
 
     # Li points to the beginning of a diagonal
@@ -204,7 +204,7 @@ trsm_cholesky_32x8_reuse_Lii:
     vzeroupper
     ret
 
-trsm_cholesky_th8:
+s_trsm_cholesky_th8:
     # rdi = Li (pointer to the start of the i-th diagonal block of Li)
     # rsi = Pi (pointer to the start of the first block beneath the i-th diagonal of Pi)
     # rdx = m (number of blocks beneath the diagonal)
@@ -258,7 +258,7 @@ trsm_cholesky_th8:
     vbroadcastss 28(%r9), %ymm8
     vfnmadd231ps %ymm15, %ymm8, %ymm7 
 
-    # Increment r9 to move to next column (+32) and to skip zero (+4)
+    # Increment r9 to move to next column (+32) and to skip s_zero (+4)
     addq $36, %r9
 
 # ===================================================================
@@ -284,7 +284,7 @@ trsm_cholesky_th8:
     vbroadcastss 24(%r9), %ymm8
     vfnmadd231ps %ymm15, %ymm8, %ymm7 
 
-    # Increment r9 to move to next column (+32) and to skip zero (+4)
+    # Increment r9 to move to next column (+32) and to skip s_zero (+4)
     addq $36, %r9
 
 # ===================================================================
@@ -308,7 +308,7 @@ trsm_cholesky_th8:
     vbroadcastss 20(%r9), %ymm8
     vfnmadd231ps %ymm15, %ymm8, %ymm7 
 
-    # Increment r9 to move to next column (+32) and to skip zero (+4)
+    # Increment r9 to move to next column (+32) and to skip s_zero (+4)
     addq $36, %r9
 
 # ===================================================================
@@ -330,7 +330,7 @@ trsm_cholesky_th8:
     vbroadcastss 16(%r9), %ymm8
     vfnmadd231ps %ymm15, %ymm8, %ymm7 
 
-    # Increment r9 to move to next column (+32) and to skip zero (+4)
+    # Increment r9 to move to next column (+32) and to skip s_zero (+4)
     addq $36, %r9
 
 # ===================================================================
@@ -350,7 +350,7 @@ trsm_cholesky_th8:
     vbroadcastss 12(%r9), %ymm8
     vfnmadd231ps %ymm15, %ymm8, %ymm7 
 
-    # Increment r9 to move to next column (+32) and to skip zero (+4)
+    # Increment r9 to move to next column (+32) and to skip s_zero (+4)
     addq $36, %r9
 
 # ===================================================================
@@ -368,7 +368,7 @@ trsm_cholesky_th8:
     vbroadcastss 8(%r9), %ymm8
     vfnmadd231ps %ymm15, %ymm8, %ymm7
 
-    # Increment r9 to move to next column (+32) and to skip zero (+4)
+    # Increment r9 to move to next column (+32) and to skip s_zero (+4)
     addq $36, %r9
 
 # ===================================================================
@@ -384,7 +384,7 @@ trsm_cholesky_th8:
     vbroadcastss 4(%r9), %ymm8
     vfnmadd231ps %ymm15, %ymm8, %ymm7 
 
-    # Increment r9 to move to next column (+32) and to skip zero (+4)
+    # Increment r9 to move to next column (+32) and to skip s_zero (+4)
     addq $36, %r9
 
 # ===================================================================
@@ -396,7 +396,7 @@ trsm_cholesky_th8:
     vmulps %ymm7, %ymm8, %ymm15
     vmovaps %ymm15, 224(%r8) # store
 
-    # Increment r9 to move to next column (+32) and to skip zero (+4)
+    # Increment r9 to move to next column (+32) and to skip s_zero (+4)
     addq $36, %r9
 
     # Increment the pointers to L and P.
@@ -408,11 +408,11 @@ trsm_cholesky_th8:
     jne .Walk_down_cols
     vzeroupper
     ret
-    .size trsm_cholesky_32x8_reuse_Lii, .-trsm_cholesky_32x8_reuse_Lii
-    .size trsm_cholesky_th8, .-trsm_cholesky_th8
+    .size s_trsm_cholesky_32x8_reuse_Lii, .-s_trsm_cholesky_32x8_reuse_Lii
+    .size s_trsm_cholesky_th8, .-s_trsm_cholesky_th8
 
 # ============================================================================
-# trsm_right_lower_t_16x16_th16(L_diag, P_panel, L_panel, nb, TS)
+# s_trsm_right_lower_t_16x16_th16(L_diag, P_panel, L_panel, nb, TS)
 # TRSM for TH=16 blocks with 4-column blocking
 # rdi = L_diag (diagonal block with inverse diagonals)
 # rsi = P_panel (input panel)
@@ -420,10 +420,10 @@ trsm_cholesky_th8:
 # rcx = nb (number of blocks)
 # r8 = TS (tile stride in floats)
 # ============================================================================
-    .global trsm_right_lower_t_16x16_th16
-    .type trsm_right_lower_t_16x16_th16, @function
+    .global s_trsm_right_lower_t_16x16_th16
+    .type s_trsm_right_lower_t_16x16_th16, @function
 
-trsm_right_lower_t_16x16_th16:
+s_trsm_right_lower_t_16x16_th16:
     # r9 = TS in bytes
     movq %r8, %r9
     shl $2, %r9    
@@ -1144,7 +1144,7 @@ trsm_right_lower_t_16x16_th16:
     vzeroupper
     ret
 
-    .size trsm_right_lower_t_16x16_th16, .-trsm_right_lower_t_16x16_th16
+    .size s_trsm_right_lower_t_16x16_th16, .-s_trsm_right_lower_t_16x16_th16
 
 
     .section .note.GNU-stack,"",@progbits

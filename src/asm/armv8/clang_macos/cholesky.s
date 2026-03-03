@@ -1,9 +1,9 @@
 .section __TEXT,__text,regular,pure_instructions
 .build_version macos, 15, 0    sdk_version 15, 2
-.globl _cholesky_asm_8x8
+.globl _s_cholesky_asm_8x8
 .p2align 2
 
-_cholesky_asm_8x8:
+_s_cholesky_asm_8x8:
     .cfi_startproc
     // Load P columns (16 registers, 256 bytes)
     // x1 is input P
@@ -251,10 +251,537 @@ _cholesky_asm_8x8:
     ret
     .cfi_endproc
 
-
-.globl _cholesky_rank8_update
+.globl _d_cholesky_asm_8x8
 .p2align 2
-_cholesky_rank8_update:
+_d_cholesky_asm_8x8:
+    .cfi_startproc
+    // x0 = L (8x8 tile, col-major, inverse diagonal convention)
+    // x1 = P (8x8 tile, col-major)
+    mov x2, x1
+    fmov d31, #1.0
+
+    // ================== COLUMN 0 ==================
+    ldp q0, q1, [x2]
+    ldp q2, q3, [x2, #32]
+    mov d29, v0.d[0]
+    fsqrt d29, d29
+    fdiv d29, d31, d29
+    dup v30.2d, v29.d[0]
+    fmul v0.2d, v0.2d, v30.2d
+    fmul v1.2d, v1.2d, v30.2d
+    fmul v2.2d, v2.2d, v30.2d
+    fmul v3.2d, v3.2d, v30.2d
+    stp q0, q1, [x0]
+    stp q2, q3, [x0, #32]
+    str d29, [x0]
+
+    // ================== COLUMN 1 ==================
+    ldp q0, q1, [x2, #64]
+    ldp q2, q3, [x2, #96]
+    ldp q4, q5, [x0]
+    ldp q6, q7, [x0, #32]
+    ldr d28, [x0, #8]        // L(1,0)
+    dup v30.2d, v28.d[0]
+    fmls v0.2d, v4.2d, v30.2d
+    fmls v1.2d, v5.2d, v30.2d
+    fmls v2.2d, v6.2d, v30.2d
+    fmls v3.2d, v7.2d, v30.2d
+    mov d29, v0.d[1]
+    fsqrt d29, d29
+    fdiv d29, d31, d29
+    dup v30.2d, v29.d[0]
+    fmul v0.2d, v0.2d, v30.2d
+    fmul v1.2d, v1.2d, v30.2d
+    fmul v2.2d, v2.2d, v30.2d
+    fmul v3.2d, v3.2d, v30.2d
+    stp q0, q1, [x0, #64]
+    stp q2, q3, [x0, #96]
+    str d29, [x0, #72]
+
+    // ================== COLUMN 2 ==================
+    ldp q0, q1, [x2, #128]
+    ldp q2, q3, [x2, #160]
+    ldp q4, q5, [x0]
+    ldp q6, q7, [x0, #32]
+    ldr d28, [x0, #16]       // L(2,0)
+    dup v30.2d, v28.d[0]
+    fmls v0.2d, v4.2d, v30.2d
+    fmls v1.2d, v5.2d, v30.2d
+    fmls v2.2d, v6.2d, v30.2d
+    fmls v3.2d, v7.2d, v30.2d
+    ldp q4, q5, [x0, #64]
+    ldp q6, q7, [x0, #96]
+    ldr d28, [x0, #80]       // L(2,1)
+    dup v30.2d, v28.d[0]
+    fmls v0.2d, v4.2d, v30.2d
+    fmls v1.2d, v5.2d, v30.2d
+    fmls v2.2d, v6.2d, v30.2d
+    fmls v3.2d, v7.2d, v30.2d
+    mov d29, v1.d[0]
+    fsqrt d29, d29
+    fdiv d29, d31, d29
+    dup v30.2d, v29.d[0]
+    fmul v0.2d, v0.2d, v30.2d
+    fmul v1.2d, v1.2d, v30.2d
+    fmul v2.2d, v2.2d, v30.2d
+    fmul v3.2d, v3.2d, v30.2d
+    stp q0, q1, [x0, #128]
+    stp q2, q3, [x0, #160]
+    str d29, [x0, #144]
+
+    // ================== COLUMN 3 ==================
+    ldp q0, q1, [x2, #192]
+    ldp q2, q3, [x2, #224]
+    ldp q4, q5, [x0]
+    ldp q6, q7, [x0, #32]
+    ldr d28, [x0, #24]       // L(3,0)
+    dup v30.2d, v28.d[0]
+    fmls v0.2d, v4.2d, v30.2d
+    fmls v1.2d, v5.2d, v30.2d
+    fmls v2.2d, v6.2d, v30.2d
+    fmls v3.2d, v7.2d, v30.2d
+    ldp q4, q5, [x0, #64]
+    ldp q6, q7, [x0, #96]
+    ldr d28, [x0, #88]       // L(3,1)
+    dup v30.2d, v28.d[0]
+    fmls v0.2d, v4.2d, v30.2d
+    fmls v1.2d, v5.2d, v30.2d
+    fmls v2.2d, v6.2d, v30.2d
+    fmls v3.2d, v7.2d, v30.2d
+    ldp q4, q5, [x0, #128]
+    ldp q6, q7, [x0, #160]
+    ldr d28, [x0, #152]      // L(3,2)
+    dup v30.2d, v28.d[0]
+    fmls v0.2d, v4.2d, v30.2d
+    fmls v1.2d, v5.2d, v30.2d
+    fmls v2.2d, v6.2d, v30.2d
+    fmls v3.2d, v7.2d, v30.2d
+    mov d29, v1.d[1]
+    fsqrt d29, d29
+    fdiv d29, d31, d29
+    dup v30.2d, v29.d[0]
+    fmul v0.2d, v0.2d, v30.2d
+    fmul v1.2d, v1.2d, v30.2d
+    fmul v2.2d, v2.2d, v30.2d
+    fmul v3.2d, v3.2d, v30.2d
+    stp q0, q1, [x0, #192]
+    stp q2, q3, [x0, #224]
+    str d29, [x0, #216]
+
+    // ================== COLUMN 4 ==================
+    ldp q0, q1, [x2, #256]
+    ldp q2, q3, [x2, #288]
+    ldp q4, q5, [x0]
+    ldp q6, q7, [x0, #32]
+    ldr d28, [x0, #32]       // L(4,0)
+    dup v30.2d, v28.d[0]
+    fmls v0.2d, v4.2d, v30.2d
+    fmls v1.2d, v5.2d, v30.2d
+    fmls v2.2d, v6.2d, v30.2d
+    fmls v3.2d, v7.2d, v30.2d
+    ldp q4, q5, [x0, #64]
+    ldp q6, q7, [x0, #96]
+    ldr d28, [x0, #96]       // L(4,1)
+    dup v30.2d, v28.d[0]
+    fmls v0.2d, v4.2d, v30.2d
+    fmls v1.2d, v5.2d, v30.2d
+    fmls v2.2d, v6.2d, v30.2d
+    fmls v3.2d, v7.2d, v30.2d
+    ldp q4, q5, [x0, #128]
+    ldp q6, q7, [x0, #160]
+    ldr d28, [x0, #160]      // L(4,2)
+    dup v30.2d, v28.d[0]
+    fmls v0.2d, v4.2d, v30.2d
+    fmls v1.2d, v5.2d, v30.2d
+    fmls v2.2d, v6.2d, v30.2d
+    fmls v3.2d, v7.2d, v30.2d
+    ldp q4, q5, [x0, #192]
+    ldp q6, q7, [x0, #224]
+    ldr d28, [x0, #224]      // L(4,3)
+    dup v30.2d, v28.d[0]
+    fmls v0.2d, v4.2d, v30.2d
+    fmls v1.2d, v5.2d, v30.2d
+    fmls v2.2d, v6.2d, v30.2d
+    fmls v3.2d, v7.2d, v30.2d
+    mov d29, v2.d[0]
+    fsqrt d29, d29
+    fdiv d29, d31, d29
+    dup v30.2d, v29.d[0]
+    fmul v0.2d, v0.2d, v30.2d
+    fmul v1.2d, v1.2d, v30.2d
+    fmul v2.2d, v2.2d, v30.2d
+    fmul v3.2d, v3.2d, v30.2d
+    stp q0, q1, [x0, #256]
+    stp q2, q3, [x0, #288]
+    str d29, [x0, #288]
+
+    // ================== COLUMN 5 ==================
+    ldp q0, q1, [x2, #320]
+    ldp q2, q3, [x2, #352]
+    ldp q4, q5, [x0]
+    ldp q6, q7, [x0, #32]
+    ldr d28, [x0, #40]       // L(5,0)
+    dup v30.2d, v28.d[0]
+    fmls v0.2d, v4.2d, v30.2d
+    fmls v1.2d, v5.2d, v30.2d
+    fmls v2.2d, v6.2d, v30.2d
+    fmls v3.2d, v7.2d, v30.2d
+    ldp q4, q5, [x0, #64]
+    ldp q6, q7, [x0, #96]
+    ldr d28, [x0, #104]      // L(5,1)
+    dup v30.2d, v28.d[0]
+    fmls v0.2d, v4.2d, v30.2d
+    fmls v1.2d, v5.2d, v30.2d
+    fmls v2.2d, v6.2d, v30.2d
+    fmls v3.2d, v7.2d, v30.2d
+    ldp q4, q5, [x0, #128]
+    ldp q6, q7, [x0, #160]
+    ldr d28, [x0, #168]      // L(5,2)
+    dup v30.2d, v28.d[0]
+    fmls v0.2d, v4.2d, v30.2d
+    fmls v1.2d, v5.2d, v30.2d
+    fmls v2.2d, v6.2d, v30.2d
+    fmls v3.2d, v7.2d, v30.2d
+    ldp q4, q5, [x0, #192]
+    ldp q6, q7, [x0, #224]
+    ldr d28, [x0, #232]      // L(5,3)
+    dup v30.2d, v28.d[0]
+    fmls v0.2d, v4.2d, v30.2d
+    fmls v1.2d, v5.2d, v30.2d
+    fmls v2.2d, v6.2d, v30.2d
+    fmls v3.2d, v7.2d, v30.2d
+    ldp q4, q5, [x0, #256]
+    ldp q6, q7, [x0, #288]
+    ldr d28, [x0, #296]      // L(5,4)
+    dup v30.2d, v28.d[0]
+    fmls v0.2d, v4.2d, v30.2d
+    fmls v1.2d, v5.2d, v30.2d
+    fmls v2.2d, v6.2d, v30.2d
+    fmls v3.2d, v7.2d, v30.2d
+    mov d29, v2.d[1]
+    fsqrt d29, d29
+    fdiv d29, d31, d29
+    dup v30.2d, v29.d[0]
+    fmul v0.2d, v0.2d, v30.2d
+    fmul v1.2d, v1.2d, v30.2d
+    fmul v2.2d, v2.2d, v30.2d
+    fmul v3.2d, v3.2d, v30.2d
+    stp q0, q1, [x0, #320]
+    stp q2, q3, [x0, #352]
+    str d29, [x0, #360]
+
+    // ================== COLUMN 6 ==================
+    ldp q0, q1, [x2, #384]
+    ldp q2, q3, [x2, #416]
+    ldp q4, q5, [x0]
+    ldp q6, q7, [x0, #32]
+    ldr d28, [x0, #48]       // L(6,0)
+    dup v30.2d, v28.d[0]
+    fmls v0.2d, v4.2d, v30.2d
+    fmls v1.2d, v5.2d, v30.2d
+    fmls v2.2d, v6.2d, v30.2d
+    fmls v3.2d, v7.2d, v30.2d
+    ldp q4, q5, [x0, #64]
+    ldp q6, q7, [x0, #96]
+    ldr d28, [x0, #112]      // L(6,1)
+    dup v30.2d, v28.d[0]
+    fmls v0.2d, v4.2d, v30.2d
+    fmls v1.2d, v5.2d, v30.2d
+    fmls v2.2d, v6.2d, v30.2d
+    fmls v3.2d, v7.2d, v30.2d
+    ldp q4, q5, [x0, #128]
+    ldp q6, q7, [x0, #160]
+    ldr d28, [x0, #176]      // L(6,2)
+    dup v30.2d, v28.d[0]
+    fmls v0.2d, v4.2d, v30.2d
+    fmls v1.2d, v5.2d, v30.2d
+    fmls v2.2d, v6.2d, v30.2d
+    fmls v3.2d, v7.2d, v30.2d
+    ldp q4, q5, [x0, #192]
+    ldp q6, q7, [x0, #224]
+    ldr d28, [x0, #240]      // L(6,3)
+    dup v30.2d, v28.d[0]
+    fmls v0.2d, v4.2d, v30.2d
+    fmls v1.2d, v5.2d, v30.2d
+    fmls v2.2d, v6.2d, v30.2d
+    fmls v3.2d, v7.2d, v30.2d
+    ldp q4, q5, [x0, #256]
+    ldp q6, q7, [x0, #288]
+    ldr d28, [x0, #304]      // L(6,4)
+    dup v30.2d, v28.d[0]
+    fmls v0.2d, v4.2d, v30.2d
+    fmls v1.2d, v5.2d, v30.2d
+    fmls v2.2d, v6.2d, v30.2d
+    fmls v3.2d, v7.2d, v30.2d
+    ldp q4, q5, [x0, #320]
+    ldp q6, q7, [x0, #352]
+    ldr d28, [x0, #368]      // L(6,5)
+    dup v30.2d, v28.d[0]
+    fmls v0.2d, v4.2d, v30.2d
+    fmls v1.2d, v5.2d, v30.2d
+    fmls v2.2d, v6.2d, v30.2d
+    fmls v3.2d, v7.2d, v30.2d
+    mov d29, v3.d[0]
+    fsqrt d29, d29
+    fdiv d29, d31, d29
+    dup v30.2d, v29.d[0]
+    fmul v0.2d, v0.2d, v30.2d
+    fmul v1.2d, v1.2d, v30.2d
+    fmul v2.2d, v2.2d, v30.2d
+    fmul v3.2d, v3.2d, v30.2d
+    stp q0, q1, [x0, #384]
+    stp q2, q3, [x0, #416]
+    str d29, [x0, #432]
+
+    // ================== COLUMN 7 ==================
+    ldp q0, q1, [x2, #448]
+    ldp q2, q3, [x2, #480]
+    ldp q4, q5, [x0]
+    ldp q6, q7, [x0, #32]
+    ldr d28, [x0, #56]       // L(7,0)
+    dup v30.2d, v28.d[0]
+    fmls v0.2d, v4.2d, v30.2d
+    fmls v1.2d, v5.2d, v30.2d
+    fmls v2.2d, v6.2d, v30.2d
+    fmls v3.2d, v7.2d, v30.2d
+    ldp q4, q5, [x0, #64]
+    ldp q6, q7, [x0, #96]
+    ldr d28, [x0, #120]      // L(7,1)
+    dup v30.2d, v28.d[0]
+    fmls v0.2d, v4.2d, v30.2d
+    fmls v1.2d, v5.2d, v30.2d
+    fmls v2.2d, v6.2d, v30.2d
+    fmls v3.2d, v7.2d, v30.2d
+    ldp q4, q5, [x0, #128]
+    ldp q6, q7, [x0, #160]
+    ldr d28, [x0, #184]      // L(7,2)
+    dup v30.2d, v28.d[0]
+    fmls v0.2d, v4.2d, v30.2d
+    fmls v1.2d, v5.2d, v30.2d
+    fmls v2.2d, v6.2d, v30.2d
+    fmls v3.2d, v7.2d, v30.2d
+    ldp q4, q5, [x0, #192]
+    ldp q6, q7, [x0, #224]
+    ldr d28, [x0, #248]      // L(7,3)
+    dup v30.2d, v28.d[0]
+    fmls v0.2d, v4.2d, v30.2d
+    fmls v1.2d, v5.2d, v30.2d
+    fmls v2.2d, v6.2d, v30.2d
+    fmls v3.2d, v7.2d, v30.2d
+    ldp q4, q5, [x0, #256]
+    ldp q6, q7, [x0, #288]
+    ldr d28, [x0, #312]      // L(7,4)
+    dup v30.2d, v28.d[0]
+    fmls v0.2d, v4.2d, v30.2d
+    fmls v1.2d, v5.2d, v30.2d
+    fmls v2.2d, v6.2d, v30.2d
+    fmls v3.2d, v7.2d, v30.2d
+    ldp q4, q5, [x0, #320]
+    ldp q6, q7, [x0, #352]
+    ldr d28, [x0, #376]      // L(7,5)
+    dup v30.2d, v28.d[0]
+    fmls v0.2d, v4.2d, v30.2d
+    fmls v1.2d, v5.2d, v30.2d
+    fmls v2.2d, v6.2d, v30.2d
+    fmls v3.2d, v7.2d, v30.2d
+    ldp q4, q5, [x0, #384]
+    ldp q6, q7, [x0, #416]
+    ldr d28, [x0, #440]      // L(7,6)
+    dup v30.2d, v28.d[0]
+    fmls v0.2d, v4.2d, v30.2d
+    fmls v1.2d, v5.2d, v30.2d
+    fmls v2.2d, v6.2d, v30.2d
+    fmls v3.2d, v7.2d, v30.2d
+    mov d29, v3.d[1]
+    fsqrt d29, d29
+    fdiv d29, d31, d29
+    dup v30.2d, v29.d[0]
+    fmul v0.2d, v0.2d, v30.2d
+    fmul v1.2d, v1.2d, v30.2d
+    fmul v2.2d, v2.2d, v30.2d
+    fmul v3.2d, v3.2d, v30.2d
+    stp q0, q1, [x0, #448]
+    stp q2, q3, [x0, #480]
+    str d29, [x0, #504]
+
+    ret
+    .cfi_endproc
+
+.globl _d_cholesky_rank8_update
+.p2align 2
+_d_cholesky_rank8_update:
+    .cfi_startproc
+    // x0 = L_panel base
+    // x1 = P_trailing base
+    // x2 = nb
+    // x3 = TS in f64 elements
+    lsl x3, x3, #3               // TS bytes
+    mov x4, x0                   // L_base
+    mov x5, x4                   // L_j
+    mov x6, x1                   // P_j
+    mov x7, xzr                  // j = 0
+
+L_dchol8_j:
+    cmp x7, x2
+    b.ge L_dchol8_end
+
+    mov x8, x4                   // L_k = L_base
+    mov x9, x6                   // P_kj = P_j
+    mov x10, xzr                 // k = 0
+
+L_dchol8_k:
+    cmp x10, x7
+    b.gt L_dchol8_end_k
+
+    mov x11, xzr                 // c in {0,2,4,6}
+L_dchol8_c:
+    cmp x11, #8
+    b.ge L_dchol8_next_k
+
+    lsl x12, x11, #6
+    add x13, x9, x12             // C(:, c:c+1)
+
+    lsl x14, x11, #3
+    add x15, x8, x14             // B(c:c+1, :)
+
+    // Load 2 columns of C (each 8 doubles = 4 q-regs)
+    ldp q0, q1, [x13]
+    ldp q2, q3, [x13, #32]
+    ldp q4, q5, [x13, #64]
+    ldp q6, q7, [x13, #96]
+
+    // z = 0
+    ldp q24, q25, [x5]
+    ldp q26, q27, [x5, #32]
+    ldr q28, [x15]
+    fmls v0.2d, v24.2d, v28.d[0]
+    fmls v1.2d, v25.2d, v28.d[0]
+    fmls v2.2d, v26.2d, v28.d[0]
+    fmls v3.2d, v27.2d, v28.d[0]
+    fmls v4.2d, v24.2d, v28.d[1]
+    fmls v5.2d, v25.2d, v28.d[1]
+    fmls v6.2d, v26.2d, v28.d[1]
+    fmls v7.2d, v27.2d, v28.d[1]
+
+    // z = 1
+    ldp q24, q25, [x5, #64]
+    ldp q26, q27, [x5, #96]
+    ldr q28, [x15, #64]
+    fmls v0.2d, v24.2d, v28.d[0]
+    fmls v1.2d, v25.2d, v28.d[0]
+    fmls v2.2d, v26.2d, v28.d[0]
+    fmls v3.2d, v27.2d, v28.d[0]
+    fmls v4.2d, v24.2d, v28.d[1]
+    fmls v5.2d, v25.2d, v28.d[1]
+    fmls v6.2d, v26.2d, v28.d[1]
+    fmls v7.2d, v27.2d, v28.d[1]
+
+    // z = 2
+    ldp q24, q25, [x5, #128]
+    ldp q26, q27, [x5, #160]
+    ldr q28, [x15, #128]
+    fmls v0.2d, v24.2d, v28.d[0]
+    fmls v1.2d, v25.2d, v28.d[0]
+    fmls v2.2d, v26.2d, v28.d[0]
+    fmls v3.2d, v27.2d, v28.d[0]
+    fmls v4.2d, v24.2d, v28.d[1]
+    fmls v5.2d, v25.2d, v28.d[1]
+    fmls v6.2d, v26.2d, v28.d[1]
+    fmls v7.2d, v27.2d, v28.d[1]
+
+    // z = 3
+    ldp q24, q25, [x5, #192]
+    ldp q26, q27, [x5, #224]
+    ldr q28, [x15, #192]
+    fmls v0.2d, v24.2d, v28.d[0]
+    fmls v1.2d, v25.2d, v28.d[0]
+    fmls v2.2d, v26.2d, v28.d[0]
+    fmls v3.2d, v27.2d, v28.d[0]
+    fmls v4.2d, v24.2d, v28.d[1]
+    fmls v5.2d, v25.2d, v28.d[1]
+    fmls v6.2d, v26.2d, v28.d[1]
+    fmls v7.2d, v27.2d, v28.d[1]
+
+    // z = 4
+    ldp q24, q25, [x5, #256]
+    ldp q26, q27, [x5, #288]
+    ldr q28, [x15, #256]
+    fmls v0.2d, v24.2d, v28.d[0]
+    fmls v1.2d, v25.2d, v28.d[0]
+    fmls v2.2d, v26.2d, v28.d[0]
+    fmls v3.2d, v27.2d, v28.d[0]
+    fmls v4.2d, v24.2d, v28.d[1]
+    fmls v5.2d, v25.2d, v28.d[1]
+    fmls v6.2d, v26.2d, v28.d[1]
+    fmls v7.2d, v27.2d, v28.d[1]
+
+    // z = 5
+    ldp q24, q25, [x5, #320]
+    ldp q26, q27, [x5, #352]
+    ldr q28, [x15, #320]
+    fmls v0.2d, v24.2d, v28.d[0]
+    fmls v1.2d, v25.2d, v28.d[0]
+    fmls v2.2d, v26.2d, v28.d[0]
+    fmls v3.2d, v27.2d, v28.d[0]
+    fmls v4.2d, v24.2d, v28.d[1]
+    fmls v5.2d, v25.2d, v28.d[1]
+    fmls v6.2d, v26.2d, v28.d[1]
+    fmls v7.2d, v27.2d, v28.d[1]
+
+    // z = 6
+    ldp q24, q25, [x5, #384]
+    ldp q26, q27, [x5, #416]
+    ldr q28, [x15, #384]
+    fmls v0.2d, v24.2d, v28.d[0]
+    fmls v1.2d, v25.2d, v28.d[0]
+    fmls v2.2d, v26.2d, v28.d[0]
+    fmls v3.2d, v27.2d, v28.d[0]
+    fmls v4.2d, v24.2d, v28.d[1]
+    fmls v5.2d, v25.2d, v28.d[1]
+    fmls v6.2d, v26.2d, v28.d[1]
+    fmls v7.2d, v27.2d, v28.d[1]
+
+    // z = 7
+    ldp q24, q25, [x5, #448]
+    ldp q26, q27, [x5, #480]
+    ldr q28, [x15, #448]
+    fmls v0.2d, v24.2d, v28.d[0]
+    fmls v1.2d, v25.2d, v28.d[0]
+    fmls v2.2d, v26.2d, v28.d[0]
+    fmls v3.2d, v27.2d, v28.d[0]
+    fmls v4.2d, v24.2d, v28.d[1]
+    fmls v5.2d, v25.2d, v28.d[1]
+    fmls v6.2d, v26.2d, v28.d[1]
+    fmls v7.2d, v27.2d, v28.d[1]
+
+    stp q0, q1, [x13]
+    stp q2, q3, [x13, #32]
+    stp q4, q5, [x13, #64]
+    stp q6, q7, [x13, #96]
+
+    add x11, x11, #2
+    b L_dchol8_c
+
+L_dchol8_next_k:
+    add x8, x8, x3
+    add x9, x9, #512
+    add x10, x10, #1
+    b L_dchol8_k
+
+L_dchol8_end_k:
+    add x5, x5, x3
+    add x6, x6, x3
+    add x7, x7, #1
+    b L_dchol8_j
+
+L_dchol8_end:
+    ret
+    .cfi_endproc
+
+
+.globl _s_cholesky_rank8_update
+.p2align 2
+_s_cholesky_rank8_update:
     .cfi_startproc
     lsl x3, x3, #2
     mov x4, x0
@@ -463,17 +990,17 @@ L_End:
     .cfi_endproc
 
 // ============================================================================
-// cholesky_rank16_update(L_panel, P_trailing, nb, TS)
+// s_cholesky_rank16_update(L_panel, P_trailing, nb, TS)
 // P -= L @ L.T for TH=16 blocks
 // x0 = L_panel base
 // x1 = P_trailing base
 // x2 = nb (number of blocks)
 // x3 = TS (tile stride in floats)
 // ============================================================================
-    .globl _cholesky_rank16_update
+    .globl _s_cholesky_rank16_update
     .p2align 2
 
-_cholesky_rank16_update:
+_s_cholesky_rank16_update:
     .cfi_startproc
     // Convert TS to bytes
     lsl x3, x3, #2

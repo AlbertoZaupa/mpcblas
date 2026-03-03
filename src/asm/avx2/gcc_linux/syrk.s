@@ -1,7 +1,7 @@
 .section .text
 
 
-# void synrk_nt_16x4_th16(f32* dst, f32* B, f32* A, u64 n, u64 k)
+# void s_synrk_nt_16x4_th16(f32* dst, f32* B, f32* A, u64 n, u64 k)
 #
 # Computes: dst = B - A*A' (symmetric negative rank update)
 #
@@ -11,11 +11,11 @@
 # - B and dst are n x n (tiled)
 # - n multiple of 16, k multiple of 4
 
-    .global synrk_nt_16x4_th16
-    .type synrk_nt_16x4_th16, @function
+    .global s_synrk_nt_16x4_th16
+    .type s_synrk_nt_16x4_th16, @function
     .p2align 5
 
-synrk_nt_16x4_th16:
+s_synrk_nt_16x4_th16:
     pushq %r12
     pushq %r13
     pushq %r14
@@ -708,11 +708,11 @@ synrk_nt_16x4_th16:
     vzeroupper
     ret
 
-    .size synrk_nt_16x4_th16, .-synrk_nt_16x4_th16
+    .size s_synrk_nt_16x4_th16, .-s_synrk_nt_16x4_th16
 
 
 
-# void syrk_nt_16x4_th16(f32* dst, f32* B, f32* A, u64 n, u64 k)
+# void s_syrk_nt_16x4_th16(f32* dst, f32* B, f32* A, u64 n, u64 k)
 #
 # Computes: dst = B + A*A'
 #
@@ -722,11 +722,11 @@ synrk_nt_16x4_th16:
 # - B and dst are n x n (tiled)
 # - n multiple of 16, k multiple of 4
 
-    .global syrk_nt_16x4_th16
-    .type syrk_nt_16x4_th16, @function
+    .global s_syrk_nt_16x4_th16
+    .type s_syrk_nt_16x4_th16, @function
     .p2align 5
 
-syrk_nt_16x4_th16:
+s_syrk_nt_16x4_th16:
     pushq %r12
     pushq %r13
     pushq %r14
@@ -1419,7 +1419,7 @@ syrk_nt_16x4_th16:
     vzeroupper
     ret
 
-    .size syrk_nt_16x4_th16, .-syrk_nt_16x4_th16
+    .size s_syrk_nt_16x4_th16, .-s_syrk_nt_16x4_th16
 
 
     .section .note.GNU-stack,"",@progbits

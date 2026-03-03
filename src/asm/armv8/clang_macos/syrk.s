@@ -29,10 +29,10 @@
 //     x27, x28 = scratch for block pointers
 
 .text
-    .globl _synrk_nt_16x4_th16
+    .globl _s_synrk_nt_16x4_th16
     .p2align 2
 
-_synrk_nt_16x4_th16:
+_s_synrk_nt_16x4_th16:
     // Save callee-saved registers
     stp x19, x20, [sp, #-96]!
     stp x21, x22, [sp, #16]
@@ -1049,10 +1049,10 @@ L_synrk_done:
 //     x27, x28 = scratch for block pointers
 
 .text
-    .globl _syrk_nt_16x4_th16
+    .globl _s_syrk_nt_16x4_th16
     .p2align 2
 
-_syrk_nt_16x4_th16:
+_s_syrk_nt_16x4_th16:
     // Save callee-saved registers
     stp x19, x20, [sp, #-96]!
     stp x21, x22, [sp, #16]
@@ -2030,6 +2030,433 @@ L_syrk_next_bi:
     b L_syrk_loop_bi
 
 L_syrk_done:
+    ldp x29, x30, [sp, #80]
+    ldp x27, x28, [sp, #64]
+    ldp x25, x26, [sp, #48]
+    ldp x23, x24, [sp, #32]
+    ldp x21, x22, [sp, #16]
+    ldp x19, x20, [sp], #96
+    ret
+
+// ============================================================================
+// fp64 TH=8 SYRK/SYNRK kernels
+// ============================================================================
+    .globl _d_synrk_nt_8x4_th8
+    .globl _d_syrk_nt_8x4_th8
+    .p2align 2
+
+// --------------------------------------------------------------------------
+// _d_syrk_subtile_add_8x4_th8
+// Computes one 8x4 subtile:
+//   dst_sub = B_sub + Ai * Aj_sub'
+// Entry:
+//   x13 = dst subtile pointer
+//   x14 = B subtile pointer
+//   x15 = Ai pointer
+//   x16 = Aj pointer (with subtile offset)
+//   x17 = k (number of columns)
+// --------------------------------------------------------------------------
+    .p2align 2
+_d_syrk_subtile_add_8x4_th8:
+    ldp q0, q1, [x14]
+    ldp q2, q3, [x14, #32]
+    ldp q4, q5, [x14, #64]
+    ldp q6, q7, [x14, #96]
+    ldp q16, q17, [x14, #128]
+    ldp q18, q19, [x14, #160]
+    ldp q20, q21, [x14, #192]
+    ldp q22, q23, [x14, #224]
+
+    cbz x17, L_dsyrk_sub_add_store
+
+L_dsyrk_sub_add_kloop:
+    ldp q24, q25, [x15]
+    ldp q26, q27, [x15, #32]
+    ldp q28, q29, [x16]
+
+    fmla v0.2d, v24.2d, v28.d[0]
+    fmla v1.2d, v25.2d, v28.d[0]
+    fmla v2.2d, v26.2d, v28.d[0]
+    fmla v3.2d, v27.2d, v28.d[0]
+
+    fmla v4.2d, v24.2d, v28.d[1]
+    fmla v5.2d, v25.2d, v28.d[1]
+    fmla v6.2d, v26.2d, v28.d[1]
+    fmla v7.2d, v27.2d, v28.d[1]
+
+    fmla v16.2d, v24.2d, v29.d[0]
+    fmla v17.2d, v25.2d, v29.d[0]
+    fmla v18.2d, v26.2d, v29.d[0]
+    fmla v19.2d, v27.2d, v29.d[0]
+
+    fmla v20.2d, v24.2d, v29.d[1]
+    fmla v21.2d, v25.2d, v29.d[1]
+    fmla v22.2d, v26.2d, v29.d[1]
+    fmla v23.2d, v27.2d, v29.d[1]
+
+    add x15, x15, #64
+    add x16, x16, #64
+    subs x17, x17, #1
+    b.ne L_dsyrk_sub_add_kloop
+
+L_dsyrk_sub_add_store:
+    stp q0, q1, [x13]
+    stp q2, q3, [x13, #32]
+    stp q4, q5, [x13, #64]
+    stp q6, q7, [x13, #96]
+    stp q16, q17, [x13, #128]
+    stp q18, q19, [x13, #160]
+    stp q20, q21, [x13, #192]
+    stp q22, q23, [x13, #224]
+    ret
+
+
+// --------------------------------------------------------------------------
+// _d_syrk_subtile_sub_8x4_th8
+// Computes one 8x4 subtile:
+//   dst_sub = B_sub - Ai * Aj_sub'
+// Entry is the same as _d_syrk_subtile_add_8x4_th8.
+// --------------------------------------------------------------------------
+    .p2align 2
+_d_syrk_subtile_sub_8x4_th8:
+    ldp q0, q1, [x14]
+    ldp q2, q3, [x14, #32]
+    ldp q4, q5, [x14, #64]
+    ldp q6, q7, [x14, #96]
+    ldp q16, q17, [x14, #128]
+    ldp q18, q19, [x14, #160]
+    ldp q20, q21, [x14, #192]
+    ldp q22, q23, [x14, #224]
+
+    cbz x17, L_dsyrk_sub_sub_store
+
+L_dsyrk_sub_sub_kloop:
+    ldp q24, q25, [x15]
+    ldp q26, q27, [x15, #32]
+    ldp q28, q29, [x16]
+
+    fmls v0.2d, v24.2d, v28.d[0]
+    fmls v1.2d, v25.2d, v28.d[0]
+    fmls v2.2d, v26.2d, v28.d[0]
+    fmls v3.2d, v27.2d, v28.d[0]
+
+    fmls v4.2d, v24.2d, v28.d[1]
+    fmls v5.2d, v25.2d, v28.d[1]
+    fmls v6.2d, v26.2d, v28.d[1]
+    fmls v7.2d, v27.2d, v28.d[1]
+
+    fmls v16.2d, v24.2d, v29.d[0]
+    fmls v17.2d, v25.2d, v29.d[0]
+    fmls v18.2d, v26.2d, v29.d[0]
+    fmls v19.2d, v27.2d, v29.d[0]
+
+    fmls v20.2d, v24.2d, v29.d[1]
+    fmls v21.2d, v25.2d, v29.d[1]
+    fmls v22.2d, v26.2d, v29.d[1]
+    fmls v23.2d, v27.2d, v29.d[1]
+
+    add x15, x15, #64
+    add x16, x16, #64
+    subs x17, x17, #1
+    b.ne L_dsyrk_sub_sub_kloop
+
+L_dsyrk_sub_sub_store:
+    stp q0, q1, [x13]
+    stp q2, q3, [x13, #32]
+    stp q4, q5, [x13, #64]
+    stp q6, q7, [x13, #96]
+    stp q16, q17, [x13, #128]
+    stp q18, q19, [x13, #160]
+    stp q20, q21, [x13, #192]
+    stp q22, q23, [x13, #224]
+    ret
+
+
+// --------------------------------------------------------------------------
+// _d_syrk_nt_8x4_th8
+// dst = B + A*A' for TH=8 tiled fp64 matrices.
+// x0=dst, x1=B, x2=A, x3=n, x4=k
+// --------------------------------------------------------------------------
+    .p2align 2
+_d_syrk_nt_8x4_th8:
+    stp x19, x20, [sp, #-96]!
+    stp x21, x22, [sp, #16]
+    stp x23, x24, [sp, #32]
+    stp x25, x26, [sp, #48]
+    stp x27, x28, [sp, #64]
+    stp x29, x30, [sp, #80]
+
+    mov x19, x0                // dst_base
+    mov x20, x1                // B_base
+    mov x21, x2                // A_base
+    lsl x22, x3, #6            // tile_stride_C = n * 64
+    lsl x23, x4, #6            // k_bytes = k * 64
+    lsr x24, x3, #3            // n_bar = n / 8
+    mov x28, x4                // k count
+
+    mov x25, xzr               // bi = 0
+
+L_dsyrk_bi_loop:
+    cmp x25, x24
+    b.ge L_dsyrk_done
+
+    mov x26, xzr               // bj = 0
+
+L_dsyrk_bj_loop:
+    cmp x26, x25
+    b.gt L_dsyrk_next_bi       // lower triangle only
+
+    // Ai base
+    mul x10, x25, x23
+    add x10, x10, x21
+
+    // Aj base
+    mul x11, x26, x23
+    add x11, x11, x21
+
+    // block offset = bi*tile_stride + bj*512
+    mul x12, x25, x22
+    add x12, x12, x26, lsl #9
+
+    // block pointers
+    add x13, x19, x12          // dst block
+    add x14, x20, x12          // B block
+
+    // subtile 0 (cols 0..3)
+    mov x15, x10
+    mov x16, x11
+    mov x17, x28
+    bl _d_syrk_subtile_add_8x4_th8
+
+    // subtile 1 (cols 4..7)
+    add x13, x13, #256
+    add x14, x14, #256
+    mov x15, x10
+    add x16, x11, #32
+    mov x17, x28
+    bl _d_syrk_subtile_add_8x4_th8
+
+    // restore dst block base
+    sub x13, x13, #256
+
+    cmp x25, x26
+    b.ne L_dsyrk_offdiag_transpose
+
+    // Diagonal block: enforce symmetry by copying strict lower -> strict upper.
+    mov x15, #1                // i = 1
+L_dsyrk_diag_i:
+    cmp x15, #8
+    b.ge L_dsyrk_next_bj
+
+    add x17, x13, x15, lsl #6  // src col i base
+    mov x16, xzr               // j = 0
+
+L_dsyrk_diag_j:
+    cmp x16, x15
+    b.ge L_dsyrk_diag_i_next
+
+    ldr d0, [x17, x16, lsl #3] // src(i,j)
+    add x0, x13, x16, lsl #6   // dst col j base
+    str d0, [x0, x15, lsl #3]  // dst(j,i)
+
+    add x16, x16, #1
+    b L_dsyrk_diag_j
+
+L_dsyrk_diag_i_next:
+    add x15, x15, #1
+    b L_dsyrk_diag_i
+
+L_dsyrk_offdiag_transpose:
+    // Mirror block dst(bj,bi) = transpose(dst(bi,bj))
+    mul x15, x26, x22
+    add x15, x15, x25, lsl #9
+    add x15, x15, x19
+
+    mov x16, xzr               // i = 0
+
+L_dsyrk_tr_i:
+    cmp x16, #8
+    b.ge L_dsyrk_next_bj
+
+    add x17, x13, x16, lsl #6  // src column i
+    add x9,  x15, x16, lsl #3  // dst row offset i
+
+    ldr d0, [x17]
+    str d0, [x9]
+    ldr d0, [x17, #8]
+    str d0, [x9, #64]
+    ldr d0, [x17, #16]
+    str d0, [x9, #128]
+    ldr d0, [x17, #24]
+    str d0, [x9, #192]
+    ldr d0, [x17, #32]
+    str d0, [x9, #256]
+    ldr d0, [x17, #40]
+    str d0, [x9, #320]
+    ldr d0, [x17, #48]
+    str d0, [x9, #384]
+    ldr d0, [x17, #56]
+    str d0, [x9, #448]
+
+    add x16, x16, #1
+    b L_dsyrk_tr_i
+
+L_dsyrk_next_bj:
+    add x26, x26, #1
+    b L_dsyrk_bj_loop
+
+L_dsyrk_next_bi:
+    add x25, x25, #1
+    b L_dsyrk_bi_loop
+
+L_dsyrk_done:
+    ldp x29, x30, [sp, #80]
+    ldp x27, x28, [sp, #64]
+    ldp x25, x26, [sp, #48]
+    ldp x23, x24, [sp, #32]
+    ldp x21, x22, [sp, #16]
+    ldp x19, x20, [sp], #96
+    ret
+
+
+// --------------------------------------------------------------------------
+// _d_synrk_nt_8x4_th8
+// dst = B - A*A' for TH=8 tiled fp64 matrices.
+// x0=dst, x1=B, x2=A, x3=n, x4=k
+// --------------------------------------------------------------------------
+    .p2align 2
+_d_synrk_nt_8x4_th8:
+    stp x19, x20, [sp, #-96]!
+    stp x21, x22, [sp, #16]
+    stp x23, x24, [sp, #32]
+    stp x25, x26, [sp, #48]
+    stp x27, x28, [sp, #64]
+    stp x29, x30, [sp, #80]
+
+    mov x19, x0                // dst_base
+    mov x20, x1                // B_base
+    mov x21, x2                // A_base
+    lsl x22, x3, #6            // tile_stride_C = n * 64
+    lsl x23, x4, #6            // k_bytes = k * 64
+    lsr x24, x3, #3            // n_bar = n / 8
+    mov x28, x4                // k count
+
+    mov x25, xzr               // bi = 0
+
+L_dsynrk_bi_loop:
+    cmp x25, x24
+    b.ge L_dsynrk_done
+
+    mov x26, xzr               // bj = 0
+
+L_dsynrk_bj_loop:
+    cmp x26, x25
+    b.gt L_dsynrk_next_bi      // lower triangle only
+
+    // Ai base
+    mul x10, x25, x23
+    add x10, x10, x21
+
+    // Aj base
+    mul x11, x26, x23
+    add x11, x11, x21
+
+    // block offset = bi*tile_stride + bj*512
+    mul x12, x25, x22
+    add x12, x12, x26, lsl #9
+
+    // block pointers
+    add x13, x19, x12          // dst block
+    add x14, x20, x12          // B block
+
+    // subtile 0 (cols 0..3)
+    mov x15, x10
+    mov x16, x11
+    mov x17, x28
+    bl _d_syrk_subtile_sub_8x4_th8
+
+    // subtile 1 (cols 4..7)
+    add x13, x13, #256
+    add x14, x14, #256
+    mov x15, x10
+    add x16, x11, #32
+    mov x17, x28
+    bl _d_syrk_subtile_sub_8x4_th8
+
+    // restore dst block base
+    sub x13, x13, #256
+
+    cmp x25, x26
+    b.ne L_dsynrk_offdiag_transpose
+
+    // Diagonal block: enforce symmetry by copying strict lower -> strict upper.
+    mov x15, #1                // i = 1
+L_dsynrk_diag_i:
+    cmp x15, #8
+    b.ge L_dsynrk_next_bj
+
+    add x17, x13, x15, lsl #6  // src col i base
+    mov x16, xzr               // j = 0
+
+L_dsynrk_diag_j:
+    cmp x16, x15
+    b.ge L_dsynrk_diag_i_next
+
+    ldr d0, [x17, x16, lsl #3] // src(i,j)
+    add x0, x13, x16, lsl #6   // dst col j base
+    str d0, [x0, x15, lsl #3]  // dst(j,i)
+
+    add x16, x16, #1
+    b L_dsynrk_diag_j
+
+L_dsynrk_diag_i_next:
+    add x15, x15, #1
+    b L_dsynrk_diag_i
+
+L_dsynrk_offdiag_transpose:
+    // Mirror block dst(bj,bi) = transpose(dst(bi,bj))
+    mul x15, x26, x22
+    add x15, x15, x25, lsl #9
+    add x15, x15, x19
+
+    mov x16, xzr               // i = 0
+
+L_dsynrk_tr_i:
+    cmp x16, #8
+    b.ge L_dsynrk_next_bj
+
+    add x17, x13, x16, lsl #6  // src column i
+    add x9,  x15, x16, lsl #3  // dst row offset i
+
+    ldr d0, [x17]
+    str d0, [x9]
+    ldr d0, [x17, #8]
+    str d0, [x9, #64]
+    ldr d0, [x17, #16]
+    str d0, [x9, #128]
+    ldr d0, [x17, #24]
+    str d0, [x9, #192]
+    ldr d0, [x17, #32]
+    str d0, [x9, #256]
+    ldr d0, [x17, #40]
+    str d0, [x9, #320]
+    ldr d0, [x17, #48]
+    str d0, [x9, #384]
+    ldr d0, [x17, #56]
+    str d0, [x9, #448]
+
+    add x16, x16, #1
+    b L_dsynrk_tr_i
+
+L_dsynrk_next_bj:
+    add x26, x26, #1
+    b L_dsynrk_bj_loop
+
+L_dsynrk_next_bi:
+    add x25, x25, #1
+    b L_dsynrk_bi_loop
+
+L_dsynrk_done:
     ldp x29, x30, [sp, #80]
     ldp x27, x28, [sp, #64]
     ldp x25, x26, [sp, #48]

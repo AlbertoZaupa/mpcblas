@@ -1,6 +1,6 @@
 .section .text
 
-# void trmm_right_lower_16x4_th16(f32* dst, f32* A, f32* L, u64 n, u64 k)
+# void s_trmm_right_lower_16x4_th16(f32* dst, f32* A, f32* L, u64 n, u64 k)
 #
 # Computes dst = A * L, where:
 # - A is n x k (dense)
@@ -30,11 +30,11 @@
 #   [rsp+0] = k_bar = k / 4
 #   [rsp+8] = n_bar = n / 16
 
-    .global trmm_right_lower_16x4_th16
-    .type trmm_right_lower_16x4_th16, @function
+    .global s_trmm_right_lower_16x4_th16
+    .type s_trmm_right_lower_16x4_th16, @function
     .p2align 5
 
-trmm_right_lower_16x4_th16:
+s_trmm_right_lower_16x4_th16:
     pushq %r12
     pushq %r13
     pushq %r14
@@ -89,7 +89,7 @@ trmm_right_lower_16x4_th16:
     # A_ptr starts at A_row_base + j * 256
     leaq (%r10, %rax), %rsi
 
-    # zero accumulators (v0..v7)
+    # s_zero accumulators (v0..v7)
     vxorps %ymm0, %ymm0, %ymm0
     vxorps %ymm1, %ymm1, %ymm1
     vxorps %ymm2, %ymm2, %ymm2
@@ -592,6 +592,6 @@ trmm_right_lower_16x4_th16:
     vzeroupper
     ret
 
-    .size trmm_right_lower_16x4_th16, .-trmm_right_lower_16x4_th16
+    .size s_trmm_right_lower_16x4_th16, .-s_trmm_right_lower_16x4_th16
 
     .section .note.GNU-stack,"",@progbits

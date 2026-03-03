@@ -1,8 +1,8 @@
 .section .text
-    .global fma_mm_nt_8x8_th8
-    .type fma_mm_nt_8x8_th8, @function
+    .global s_fma_mm_nt_8x8_th8
+    .type s_fma_mm_nt_8x8_th8, @function
 
-fma_mm_nt_8x8_th8:
+s_fma_mm_nt_8x8_th8:
     # rdi = dst
     # rsi = C (additive input)
     # rdx = A
@@ -170,7 +170,7 @@ fma_mm_nt_8x8_th8:
     vzeroupper
     ret
 
-    .size fma_mm_nt_8x8_th8, .-fma_mm_nt_8x8_th8
+    .size s_fma_mm_nt_8x8_th8, .-s_fma_mm_nt_8x8_th8
 
 # ============================================================================
 # 16×4 Microkernel for TH=16 storage
@@ -187,10 +187,10 @@ fma_mm_nt_8x8_th8:
 #
 # REQUIRES: n divisible by 16, m divisible by 4
 # ============================================================================
-    .global fma_mm_nt_16x4_th16
-    .type fma_mm_nt_16x4_th16, @function
+    .global s_fma_mm_nt_16x4_th16
+    .type s_fma_mm_nt_16x4_th16, @function
 
-fma_mm_nt_16x4_th16:
+s_fma_mm_nt_16x4_th16:
     # New ABI:
     # rdi = dst, rsi = C, rdx = A, rcx = B, r8 = n, r9 = m, [rsp+8] = k
     # No pre-copy: accumulators are loaded from C and stored to dst.
@@ -641,14 +641,14 @@ fma_mm_nt_16x4_th16:
     vzeroupper
     ret
 
-    .size fma_mm_nt_16x4_th16, .-fma_mm_nt_16x4_th16
+    .size s_fma_mm_nt_16x4_th16, .-s_fma_mm_nt_16x4_th16
 
 # void update_block_col_16(float* Bi, const float* Xi, const float* Li, size_t stride_elements, size_t n_blocks);
 
 .text
 .p2align 5
-.global rank16_update
-rank16_update:
+.global s_rank16_update
+s_rank16_update:
     # Arguments:
     # rdi: ptr_Bi
     # rsi: ptr_Xi
@@ -1039,6 +1039,6 @@ rank16_update:
     vzeroupper
     ret
      
-    .size rank16_update, .-rank16_update
+    .size s_rank16_update, .-s_rank16_update
 
     .section .note.GNU-stack,"",@progbits
