@@ -481,6 +481,51 @@ static void test_cholesky() {
     }
 }
 
+#if defined(__aarch64__) || defined(__arm64__)
+static void test_d_cholesky() {
+    cout << "=== d_cholesky correctness ===\n";
+    const u64 th = 8;
+    u64 sizes[] = {32, 64};
+
+    for (u64 si = 0; si < sizeof(sizes) / sizeof(sizes[0]); ++si) {
+        u64 n = sizes[si];
+        u64 nn = n * n;
+
+        mempool pool;
+        mempool_init(&pool, nn * 5 * sizeof(f64) + 8 * 64, 1);
+
+        f64* H = (f64*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f64));
+        f64* P = (f64*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f64));
+        f64* P_copy = (f64*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f64));
+        f64* L = (f64*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f64));
+        f64* L_ref = (f64*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f64));
+
+        for (u64 i = 0; i < nn; i++) H[i] = (f64) rand() / RAND_MAX - 0.5;
+
+        memset(P, 0, nn * sizeof(f64));
+        for (u64 i = 0; i < n; ++i) P[to_tiled_idx(th, n, i, i)] = 1.0;
+        d_fma_mm_nt_baseline(P, P, H, H, n, n, n, th);
+        memcpy(P_copy, P, nn * sizeof(f64));
+
+        memset(L, 0, nn * sizeof(f64));
+        d_cholesky_th8(L, P, n);
+
+        memset(L_ref, 0, nn * sizeof(f64));
+        d_cholesky_reference(L_ref, P_copy, n, th);
+
+        for (u64 i = 0; i < n; ++i)
+            for (u64 j = i + 1; j < n; ++j)
+                L[to_tiled_idx(th, n, i, j)] = 0.0;
+
+        char label[64];
+        snprintf(label, sizeof(label), "th8_n%lu", (unsigned long) n);
+        report(label, equal_within_tol_d(L, L_ref, nn) == -1);
+
+        mempool_free(&pool);
+    }
+}
+#endif
+
 static void test_trsm_right_th16() {
     cout << "=== s_trsm_right_lower_t_th16 ===\n";
     const u64 th = 16;
@@ -888,6 +933,10 @@ int main() {
 #endif
     test_cholesky();
     cout << "\n";
+#if defined(__aarch64__) || defined(__arm64__)
+    test_d_cholesky();
+    cout << "\n";
+#endif
     test_trsm_right_th16();
     cout << "\n";
 #if defined(__aarch64__) || defined(__arm64__)

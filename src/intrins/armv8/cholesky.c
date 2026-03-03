@@ -537,3 +537,105 @@ void s_cholesky_blocked_16x16(f32* L, f32* P) {
     masked_store8_lower_f32(L + 15*16 + 8, L + 15*16 + 12, l7a, l7b, 7, idx_lo, idx_hi);
     L[15*16 + 15] = diag_val;
 }
+
+void d_cholesky_blocked_8x8(f64* L, f64* P) {
+    // Blocked 8x8 Cholesky:
+    // [A11  A21^T] = [L11   0 ][L11^T  L21^T]
+    // [A21   A22 ]   [L21  L22][  0      L22^T]
+    // with 4x4 blocks and inverse-diagonal convention on L11/L22.
+    f64 a11[4][4];
+    f64 a21[4][4];
+    f64 a22[4][4];
+
+    // Load A11 and A21 from first 4 columns.
+    for (u64 c = 0; c < 4; ++c) {
+        u64 base = c << 3; // c * 8
+        a11[0][c] = P[base + 0];
+        a11[1][c] = P[base + 1];
+        a11[2][c] = P[base + 2];
+        a11[3][c] = P[base + 3];
+        a21[0][c] = P[base + 4];
+        a21[1][c] = P[base + 5];
+        a21[2][c] = P[base + 6];
+        a21[3][c] = P[base + 7];
+    }
+
+    // Load A22 from columns 4..7, rows 4..7.
+    for (u64 c = 0; c < 4; ++c) {
+        u64 base = (c + 4) << 3; // (c+4) * 8
+        a22[0][c] = P[base + 4];
+        a22[1][c] = P[base + 5];
+        a22[2][c] = P[base + 6];
+        a22[3][c] = P[base + 7];
+    }
+
+    // 1) Cholesky on A11 -> L11 (inverse diagonal stored on diag).
+    for (u64 j = 0; j < 4; ++j) {
+        for (u64 k = 0; k < j; ++k) {
+            f64 ljk = a11[j][k];
+            for (u64 i = j; i < 4; ++i) a11[i][j] -= a11[i][k] * ljk;
+        }
+        f64 invd = 1.0 / sqrt(a11[j][j]);
+        a11[j][j] = invd;
+        for (u64 i = j + 1; i < 4; ++i) a11[i][j] *= invd;
+    }
+
+    // 2) TRSM: L21 = A21 * L11^{-T}.
+    for (u64 j = 0; j < 4; ++j) {
+        for (u64 k = 0; k < j; ++k) {
+            f64 ljk = a11[j][k];
+            for (u64 i = 0; i < 4; ++i) a21[i][j] -= a21[i][k] * ljk;
+        }
+        f64 invd = a11[j][j];
+        for (u64 i = 0; i < 4; ++i) a21[i][j] *= invd;
+    }
+
+    // 3) Schur complement: A22 -= L21 * L21^T (lower triangle only).
+    for (u64 j = 0; j < 4; ++j) {
+        for (u64 i = j; i < 4; ++i) {
+            f64 v = a22[i][j];
+            v -= a21[i][0] * a21[j][0];
+            v -= a21[i][1] * a21[j][1];
+            v -= a21[i][2] * a21[j][2];
+            v -= a21[i][3] * a21[j][3];
+            a22[i][j] = v;
+        }
+    }
+
+    // 4) Cholesky on updated A22 -> L22 (inverse diagonal stored on diag).
+    for (u64 j = 0; j < 4; ++j) {
+        for (u64 k = 0; k < j; ++k) {
+            f64 ljk = a22[j][k];
+            for (u64 i = j; i < 4; ++i) a22[i][j] -= a22[i][k] * ljk;
+        }
+        f64 invd = 1.0 / sqrt(a22[j][j]);
+        a22[j][j] = invd;
+        for (u64 i = j + 1; i < 4; ++i) a22[i][j] *= invd;
+    }
+
+    // Store [L11; L21] into columns 0..3.
+    for (u64 c = 0; c < 4; ++c) {
+        u64 base = c << 3;
+        L[base + 0] = (0 >= c) ? a11[0][c] : 0.0;
+        L[base + 1] = (1 >= c) ? a11[1][c] : 0.0;
+        L[base + 2] = (2 >= c) ? a11[2][c] : 0.0;
+        L[base + 3] = (3 >= c) ? a11[3][c] : 0.0;
+        L[base + 4] = a21[0][c];
+        L[base + 5] = a21[1][c];
+        L[base + 6] = a21[2][c];
+        L[base + 7] = a21[3][c];
+    }
+
+    // Store L22 into columns 4..7. Top half is structurally zero.
+    for (u64 c = 0; c < 4; ++c) {
+        u64 base = (c + 4) << 3;
+        L[base + 0] = 0.0;
+        L[base + 1] = 0.0;
+        L[base + 2] = 0.0;
+        L[base + 3] = 0.0;
+        L[base + 4] = (0 >= c) ? a22[0][c] : 0.0;
+        L[base + 5] = (1 >= c) ? a22[1][c] : 0.0;
+        L[base + 6] = (2 >= c) ? a22[2][c] : 0.0;
+        L[base + 7] = (3 >= c) ? a22[3][c] : 0.0;
+    }
+}
