@@ -1150,6 +1150,52 @@ static void test_syrk() {
     report("syrk_nt_16x4_th16", equal_within_tol(ref_pos, dst_pos, nn) == -1);
 
     mempool_free(&pool);
+
+#if defined(__aarch64__) || defined(__arm64__)
+    cout << "=== d_syrk/d_synrk correctness ===\n";
+    const u64 nd = 64;
+    const u64 kd = 64;
+    const u64 nnd = nd * nd;
+    const u64 nkd = nd * kd;
+
+    mempool pool_d;
+    mempool_init(&pool_d, (nnd * 5 + nkd * 2) * sizeof(f64) + 8 * 64, 1);
+
+    f64* Ad = (f64*) mempool_alloc_64B_aligned(&pool_d, nkd * sizeof(f64));
+    f64* Bd = (f64*) mempool_alloc_64B_aligned(&pool_d, nnd * sizeof(f64));
+    f64* Ad_neg = (f64*) mempool_alloc_64B_aligned(&pool_d, nkd * sizeof(f64));
+    f64* dstd_neg = (f64*) mempool_alloc_64B_aligned(&pool_d, nnd * sizeof(f64));
+    f64* dstd_pos = (f64*) mempool_alloc_64B_aligned(&pool_d, nnd * sizeof(f64));
+    f64* refd_neg = (f64*) mempool_alloc_64B_aligned(&pool_d, nnd * sizeof(f64));
+    f64* refd_pos = (f64*) mempool_alloc_64B_aligned(&pool_d, nnd * sizeof(f64));
+
+    for (u64 i = 0; i < nd; ++i) {
+        for (u64 j = 0; j < kd; ++j) {
+            Ad[to_tiled_idx(8, kd, i, j)] = ((f64) ((i * 131 + j * 17) & 255) / 255.0) - 0.5;
+        }
+    }
+
+    for (u64 i = 0; i < nd; ++i) {
+        for (u64 j = i; j < nd; ++j) {
+            f64 v = ((f64) (((i + 3) * 97 + (j + 5) * 57) & 255) / 255.0) - 0.5;
+            Bd[to_tiled_idx(8, nd, i, j)] = v;
+            Bd[to_tiled_idx(8, nd, j, i)] = v;
+        }
+    }
+
+    d_memcpy(Ad_neg, Ad, nkd);
+    d_scalar_multiply(Ad_neg, -1.0, nkd);
+
+    d_fma_mm_nt_baseline(refd_neg, Bd, Ad, Ad_neg, nd, nd, kd, 8);
+    d_synrk_nt_8x4_th8(dstd_neg, Bd, Ad, nd, kd);
+    report("d_synrk_nt_8x4_th8", equal_within_tol_d(refd_neg, dstd_neg, nnd) == -1);
+
+    d_fma_mm_nt_baseline(refd_pos, Bd, Ad, Ad, nd, nd, kd, 8);
+    d_syrk_nt_8x4_th8(dstd_pos, Bd, Ad, nd, kd);
+    report("d_syrk_nt_8x4_th8", equal_within_tol_d(refd_pos, dstd_pos, nnd) == -1);
+
+    mempool_free(&pool_d);
+#endif
 }
 
 static void trmm_right_lower_baseline_th16(f32* dst, f32* A, f32* L, u64 n, u64 k) {

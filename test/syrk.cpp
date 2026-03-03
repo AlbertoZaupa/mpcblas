@@ -41,9 +41,8 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    cout << "=== SYRK/SYNRK benchmark (TH=16 tiled) ===\n";
-    cout << "Computing both C = B - A*A' and C = B + A*A' with n=" << n
-         << ", k=" << k << ", nreps=" << nreps << "\n\n";
+    cout << "=== SYRK/SYNRK benchmark ===\n";
+    cout << "n=" << n << ", k=" << k << ", nreps=" << nreps << "\n\n";
 
     u64 nn = n * n;
     u64 nk = n * k;
@@ -144,7 +143,7 @@ int main(int argc, char** argv) {
     f64 mm_pos_ns = chrono::duration<f64, nano>(t7 - t6).count() / nreps;
 
     u64 nfmas = n * n * k;
-    cout << "\nResults:\n";
+    cout << "\nResults (fp32, th16):\n";
     cout << "  s_synrk_nt_16x4_th16 (B - A*A'): " << synrk_ns / 1e3
          << " us, " << (nfmas / synrk_ns) << " Gfma/s\n";
     cout << "  s_syrk_nt_16x4_th16  (B + A*A'): " << syrk_ns / 1e3
@@ -156,5 +155,117 @@ int main(int argc, char** argv) {
          << " us, " << (nfmas / mm_pos_ns) << " Gfma/s\n";
 
     mempool_free(&pool);
+
+#if defined(__aarch64__) || defined(__arm64__)
+    if ((n % 8) != 0) {
+        cerr << "\nSkipping fp64 kernels: n must be a multiple of 8, got " << n << "\n";
+        return 0;
+    }
+
+    mempool pool_d;
+    mempool_init(&pool_d, (nn * 9 + nk * 2) * sizeof(f64), 1);
+
+    f64* A_d       = (f64*)mempool_alloc_64B_aligned(&pool_d, nk * sizeof(f64));
+    f64* B_d       = (f64*)mempool_alloc_64B_aligned(&pool_d, nn * sizeof(f64));
+    f64* A_d_neg   = (f64*)mempool_alloc_64B_aligned(&pool_d, nk * sizeof(f64));
+    f64* dst_d_neg = (f64*)mempool_alloc_64B_aligned(&pool_d, nn * sizeof(f64));
+    f64* dst_d_pos = (f64*)mempool_alloc_64B_aligned(&pool_d, nn * sizeof(f64));
+    f64* ref_d_neg = (f64*)mempool_alloc_64B_aligned(&pool_d, nn * sizeof(f64));
+    f64* ref_d_pos = (f64*)mempool_alloc_64B_aligned(&pool_d, nn * sizeof(f64));
+    f64* mm_d_neg  = (f64*)mempool_alloc_64B_aligned(&pool_d, nn * sizeof(f64));
+    f64* mm_d_pos  = (f64*)mempool_alloc_64B_aligned(&pool_d, nn * sizeof(f64));
+
+    d_zero(A_d, nk);
+    d_zero(A_d_neg, nk);
+    d_zero(B_d, nn);
+
+    for (u64 i = 0; i < n; ++i)
+        for (u64 j = 0; j < k; ++j)
+            A_d[to_tiled_idx(8, k, i, j)] = ((f64)((i * 131 + j * 17) & 255) / 255.0) - 0.5;
+
+    for (u64 i = 0; i < n; ++i) {
+        for (u64 j = i; j < n; ++j) {
+            f64 v = ((f64)(((i + 3) * 97 + (j + 5) * 57) & 255) / 255.0) - 0.5;
+            B_d[to_tiled_idx(8, n, i, j)] = v;
+            B_d[to_tiled_idx(8, n, j, i)] = v;
+        }
+    }
+
+    d_memcpy(A_d_neg, A_d, nk);
+    d_scalar_multiply(A_d_neg, -1.0, nk);
+
+    if (check_correctness) {
+        cout << "\nChecking correctness (d_synrk_nt_8x4_th8) ... ";
+        d_fma_mm_nt_baseline(ref_d_neg, B_d, A_d, A_d_neg, n, n, k, 8);
+        d_synrk_nt_8x4_th8(dst_d_neg, B_d, A_d, n, k);
+
+        i32 mismatch_idx = equal_within_tol_d(ref_d_neg, dst_d_neg, nn);
+        if (mismatch_idx >= 0) {
+            u64 row = 0, col = 0;
+            linear_tiled_idx_to_row_major(8, n, (u64)mismatch_idx, &row, &col);
+            cerr << "FAILED (d_synrk kernel)\n";
+            cerr << "  mismatch at row=" << row << " col=" << col
+                 << " got=" << dst_d_neg[mismatch_idx] << " expected=" << ref_d_neg[mismatch_idx] << "\n";
+            return 1;
+        }
+        cout << "OK\n";
+
+        cout << "Checking correctness (d_syrk_nt_8x4_th8) ... ";
+        d_fma_mm_nt_baseline(ref_d_pos, B_d, A_d, A_d, n, n, k, 8);
+        d_syrk_nt_8x4_th8(dst_d_pos, B_d, A_d, n, k);
+
+        mismatch_idx = equal_within_tol_d(ref_d_pos, dst_d_pos, nn);
+        if (mismatch_idx >= 0) {
+            u64 row = 0, col = 0;
+            linear_tiled_idx_to_row_major(8, n, (u64)mismatch_idx, &row, &col);
+            cerr << "FAILED (d_syrk kernel)\n";
+            cerr << "  mismatch at row=" << row << " col=" << col
+                 << " got=" << dst_d_pos[mismatch_idx] << " expected=" << ref_d_pos[mismatch_idx] << "\n";
+            return 1;
+        }
+        cout << "OK\n";
+    }
+
+    // Warm-up
+    d_synrk_nt_8x4_th8(dst_d_neg, B_d, A_d, n, k);
+    d_syrk_nt_8x4_th8(dst_d_pos, B_d, A_d, n, k);
+    d_fma_mm_nt_8x4_th8(mm_d_neg, B_d, A_d, A_d_neg, n, n, k);
+    d_fma_mm_nt_8x4_th8(mm_d_pos, B_d, A_d, A_d, n, n, k);
+
+    auto td0 = chrono::high_resolution_clock::now();
+    for (u64 r = 0; r < nreps; ++r) d_synrk_nt_8x4_th8(dst_d_neg, B_d, A_d, n, k);
+    auto td1 = chrono::high_resolution_clock::now();
+
+    auto td2 = chrono::high_resolution_clock::now();
+    for (u64 r = 0; r < nreps; ++r) d_syrk_nt_8x4_th8(dst_d_pos, B_d, A_d, n, k);
+    auto td3 = chrono::high_resolution_clock::now();
+
+    auto td4 = chrono::high_resolution_clock::now();
+    for (u64 r = 0; r < nreps; ++r) d_fma_mm_nt_8x4_th8(mm_d_neg, B_d, A_d, A_d_neg, n, n, k);
+    auto td5 = chrono::high_resolution_clock::now();
+
+    auto td6 = chrono::high_resolution_clock::now();
+    for (u64 r = 0; r < nreps; ++r) d_fma_mm_nt_8x4_th8(mm_d_pos, B_d, A_d, A_d, n, n, k);
+    auto td7 = chrono::high_resolution_clock::now();
+
+    f64 d_synrk_ns = chrono::duration<f64, nano>(td1 - td0).count() / nreps;
+    f64 d_syrk_ns  = chrono::duration<f64, nano>(td3 - td2).count() / nreps;
+    f64 d_mm_neg_ns = chrono::duration<f64, nano>(td5 - td4).count() / nreps;
+    f64 d_mm_pos_ns = chrono::duration<f64, nano>(td7 - td6).count() / nreps;
+
+    cout << "\nResults (fp64, th8):\n";
+    cout << "  d_synrk_nt_8x4_th8 (B - A*A'): " << d_synrk_ns / 1e3
+         << " us, " << (nfmas / d_synrk_ns) << " Gfma/s\n";
+    cout << "  d_syrk_nt_8x4_th8  (B + A*A'): " << d_syrk_ns / 1e3
+         << " us, " << (nfmas / d_syrk_ns) << " Gfma/s\n";
+    cout << "  perf ratio (d_syrk/d_synrk): " << (d_syrk_ns / d_synrk_ns) << "x\n";
+    cout << "  d_fma_mm_nt_8x4_th8 (B - A*A'): " << d_mm_neg_ns / 1e3
+         << " us, " << (nfmas / d_mm_neg_ns) << " Gfma/s\n";
+    cout << "  d_fma_mm_nt_8x4_th8 (B + A*A'): " << d_mm_pos_ns / 1e3
+         << " us, " << (nfmas / d_mm_pos_ns) << " Gfma/s\n";
+
+    mempool_free(&pool_d);
+#endif
+
     return 0;
 }
