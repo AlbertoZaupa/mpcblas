@@ -1211,6 +1211,21 @@ static void trmm_right_lower_baseline_th16(f32* dst, f32* A, f32* L, u64 n, u64 
     }
 }
 
+#if defined(__aarch64__) || defined(__arm64__)
+static void trmm_right_lower_baseline_th8(f64* dst, f64* A, f64* L, u64 n, u64 k) {
+    const u64 th = 8;
+    for (u64 i = 0; i < n; ++i) {
+        for (u64 j = 0; j < k; ++j) {
+            f64 acc = 0.0;
+            for (u64 l = j; l < k; ++l) {
+                acc += A[to_tiled_idx(th, k, i, l)] * L[to_tiled_idx(th, k, l, j)];
+            }
+            dst[to_tiled_idx(th, k, i, j)] = acc;
+        }
+    }
+}
+#endif
+
 static void test_trmm() {
     cout << "=== s_trmm correctness ===\n";
     const u64 n = 64;
@@ -1247,6 +1262,44 @@ static void test_trmm() {
     report("right_lower_16x4_th16", equal_within_tol(ref, dst, nk) == -1);
 
     mempool_free(&pool);
+
+#if defined(__aarch64__) || defined(__arm64__)
+    cout << "=== d_trmm correctness ===\n";
+    const u64 nd = 64;
+    const u64 kd = 64;
+    const u64 nkd = nd * kd;
+    const u64 kkd = kd * kd;
+
+    mempool pool_d;
+    mempool_init(&pool_d, (nkd * 3 + kkd) * sizeof(f64) + 8 * 64, 1);
+
+    f64* Ad = (f64*) mempool_alloc_64B_aligned(&pool_d, nkd * sizeof(f64));
+    f64* Ld = (f64*) mempool_alloc_64B_aligned(&pool_d, kkd * sizeof(f64));
+    f64* dstd = (f64*) mempool_alloc_64B_aligned(&pool_d, nkd * sizeof(f64));
+    f64* refd = (f64*) mempool_alloc_64B_aligned(&pool_d, nkd * sizeof(f64));
+
+    d_zero(Ad, nkd);
+    d_zero(Ld, kkd);
+
+    for (u64 i = 0; i < nd; ++i) {
+        for (u64 j = 0; j < kd; ++j) {
+            Ad[to_tiled_idx(8, kd, i, j)] = ((f64) ((i * 97 + j * 29) & 255) / 255.0) - 0.5;
+        }
+    }
+
+    for (u64 i = 0; i < kd; ++i) {
+        for (u64 j = 0; j <= i; ++j) {
+            Ld[to_tiled_idx(8, kd, i, j)] = ((f64) (((i + 5) * 131 + (j + 7) * 43) & 255) / 255.0) - 0.5;
+        }
+    }
+
+    trmm_right_lower_baseline_th8(refd, Ad, Ld, nd, kd);
+    d_trmm_right_lower_8x4_th8(dstd, Ad, Ld, nd, kd);
+
+    report("right_lower_8x4_th8", equal_within_tol_d(refd, dstd, nkd) == -1);
+
+    mempool_free(&pool_d);
+#endif
 }
 
 static void test_transpose_th16() {

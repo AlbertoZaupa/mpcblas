@@ -153,12 +153,18 @@ int main(int argc, char** argv) {
          << " us, " << (nfmas / mm_neg_ns) << " Gfma/s\n";
     cout << "  s_fma_mm_nt_16x4_th16 (B + A*A'): " << mm_pos_ns / 1e3
          << " us, " << (nfmas / mm_pos_ns) << " Gfma/s\n";
+    cout << "  speedup vs fma_mm (synrk): " << (mm_neg_ns / synrk_ns) << "x\n";
+    cout << "  speedup vs fma_mm (syrk):  " << (mm_pos_ns / syrk_ns) << "x\n";
 
     mempool_free(&pool);
 
 #if defined(__aarch64__) || defined(__arm64__)
     if ((n % 8) != 0) {
         cerr << "\nSkipping fp64 kernels: n must be a multiple of 8, got " << n << "\n";
+        return 0;
+    }
+    if ((k % 8) != 0) {
+        cerr << "\nSkipping fp64 kernels: k must be a multiple of 8, got " << k << "\n";
         return 0;
     }
 
@@ -224,6 +230,59 @@ int main(int argc, char** argv) {
             return 1;
         }
         cout << "OK\n";
+
+        // Additional regression case with k != n.
+        cout << "Checking correctness (d_syrk/d_synrk regression n=32 k=64) ... ";
+        const u64 n_chk = 32;
+        const u64 k_chk = 64;
+        const u64 nn_chk = n_chk * n_chk;
+        const u64 nk_chk = n_chk * k_chk;
+
+        mempool pool_chk;
+        mempool_init(&pool_chk, (nn_chk * 5 + nk_chk * 2) * sizeof(f64), 1);
+
+        f64* A_chk = (f64*)mempool_alloc_64B_aligned(&pool_chk, nk_chk * sizeof(f64));
+        f64* B_chk = (f64*)mempool_alloc_64B_aligned(&pool_chk, nn_chk * sizeof(f64));
+        f64* A_chk_neg = (f64*)mempool_alloc_64B_aligned(&pool_chk, nk_chk * sizeof(f64));
+        f64* dst_chk_neg = (f64*)mempool_alloc_64B_aligned(&pool_chk, nn_chk * sizeof(f64));
+        f64* dst_chk_pos = (f64*)mempool_alloc_64B_aligned(&pool_chk, nn_chk * sizeof(f64));
+        f64* ref_chk_neg = (f64*)mempool_alloc_64B_aligned(&pool_chk, nn_chk * sizeof(f64));
+        f64* ref_chk_pos = (f64*)mempool_alloc_64B_aligned(&pool_chk, nn_chk * sizeof(f64));
+
+        d_zero(A_chk, nk_chk);
+        d_zero(B_chk, nn_chk);
+        for (u64 i = 0; i < n_chk; ++i) {
+            for (u64 j = 0; j < k_chk; ++j) {
+                A_chk[to_tiled_idx(8, k_chk, i, j)] = ((f64)((i * 41 + j * 19) & 255) / 255.0) - 0.5;
+            }
+        }
+        for (u64 i = 0; i < n_chk; ++i) {
+            for (u64 j = i; j < n_chk; ++j) {
+                f64 v = ((f64)(((i + 11) * 61 + (j + 7) * 23) & 255) / 255.0) - 0.5;
+                B_chk[to_tiled_idx(8, n_chk, i, j)] = v;
+                B_chk[to_tiled_idx(8, n_chk, j, i)] = v;
+            }
+        }
+
+        d_memcpy(A_chk_neg, A_chk, nk_chk);
+        d_scalar_multiply(A_chk_neg, -1.0, nk_chk);
+
+        d_fma_mm_nt_baseline(ref_chk_neg, B_chk, A_chk, A_chk_neg, n_chk, n_chk, k_chk, 8);
+        d_synrk_nt_8x4_th8(dst_chk_neg, B_chk, A_chk, n_chk, k_chk);
+        i32 mismatch_chk = equal_within_tol_d(ref_chk_neg, dst_chk_neg, nn_chk);
+
+        if (mismatch_chk < 0) {
+            d_fma_mm_nt_baseline(ref_chk_pos, B_chk, A_chk, A_chk, n_chk, n_chk, k_chk, 8);
+            d_syrk_nt_8x4_th8(dst_chk_pos, B_chk, A_chk, n_chk, k_chk);
+            mismatch_chk = equal_within_tol_d(ref_chk_pos, dst_chk_pos, nn_chk);
+        }
+
+        mempool_free(&pool_chk);
+        if (mismatch_chk >= 0) {
+            cerr << "FAILED (fp64 regression case)\n";
+            return 1;
+        }
+        cout << "OK\n";
     }
 
     // Warm-up
@@ -263,6 +322,8 @@ int main(int argc, char** argv) {
          << " us, " << (nfmas / d_mm_neg_ns) << " Gfma/s\n";
     cout << "  d_fma_mm_nt_8x4_th8 (B + A*A'): " << d_mm_pos_ns / 1e3
          << " us, " << (nfmas / d_mm_pos_ns) << " Gfma/s\n";
+    cout << "  speedup vs d_fma_mm (synrk): " << (d_mm_neg_ns / d_synrk_ns) << "x\n";
+    cout << "  speedup vs d_fma_mm (syrk):  " << (d_mm_pos_ns / d_syrk_ns) << "x\n";
 
     mempool_free(&pool_d);
 #endif

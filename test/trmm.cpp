@@ -31,6 +31,21 @@ static void trmm_right_lower_baseline_th16(f32* dst, f32* A, f32* L, u64 n, u64 
     }
 }
 
+#if defined(__aarch64__) || defined(__arm64__)
+static void trmm_right_lower_baseline_th8(f64* dst, f64* A, f64* L, u64 n, u64 k) {
+    const u64 th = 8;
+    for (u64 i = 0; i < n; ++i) {
+        for (u64 j = 0; j < k; ++j) {
+            f64 acc = 0.0;
+            for (u64 l = j; l < k; ++l) {
+                acc += A[to_tiled_idx(th, k, i, l)] * L[to_tiled_idx(th, k, l, j)];
+            }
+            dst[to_tiled_idx(th, k, i, j)] = acc;
+        }
+    }
+}
+#endif
+
 int main(int argc, char** argv) {
     u64 n = 32;
     u64 k = 32;
@@ -149,5 +164,84 @@ int main(int argc, char** argv) {
     cout << "  time ratio (fma_mm / trmm): " << (mm_ns / trmm_ns) << "x\n";
 
     mempool_free(&pool);
+
+#if defined(__aarch64__) || defined(__arm64__)
+    if ((n % 8) != 0 || (k % 8) != 0) {
+        cerr << "\nSkipping fp64 TRMM: n and k must be multiples of 8.\n";
+        return 0;
+    }
+
+    cout << "\n=== TRMM right-lower benchmark (TH=8 tiled, fp64) ===\n";
+    cout << "Computing dst = A*L with n=" << n << ", k=" << k << ", nreps=" << nreps << "\n\n";
+
+    mempool pool_d;
+    mempool_init(&pool_d, (nk * 6 + kk * 2) * sizeof(f64), 1);
+
+    f64* A_d      = (f64*)mempool_alloc_64B_aligned(&pool_d, nk * sizeof(f64));
+    f64* L_d      = (f64*)mempool_alloc_64B_aligned(&pool_d, kk * sizeof(f64));
+    f64* dst_d    = (f64*)mempool_alloc_64B_aligned(&pool_d, nk * sizeof(f64));
+    f64* ref_d    = (f64*)mempool_alloc_64B_aligned(&pool_d, nk * sizeof(f64));
+    f64* mm_dst_d = (f64*)mempool_alloc_64B_aligned(&pool_d, nk * sizeof(f64));
+    f64* mm_C_d   = (f64*)mempool_alloc_64B_aligned(&pool_d, nk * sizeof(f64));
+
+    d_zero(A_d, nk);
+    d_zero(L_d, kk);
+    d_zero(mm_C_d, nk);
+
+    for (u64 i = 0; i < n; ++i) {
+        for (u64 j = 0; j < k; ++j) {
+            A_d[to_tiled_idx(8, k, i, j)] = ((f64)((i * 97 + j * 29) & 255) / 255.0) - 0.5;
+        }
+    }
+
+    for (u64 i = 0; i < k; ++i) {
+        for (u64 j = 0; j <= i; ++j) {
+            L_d[to_tiled_idx(8, k, i, j)] = ((f64)(((i + 5) * 131 + (j + 7) * 43) & 255) / 255.0) - 0.5;
+        }
+    }
+
+    if (check_correctness) {
+        cout << "Checking correctness (fp64) ... ";
+        trmm_right_lower_baseline_th8(ref_d, A_d, L_d, n, k);
+        d_trmm_right_lower_8x4_th8(dst_d, A_d, L_d, n, k);
+
+        i32 mismatch_idx = equal_within_tol_d(ref_d, dst_d, nk);
+        if (mismatch_idx >= 0) {
+            u64 row = 0, col = 0;
+            linear_tiled_idx_to_row_major(8, k, (u64)mismatch_idx, &row, &col);
+            cerr << "FAILED (d_trmm kernel)\n";
+            cerr << "  mismatch at row=" << row << " col=" << col
+                 << " got=" << dst_d[mismatch_idx] << " expected=" << ref_d[mismatch_idx] << "\n";
+            return 1;
+        }
+        cout << "OK\n";
+    } else {
+        cout << "Skipping fp64 correctness check.\n";
+    }
+
+    d_trmm_right_lower_8x4_th8(dst_d, A_d, L_d, n, k);
+    d_fma_mm_nt_8x4_th8(mm_dst_d, mm_C_d, A_d, L_d, n, k, k);
+
+    auto td0 = chrono::high_resolution_clock::now();
+    for (u64 r = 0; r < nreps; ++r) d_trmm_right_lower_8x4_th8(dst_d, A_d, L_d, n, k);
+    auto td1 = chrono::high_resolution_clock::now();
+
+    auto td2 = chrono::high_resolution_clock::now();
+    for (u64 r = 0; r < nreps; ++r) d_fma_mm_nt_8x4_th8(mm_dst_d, mm_C_d, A_d, L_d, n, k, k);
+    auto td3 = chrono::high_resolution_clock::now();
+
+    f64 d_trmm_ns = chrono::duration<f64, nano>(td1 - td0).count() / nreps;
+    f64 d_mm_ns = chrono::duration<f64, nano>(td3 - td2).count() / nreps;
+
+    cout << "\nResults:\n";
+    cout << "  d_trmm_right_lower_8x4_th8: " << d_trmm_ns / 1e3 << " us, "
+         << (trmm_fmas / d_trmm_ns) << " Gfma/s\n";
+    cout << "  d_fma_mm_nt_8x4_th8:        " << d_mm_ns / 1e3 << " us, "
+         << (mm_fmas / d_mm_ns) << " Gfma/s\n";
+    cout << "  time ratio (d_fma_mm / d_trmm): " << (d_mm_ns / d_trmm_ns) << "x\n";
+
+    mempool_free(&pool_d);
+#endif
+
     return 0;
 }
