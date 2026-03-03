@@ -622,6 +622,60 @@ static void test_fma_mv() {
     }
 }
 
+#if defined(__aarch64__) || defined(__arm64__)
+struct d_fma_mv_case {
+    const char* name;
+    void (*kernel)(f64*, f64*, f64*, f64*, u64, u64);
+    bool transpose;
+    u64 th;
+    u64 rows;
+    u64 cols;
+};
+
+static void test_d_fma_mv() {
+    cout << "=== d_fma_mv correctness ===\n";
+
+    d_fma_mv_case cases[] = {
+        {"d_t_th8", d_fma_mv_t_th8, true, 8, 64, 64},
+        {"d_n_th8_c4", d_fma_mv_n_th8_c4, false, 8, 64, 64},
+    };
+
+    for (u64 ci = 0; ci < sizeof(cases) / sizeof(cases[0]); ci++) {
+        const d_fma_mv_case& tc = cases[ci];
+
+        u64 max_dim = (tc.rows > tc.cols) ? tc.rows : tc.cols;
+        u64 pool_elems = tc.rows * tc.cols + 6 * max_dim;
+        u64 pool_bytes = pool_elems * sizeof(f64) + 8 * 64;
+
+        mempool pool;
+        mempool_init(&pool, pool_bytes, 1);
+
+        f64* dst = (f64*) mempool_alloc_64B_aligned(&pool, max_dim * sizeof(f64));
+        f64* y = (f64*) mempool_alloc_64B_aligned(&pool, max_dim * sizeof(f64));
+        f64* A = (f64*) mempool_alloc_64B_aligned(&pool, tc.rows * tc.cols * sizeof(f64));
+        f64* x = (f64*) mempool_alloc_64B_aligned(&pool, max_dim * sizeof(f64));
+        f64* ref = (f64*) mempool_alloc_64B_aligned(&pool, max_dim * sizeof(f64));
+
+        for (u64 i = 0; i < tc.rows * tc.cols; i++) A[i] = (f64) rand() / RAND_MAX - 0.5;
+        for (u64 i = 0; i < max_dim; i++) {
+            y[i] = (f64) rand() / RAND_MAX - 0.5;
+            x[i] = (f64) rand() / RAND_MAX - 0.5;
+            dst[i] = 0.0;
+            ref[i] = 0.0;
+        }
+
+        tc.kernel(dst, y, A, x, tc.rows, tc.cols);
+        if (tc.transpose) d_fma_mv_t_baseline(ref, y, A, x, tc.rows, tc.cols, tc.th);
+        else d_fma_mv_n_baseline(ref, y, A, x, tc.rows, tc.cols, tc.th);
+
+        u64 res_dim = tc.transpose ? tc.cols : tc.rows;
+        report(tc.name, equal_within_tol_d(dst, ref, res_dim) == -1);
+
+        mempool_free(&pool);
+    }
+}
+#endif
+
 static void test_fma_mm() {
     cout << "=== s_fma_mm correctness ===\n";
 
@@ -1463,6 +1517,10 @@ int main() {
 
     test_fma_mv();
     cout << "\n";
+#if defined(__aarch64__) || defined(__arm64__)
+    test_d_fma_mv();
+    cout << "\n";
+#endif
     test_fma_mm();
     cout << "\n";
 #if defined(__aarch64__) || defined(__arm64__)

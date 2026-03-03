@@ -10,6 +10,8 @@ void s_cholesky_reference(f32* L, f32* P, u64 n, u64 th);
 void d_cholesky_reference(f64* L, f64* P, u64 n, u64 th);
 void s_fma_mv_t_baseline(f32* dst, f32* y, f32* A, f32* x, u64 rows, u64 cols, u64 tile_height);
 void s_fma_mv_n_baseline(f32* dst, f32* y, f32* A, f32* x, u64 rows, u64 cols, u64 tile_height);
+void d_fma_mv_t_baseline(f64* dst, f64* y, f64* A, f64* x, u64 rows, u64 cols, u64 tile_height);
+void d_fma_mv_n_baseline(f64* dst, f64* y, f64* A, f64* x, u64 rows, u64 cols, u64 tile_height);
 void s_spdinv_UUt_reference(f32* dst, f32* U, u64 n, u64 th);
 void s_spdinv_reference(f32* dst, f32* P, f32* tmp, u64 n, u64 th);
 void d_spdinv_UUt_reference(f64* dst, f64* U, u64 n, u64 th);
