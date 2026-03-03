@@ -19,6 +19,11 @@ static void build_reference_identity(f32* dst, u64 n, u64 th) {
     for (u64 i = 0; i < n; i++) dst[to_tiled_idx(th, n, i, i)] = 1.0f;
 }
 
+static void build_reference_identity_d(f64* dst, u64 n, u64 th) {
+    memset(dst, 0, n * n * sizeof(f64));
+    for (u64 i = 0; i < n; i++) dst[to_tiled_idx(th, n, i, i)] = 1.0;
+}
+
 static void test_identity_th8() {
     cout << "=== s_materialize_identity_th8 ===\n";
     u64 sizes[] = {8, 16, 32, 64};
@@ -283,6 +288,279 @@ static void test_patch_chol_diag_th16() {
         mempool_free(&pool);
     }
 }
+
+#if defined(__aarch64__) || defined(__arm64__)
+static void test_d_identity_th8() {
+    cout << "=== d_materialize_identity_th8 ===\n";
+    u64 sizes[] = {8, 16, 32, 64};
+
+    for (u64 si = 0; si < sizeof(sizes) / sizeof(sizes[0]); si++) {
+        u64 n = sizes[si];
+        u64 nbytes = n * n * sizeof(f64);
+
+        mempool pool;
+        mempool_init(&pool, 2 * nbytes + 8 * 64, 1);
+
+        f64* got = (f64*) mempool_alloc_64B_aligned(&pool, nbytes);
+        f64* ref = (f64*) mempool_alloc_64B_aligned(&pool, nbytes);
+
+        memset(got, 0xCC, nbytes);
+        d_materialize_identity_th8(got, n);
+        build_reference_identity_d(ref, n, 8);
+
+        char label[64];
+        snprintf(label, sizeof(label), "n=%3lu", (unsigned long) n);
+        report(label, equal_within_tol_d(got, ref, n * n) == -1);
+
+        mempool_free(&pool);
+    }
+}
+
+static void test_d_add() {
+    cout << "=== d_add ===\n";
+    u64 sizes[] = {1, 7, 16, 64, 128, 256};
+
+    for (u64 si = 0; si < sizeof(sizes) / sizeof(sizes[0]); si++) {
+        u64 n = sizes[si];
+        u64 nbytes = n * sizeof(f64);
+
+        mempool pool;
+        mempool_init(&pool, 4 * nbytes + 8 * 64, 1);
+
+        f64* x = (f64*) mempool_alloc_64B_aligned(&pool, nbytes);
+        f64* y = (f64*) mempool_alloc_64B_aligned(&pool, nbytes);
+        f64* x_ref = (f64*) mempool_alloc_64B_aligned(&pool, nbytes);
+
+        for (u64 i = 0; i < n; i++) {
+            x[i] = (f64) rand() / RAND_MAX;
+            y[i] = (f64) rand() / RAND_MAX;
+            x_ref[i] = x[i] + y[i];
+        }
+
+        d_add(x, y, n);
+
+        char label[64];
+        snprintf(label, sizeof(label), "n=%3lu", (unsigned long) n);
+        report(label, equal_within_tol_d(x, x_ref, n) == -1);
+
+        mempool_free(&pool);
+    }
+}
+
+static void test_d_axpy() {
+    cout << "=== d_axpy ===\n";
+    u64 sizes[] = {1, 7, 16, 64, 128, 256};
+    const f64 a = 1.75;
+    const f64 b = -0.5;
+
+    for (u64 si = 0; si < sizeof(sizes) / sizeof(sizes[0]); si++) {
+        u64 n = sizes[si];
+        u64 nbytes = n * sizeof(f64);
+
+        mempool pool;
+        mempool_init(&pool, 4 * nbytes + 8 * 64, 1);
+
+        f64* x = (f64*) mempool_alloc_64B_aligned(&pool, nbytes);
+        f64* y = (f64*) mempool_alloc_64B_aligned(&pool, nbytes);
+        f64* y_ref = (f64*) mempool_alloc_64B_aligned(&pool, nbytes);
+
+        for (u64 i = 0; i < n; i++) {
+            x[i] = (f64) rand() / RAND_MAX;
+            y[i] = (f64) rand() / RAND_MAX;
+            y_ref[i] = a * x[i] + b * y[i];
+        }
+
+        d_axpy(x, y, a, b, n);
+
+        char label[64];
+        snprintf(label, sizeof(label), "n=%3lu", (unsigned long) n);
+        report(label, equal_within_tol_d(y, y_ref, n) == -1);
+
+        mempool_free(&pool);
+    }
+}
+
+static void test_d_memcpy() {
+    cout << "=== d_memcpy ===\n";
+    u64 sizes[] = {1, 7, 16, 31, 64, 128, 1024};
+
+    for (u64 si = 0; si < sizeof(sizes) / sizeof(sizes[0]); si++) {
+        u64 n = sizes[si];
+        u64 nbytes = n * sizeof(f64);
+
+        mempool pool;
+        mempool_init(&pool, 4 * nbytes + 8 * 64, 1);
+
+        f64* src = (f64*) mempool_alloc_64B_aligned(&pool, nbytes);
+        f64* dst = (f64*) mempool_alloc_64B_aligned(&pool, nbytes);
+        f64* src_copy = (f64*) mempool_alloc_64B_aligned(&pool, nbytes);
+        f64* ref = (f64*) mempool_alloc_64B_aligned(&pool, nbytes);
+
+        for (u64 i = 0; i < n; i++) src[i] = (f64) rand() / RAND_MAX;
+
+        memcpy(src_copy, src, nbytes);
+        memcpy(ref, src, nbytes);
+        memset(dst, 0xCC, nbytes);
+
+        d_memcpy(dst, src, n);
+
+        char label_dst[64];
+        snprintf(label_dst, sizeof(label_dst), "dst n=%4lu", (unsigned long) n);
+        report(label_dst, equal_within_tol_d(dst, ref, n) == -1);
+
+        char label_src[64];
+        snprintf(label_src, sizeof(label_src), "src n=%4lu", (unsigned long) n);
+        report(label_src, equal_within_tol_d(src, src_copy, n) == -1);
+
+        mempool_free(&pool);
+    }
+}
+
+static void test_d_zero() {
+    cout << "=== d_zero ===\n";
+    u64 sizes[] = {1, 7, 16, 31, 64, 128, 1024};
+
+    for (u64 si = 0; si < sizeof(sizes) / sizeof(sizes[0]); si++) {
+        u64 n = sizes[si];
+        u64 nbytes = n * sizeof(f64);
+
+        mempool pool;
+        mempool_init(&pool, nbytes + 8 * 64, 1);
+
+        f64* dst = (f64*) mempool_alloc_64B_aligned(&pool, nbytes);
+        for (u64 i = 0; i < n; i++) dst[i] = (f64) rand() / RAND_MAX;
+
+        d_zero(dst, n);
+
+        bool ok = true;
+        for (u64 i = 0; i < n; ++i) {
+            if (dst[i] != 0.0) {
+                ok = false;
+                break;
+            }
+        }
+
+        char label[64];
+        snprintf(label, sizeof(label), "n=%4lu", (unsigned long) n);
+        report(label, ok);
+
+        mempool_free(&pool);
+    }
+}
+
+static void test_d_scalar_multiply() {
+    cout << "=== d_scalar_multiply ===\n";
+    u64 sizes[] = {1, 7, 16, 31, 64, 128, 256, 1024};
+    f64 scalars[] = {0.0, 1.0, -1.5, 2.25};
+
+    for (u64 si = 0; si < sizeof(sizes) / sizeof(sizes[0]); si++) {
+        for (u64 ai = 0; ai < sizeof(scalars) / sizeof(scalars[0]); ai++) {
+            u64 n = sizes[si];
+            f64 a = scalars[ai];
+            u64 nbytes = n * sizeof(f64);
+
+            mempool pool;
+            mempool_init(&pool, 3 * nbytes + 8 * 64, 1);
+
+            f64* dst = (f64*) mempool_alloc_64B_aligned(&pool, nbytes);
+            f64* ref = (f64*) mempool_alloc_64B_aligned(&pool, nbytes);
+
+            for (u64 i = 0; i < n; i++) {
+                dst[i] = (f64) rand() / RAND_MAX;
+                ref[i] = dst[i] * a;
+            }
+
+            d_scalar_multiply(dst, a, n);
+
+            char label[96];
+            snprintf(label, sizeof(label), "n=%4lu a=% .2f", (unsigned long) n, a);
+            report(label, equal_within_tol_d(dst, ref, n) == -1);
+
+            mempool_free(&pool);
+        }
+    }
+}
+
+static void test_d_patch_chol_diag_th8() {
+    cout << "=== d_patch_chol_diag_th8 ===\n";
+    const u64 th = 8;
+    u64 sizes[] = {8, 16, 32, 64};
+
+    for (u64 si = 0; si < sizeof(sizes) / sizeof(sizes[0]); si++) {
+        u64 n = sizes[si];
+        u64 nn = n * n;
+        u64 nbytes = nn * sizeof(f64);
+
+        mempool pool;
+        mempool_init(&pool, 3 * nbytes + 8 * 64, 1);
+
+        f64* L = (f64*) mempool_alloc_64B_aligned(&pool, nbytes);
+        f64* ref = (f64*) mempool_alloc_64B_aligned(&pool, nbytes);
+
+        for (u64 i = 0; i < nn; i++) {
+            f64 v = ((f64) rand() / RAND_MAX) - 0.5;
+            L[i] = v;
+            ref[i] = v;
+        }
+
+        for (u64 i = 0; i < n; i++) {
+            u64 idx = to_tiled_idx(th, n, i, i);
+            f64 diag = 0.5 + (f64) rand() / RAND_MAX;
+            L[idx] = 1.0 / diag;
+            ref[idx] = diag;
+        }
+
+        d_patch_chol_diag_th8(L, n);
+
+        char label[64];
+        snprintf(label, sizeof(label), "n=%3lu", (unsigned long) n);
+        report(label, equal_within_tol_d(L, ref, nn) == -1);
+
+        mempool_free(&pool);
+    }
+}
+
+static void test_d_transpose_th8() {
+    cout << "=== d_transpose_th8 ===\n";
+    const u64 th = 8;
+
+    struct case_t {
+        u64 n;
+        u64 m;
+    };
+    case_t cases[] = {{64, 64}, {64, 96}, {96, 64}};
+
+    for (u64 ci = 0; ci < sizeof(cases) / sizeof(cases[0]); ci++) {
+        u64 n = cases[ci].n;
+        u64 m = cases[ci].m;
+        u64 src_elems = n * m;
+        u64 dst_elems = m * n;
+
+        mempool pool;
+        mempool_init(&pool, (src_elems + 2 * dst_elems) * sizeof(f64) + 8 * 64, 1);
+
+        f64* src = (f64*) mempool_alloc_64B_aligned(&pool, src_elems * sizeof(f64));
+        f64* dst = (f64*) mempool_alloc_64B_aligned(&pool, dst_elems * sizeof(f64));
+        f64* ref = (f64*) mempool_alloc_64B_aligned(&pool, dst_elems * sizeof(f64));
+
+        for (u64 i = 0; i < src_elems; i++) src[i] = (f64) rand() / RAND_MAX - 0.5;
+
+        memset(ref, 0, dst_elems * sizeof(f64));
+        memset(dst, 0, dst_elems * sizeof(f64));
+        for (u64 i = 0; i < n; i++)
+            for (u64 j = 0; j < m; j++)
+                ref[to_tiled_idx(th, n, j, i)] = src[to_tiled_idx(th, m, i, j)];
+
+        d_transpose_th8(dst, src, n, m);
+
+        char label[64];
+        snprintf(label, sizeof(label), "n=%3lu m=%3lu", (unsigned long) n, (unsigned long) m);
+        report(label, equal_within_tol_d(ref, dst, dst_elems) == -1);
+
+        mempool_free(&pool);
+    }
+}
+#endif
 
 struct fma_mv_case {
     const char* name;
@@ -922,6 +1200,24 @@ int main() {
     cout << "\n";
     test_patch_chol_diag_th16();
     cout << "\n";
+#if defined(__aarch64__) || defined(__arm64__)
+    test_d_identity_th8();
+    cout << "\n";
+    test_d_add();
+    cout << "\n";
+    test_d_axpy();
+    cout << "\n";
+    test_d_memcpy();
+    cout << "\n";
+    test_d_zero();
+    cout << "\n";
+    test_d_scalar_multiply();
+    cout << "\n";
+    test_d_patch_chol_diag_th8();
+    cout << "\n";
+    test_d_transpose_th8();
+    cout << "\n";
+#endif
 
     test_fma_mv();
     cout << "\n";
