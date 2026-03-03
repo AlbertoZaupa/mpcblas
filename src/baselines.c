@@ -212,6 +212,19 @@ void s_spdinv_UUt_reference(f32* dst, f32* U, u64 n, u64 th) {
     }
 }
 
+void d_spdinv_UUt_reference(f64* dst, f64* U, u64 n, u64 th) {
+    for (u64 i = 0; i < n; i++) {
+        for (u64 j = 0; j < n; j++) {
+            f64 sum = 0.0;
+            u64 kmin = (i > j) ? i : j;
+            for (u64 k = kmin; k < n; k++) {
+                sum += U[to_tiled_idx(th, n, i, k)] * U[to_tiled_idx(th, n, j, k)];
+            }
+            dst[to_tiled_idx(th, n, i, j)] = sum;
+        }
+    }
+}
+
 // Reference implementation of the full spdinv routine.
 // Computes dst = P^{-1} where P is symmetric positive definite.
 // Uses scratch buffer (tmp) which must be n*n floats, 64-byte aligned.
@@ -237,6 +250,21 @@ void s_spdinv_reference(f32* dst, f32* P, f32* tmp, u64 n, u64 th) {
 
     // Step 3: dst = X * X' = P^{-1}
     s_spdinv_UUt_reference(dst, P, n, th);
+}
+
+void d_spdinv_reference(f64* dst, f64* P, f64* tmp, u64 n, u64 th) {
+    u64 nn = n * n;
+
+    for (u64 i = 0; i < nn; ++i) dst[i] = 0.0;
+    d_cholesky_reference(dst, P, n, th);
+
+    for (u64 i = 0; i < nn; ++i) tmp[i] = 0.0;
+    for (u64 i = 0; i < n; i++) {
+        tmp[to_tiled_idx(th, n, i, i)] = 1.0;
+    }
+
+    d_trsm_right_lower_t_reference(tmp, P, dst, n, n, th);
+    d_spdinv_UUt_reference(dst, P, n, th);
 }
 
 void s_transpose_reference(f32* dst, f32* src, u64 nrows, u64 ncols, u64 th) {

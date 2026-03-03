@@ -1045,6 +1045,71 @@ static void test_spdinv() {
     mempool_free(&pool);
 }
 
+#if defined(__aarch64__) || defined(__arm64__)
+static void test_d_spdinv_UUt() {
+    cout << "=== d_spdinv_UUt correctness ===\n";
+    const u64 n = 32;
+    const u64 th = 8;
+    const u64 nn = n * n;
+
+    mempool pool;
+    mempool_init(&pool, nn * 4 * sizeof(f64) + 8 * 64, 1);
+
+    f64* U = (f64*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f64));
+    f64* dst = (f64*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f64));
+    f64* ref = (f64*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f64));
+
+    d_zero(U, nn);
+    for (u64 i = 0; i < n; i++) {
+        for (u64 j = i; j < n; j++) {
+            U[to_tiled_idx(th, n, i, j)] = (f64) rand() / RAND_MAX - 0.5;
+        }
+    }
+
+    d_spdinv_UUt_reference(ref, U, n, th);
+
+    d_zero(dst, nn);
+    d_spdinv_UUt_kernel_th8(dst, U, n);
+    report("kernel_sym", equal_within_tol_d(ref, dst, nn) == -1);
+
+    d_zero(dst, nn);
+    d_fma_mm_nt_8x4_th8(dst, dst, U, U, n, n, n);
+    report("kernel_mm", equal_within_tol_d(ref, dst, nn) == -1);
+
+    mempool_free(&pool);
+}
+
+static void test_d_spdinv() {
+    cout << "=== d_spdinv_th8 ===\n";
+    const u64 n = 32;
+    const u64 th = 8;
+    const u64 nn = n * n;
+
+    mempool pool;
+    mempool_init(&pool, nn * 7 * sizeof(f64) + 8 * 64, 1);
+
+    f64* H = (f64*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f64));
+    f64* P = (f64*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f64));
+    f64* P_ref = (f64*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f64));
+    f64* dst = (f64*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f64));
+    f64* ref = (f64*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f64));
+    f64* tmp = (f64*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f64));
+
+    for (u64 i = 0; i < nn; i++) H[i] = (f64) rand() / RAND_MAX - 0.5;
+
+    d_materialize_identity_th8(P, n);
+    d_fma_mm_nt_baseline(P, P, H, H, n, n, n, th);
+    memcpy(P_ref, P, nn * sizeof(f64));
+
+    d_spdinv_reference(ref, P_ref, tmp, n, th);
+    d_spdinv_th8(dst, P, n);
+
+    report("n=32", equal_within_tol_d(ref, dst, nn) == -1);
+
+    mempool_free(&pool);
+}
+#endif
+
 static void test_syrk() {
     cout << "=== s_syrk/s_synrk correctness ===\n";
     const u64 n = 64;
@@ -1243,8 +1308,16 @@ int main() {
     cout << "\n";
     test_spdinv_UUt();
     cout << "\n";
+#if defined(__aarch64__) || defined(__arm64__)
+    test_d_spdinv_UUt();
+    cout << "\n";
+#endif
     test_spdinv();
     cout << "\n";
+#if defined(__aarch64__) || defined(__arm64__)
+    test_d_spdinv();
+    cout << "\n";
+#endif
     test_syrk();
     cout << "\n";
     test_trmm();

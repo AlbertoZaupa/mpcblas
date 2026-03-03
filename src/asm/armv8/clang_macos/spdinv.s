@@ -1939,3 +1939,455 @@ L_nosym_done:
     ldp x21, x22, [sp, #16]
     ldp x19, x20, [sp], #112
     ret
+
+// ============================================================================
+// fp64 TH=8 SPDINV kernel helpers
+// ============================================================================
+    .globl _d_spdinv_UUt_kernel_th8
+    .p2align 2
+
+// --------------------------------------------------------------------------
+// _d_subtile_8x4_kernel
+// Dense 8x4 microkernel over nk 8x8 k-blocks.
+// Entry: x13=A, x14=B (subtile offset already applied), x15=nk
+// Return accumulators:
+//   col0: v0-v3, col1: v4-v7, col2: v16-v19, col3: v20-v23
+// Clobbers v24-v29, x9, x16, x17, x13, x14, x15
+// --------------------------------------------------------------------------
+    .p2align 2
+_d_subtile_8x4_kernel:
+    eor v0.16b, v0.16b, v0.16b
+    eor v1.16b, v1.16b, v1.16b
+    eor v2.16b, v2.16b, v2.16b
+    eor v3.16b, v3.16b, v3.16b
+    eor v4.16b, v4.16b, v4.16b
+    eor v5.16b, v5.16b, v5.16b
+    eor v6.16b, v6.16b, v6.16b
+    eor v7.16b, v7.16b, v7.16b
+    eor v16.16b, v16.16b, v16.16b
+    eor v17.16b, v17.16b, v17.16b
+    eor v18.16b, v18.16b, v18.16b
+    eor v19.16b, v19.16b, v19.16b
+    eor v20.16b, v20.16b, v20.16b
+    eor v21.16b, v21.16b, v21.16b
+    eor v22.16b, v22.16b, v22.16b
+    eor v23.16b, v23.16b, v23.16b
+
+    cbz x15, L_dsub8x4_ret
+
+L_dsub8x4_block_loop:
+    mov x16, x13
+    mov x17, x14
+    mov x9, #8
+
+L_dsub8x4_k_loop:
+    ldp q24, q25, [x16]
+    ldp q26, q27, [x16, #32]
+    ldp q28, q29, [x17]
+
+    fmla v0.2d, v24.2d, v28.d[0]
+    fmla v1.2d, v25.2d, v28.d[0]
+    fmla v2.2d, v26.2d, v28.d[0]
+    fmla v3.2d, v27.2d, v28.d[0]
+
+    fmla v4.2d, v24.2d, v28.d[1]
+    fmla v5.2d, v25.2d, v28.d[1]
+    fmla v6.2d, v26.2d, v28.d[1]
+    fmla v7.2d, v27.2d, v28.d[1]
+
+    fmla v16.2d, v24.2d, v29.d[0]
+    fmla v17.2d, v25.2d, v29.d[0]
+    fmla v18.2d, v26.2d, v29.d[0]
+    fmla v19.2d, v27.2d, v29.d[0]
+
+    fmla v20.2d, v24.2d, v29.d[1]
+    fmla v21.2d, v25.2d, v29.d[1]
+    fmla v22.2d, v26.2d, v29.d[1]
+    fmla v23.2d, v27.2d, v29.d[1]
+
+    add x16, x16, #64
+    add x17, x17, #64
+    subs x9, x9, #1
+    b.ne L_dsub8x4_k_loop
+
+    mov x13, x16
+    mov x14, x17
+    subs x15, x15, #1
+    b.ne L_dsub8x4_block_loop
+
+L_dsub8x4_ret:
+    ret
+
+
+// --------------------------------------------------------------------------
+// _d_subtile_4x4_kernel
+// Dense 4x4 microkernel over nk 8x8 k-blocks.
+// Entry: x13=A(4 rows), x14=B(4 rows), x15=nk
+// Return accumulators:
+//   col0: v0-v1, col1: v2-v3, col2: v4-v5, col3: v6-v7
+// Clobbers v24-v29, x9, x16, x17, x13, x14, x15
+// --------------------------------------------------------------------------
+    .p2align 2
+_d_subtile_4x4_kernel:
+    eor v0.16b, v0.16b, v0.16b
+    eor v1.16b, v1.16b, v1.16b
+    eor v2.16b, v2.16b, v2.16b
+    eor v3.16b, v3.16b, v3.16b
+    eor v4.16b, v4.16b, v4.16b
+    eor v5.16b, v5.16b, v5.16b
+    eor v6.16b, v6.16b, v6.16b
+    eor v7.16b, v7.16b, v7.16b
+
+    cbz x15, L_dsub4x4_ret
+
+L_dsub4x4_block_loop:
+    mov x16, x13
+    mov x17, x14
+    mov x9, #8
+
+L_dsub4x4_k_loop:
+    ldp q24, q25, [x16]
+    ldp q28, q29, [x17]
+
+    fmla v0.2d, v24.2d, v28.d[0]
+    fmla v1.2d, v25.2d, v28.d[0]
+
+    fmla v2.2d, v24.2d, v28.d[1]
+    fmla v3.2d, v25.2d, v28.d[1]
+
+    fmla v4.2d, v24.2d, v29.d[0]
+    fmla v5.2d, v25.2d, v29.d[0]
+
+    fmla v6.2d, v24.2d, v29.d[1]
+    fmla v7.2d, v25.2d, v29.d[1]
+
+    add x16, x16, #64
+    add x17, x17, #64
+    subs x9, x9, #1
+    b.ne L_dsub4x4_k_loop
+
+    mov x13, x16
+    mov x14, x17
+    subs x15, x15, #1
+    b.ne L_dsub4x4_block_loop
+
+L_dsub4x4_ret:
+    ret
+
+
+// --------------------------------------------------------------------------
+// _d_subtile_4x4_kernel_skip4_first
+// 4x4 kernel with triangular-aware first block:
+// - first k-block processes only k=4..7 (k=0..3 are zero for rows 4..7)
+// - remaining blocks are dense.
+// Entry: x13=A(4 rows), x14=B(4 rows), x15=nk
+// Return accumulators in v0-v7.
+// --------------------------------------------------------------------------
+    .p2align 2
+_d_subtile_4x4_kernel_skip4_first:
+    eor v0.16b, v0.16b, v0.16b
+    eor v1.16b, v1.16b, v1.16b
+    eor v2.16b, v2.16b, v2.16b
+    eor v3.16b, v3.16b, v3.16b
+    eor v4.16b, v4.16b, v4.16b
+    eor v5.16b, v5.16b, v5.16b
+    eor v6.16b, v6.16b, v6.16b
+    eor v7.16b, v7.16b, v7.16b
+
+    cbz x15, L_dsub4x4s_ret
+
+    // First block: k=4..7 only
+    add x16, x13, #256
+    add x17, x14, #256
+    mov x9, #4
+
+L_dsub4x4s_kfirst:
+    ldp q24, q25, [x16]
+    ldp q28, q29, [x17]
+
+    fmla v0.2d, v24.2d, v28.d[0]
+    fmla v1.2d, v25.2d, v28.d[0]
+
+    fmla v2.2d, v24.2d, v28.d[1]
+    fmla v3.2d, v25.2d, v28.d[1]
+
+    fmla v4.2d, v24.2d, v29.d[0]
+    fmla v5.2d, v25.2d, v29.d[0]
+
+    fmla v6.2d, v24.2d, v29.d[1]
+    fmla v7.2d, v25.2d, v29.d[1]
+
+    add x16, x16, #64
+    add x17, x17, #64
+    subs x9, x9, #1
+    b.ne L_dsub4x4s_kfirst
+
+    subs x15, x15, #1
+    b.eq L_dsub4x4s_ret
+
+    mov x13, x16
+    mov x14, x17
+
+L_dsub4x4s_block_loop:
+    mov x16, x13
+    mov x17, x14
+    mov x9, #8
+
+L_dsub4x4s_k_loop:
+    ldp q24, q25, [x16]
+    ldp q28, q29, [x17]
+
+    fmla v0.2d, v24.2d, v28.d[0]
+    fmla v1.2d, v25.2d, v28.d[0]
+
+    fmla v2.2d, v24.2d, v28.d[1]
+    fmla v3.2d, v25.2d, v28.d[1]
+
+    fmla v4.2d, v24.2d, v29.d[0]
+    fmla v5.2d, v25.2d, v29.d[0]
+
+    fmla v6.2d, v24.2d, v29.d[1]
+    fmla v7.2d, v25.2d, v29.d[1]
+
+    add x16, x16, #64
+    add x17, x17, #64
+    subs x9, x9, #1
+    b.ne L_dsub4x4s_k_loop
+
+    mov x13, x16
+    mov x14, x17
+    subs x15, x15, #1
+    b.ne L_dsub4x4s_block_loop
+
+L_dsub4x4s_ret:
+    ret
+
+
+// ============================================================================
+// _d_spdinv_UUt_kernel_th8
+// Symmetry-exploiting fp64 TH=8 kernel: dst = U * U', U upper-triangular.
+// x0=dst, x1=U, x2=n
+// ============================================================================
+    .p2align 2
+_d_spdinv_UUt_kernel_th8:
+    stp x19, x20, [sp, #-112]!
+    stp x21, x22, [sp, #16]
+    stp x23, x24, [sp, #32]
+    stp x25, x26, [sp, #48]
+    stp x27, x28, [sp, #64]
+    stp x29, x30, [sp, #80]
+
+    mov x19, x0              // dst base
+    mov x20, x1              // U base
+    lsl x21, x2, #6          // tile_stride = n * 64 bytes
+    lsr x22, x2, #3          // n_bar = n / 8
+
+    mov x23, xzr             // bi = 0
+
+L_dsp_bi_loop:
+    cmp x23, x22
+    b.ge L_dsp_done
+
+    mov x24, xzr             // bj = 0
+
+L_dsp_bj_loop:
+    cmp x24, x23
+    b.gt L_dsp_next_bi
+
+    // num_k_blocks = n_bar - bi (we only process lower triangle blocks)
+    sub x25, x22, x23
+    cbz x25, L_dsp_next_bj
+
+    // A_base = U + bi * tile_stride + bi * 512
+    mul x10, x23, x21
+    lsl x11, x23, #9
+    add x10, x10, x20
+    add x10, x10, x11
+
+    // B_base = U + bj * tile_stride + bi * 512
+    mul x12, x24, x21
+    add x12, x12, x20
+    add x12, x12, x11
+
+    // dst_block(bi, bj)
+    mul x26, x23, x21
+    lsl x27, x24, #9
+    add x26, x26, x19
+    add x26, x26, x27
+
+    cmp x23, x24
+    b.eq L_dsp_diag_block
+
+    // ------------------------------------------------------------------
+    // Off-diagonal block: two dense 8x4 subtiles + transpose mirror.
+    // ------------------------------------------------------------------
+
+    // Subtile 0 (cols 0..3)
+    mov x13, x10
+    mov x14, x12
+    mov x15, x25
+    bl _d_subtile_8x4_kernel
+
+    stp q0, q1, [x26]
+    stp q2, q3, [x26, #32]
+    stp q4, q5, [x26, #64]
+    stp q6, q7, [x26, #96]
+    stp q16, q17, [x26, #128]
+    stp q18, q19, [x26, #160]
+    stp q20, q21, [x26, #192]
+    stp q22, q23, [x26, #224]
+
+    // Mirror block base dst_block(bj, bi)
+    mul x27, x24, x21
+    lsl x28, x23, #9
+    add x27, x27, x19
+    add x27, x27, x28
+
+    // Transpose subtile 0 -> mirror rows 0..3
+    trn1 v24.2d, v0.2d, v4.2d
+    trn2 v25.2d, v0.2d, v4.2d
+    trn1 v26.2d, v16.2d, v20.2d
+    trn2 v27.2d, v16.2d, v20.2d
+    stp q24, q26, [x27]
+    stp q25, q27, [x27, #64]
+
+    trn1 v24.2d, v1.2d, v5.2d
+    trn2 v25.2d, v1.2d, v5.2d
+    trn1 v26.2d, v17.2d, v21.2d
+    trn2 v27.2d, v17.2d, v21.2d
+    stp q24, q26, [x27, #128]
+    stp q25, q27, [x27, #192]
+
+    trn1 v24.2d, v2.2d, v6.2d
+    trn2 v25.2d, v2.2d, v6.2d
+    trn1 v26.2d, v18.2d, v22.2d
+    trn2 v27.2d, v18.2d, v22.2d
+    stp q24, q26, [x27, #256]
+    stp q25, q27, [x27, #320]
+
+    trn1 v24.2d, v3.2d, v7.2d
+    trn2 v25.2d, v3.2d, v7.2d
+    trn1 v26.2d, v19.2d, v23.2d
+    trn2 v27.2d, v19.2d, v23.2d
+    stp q24, q26, [x27, #384]
+    stp q25, q27, [x27, #448]
+
+    // Subtile 1 (cols 4..7)
+    mov x13, x10
+    add x14, x12, #32
+    mov x15, x25
+    bl _d_subtile_8x4_kernel
+
+    stp q0, q1, [x26, #256]
+    stp q2, q3, [x26, #288]
+    stp q4, q5, [x26, #320]
+    stp q6, q7, [x26, #352]
+    stp q16, q17, [x26, #384]
+    stp q18, q19, [x26, #416]
+    stp q20, q21, [x26, #448]
+    stp q22, q23, [x26, #480]
+
+    // Transpose subtile 1 -> mirror rows 4..7
+    trn1 v24.2d, v0.2d, v4.2d
+    trn2 v25.2d, v0.2d, v4.2d
+    trn1 v26.2d, v16.2d, v20.2d
+    trn2 v27.2d, v16.2d, v20.2d
+    stp q24, q26, [x27, #32]
+    stp q25, q27, [x27, #96]
+
+    trn1 v24.2d, v1.2d, v5.2d
+    trn2 v25.2d, v1.2d, v5.2d
+    trn1 v26.2d, v17.2d, v21.2d
+    trn2 v27.2d, v17.2d, v21.2d
+    stp q24, q26, [x27, #160]
+    stp q25, q27, [x27, #224]
+
+    trn1 v24.2d, v2.2d, v6.2d
+    trn2 v25.2d, v2.2d, v6.2d
+    trn1 v26.2d, v18.2d, v22.2d
+    trn2 v27.2d, v18.2d, v22.2d
+    stp q24, q26, [x27, #288]
+    stp q25, q27, [x27, #352]
+
+    trn1 v24.2d, v3.2d, v7.2d
+    trn2 v25.2d, v3.2d, v7.2d
+    trn1 v26.2d, v19.2d, v23.2d
+    trn2 v27.2d, v19.2d, v23.2d
+    stp q24, q26, [x27, #416]
+    stp q25, q27, [x27, #480]
+
+    b L_dsp_next_bj
+
+L_dsp_diag_block:
+    // ------------------------------------------------------------------
+    // Diagonal 8x8 block split into 4x4 subblocks:
+    //   [C00  C01]
+    //   [C10  C11]
+    // We compute C00, C10, C11 and mirror C01 = C10'.
+    // C10 and C11 exploit upper-triangular first block (skip k=0..3).
+    // ------------------------------------------------------------------
+
+    // C00: rows 0..3, cols 0..3 (dense 4x4)
+    mov x13, x10
+    mov x14, x12
+    mov x15, x25
+    bl _d_subtile_4x4_kernel
+
+    stp q0, q1, [x26]
+    stp q2, q3, [x26, #64]
+    stp q4, q5, [x26, #128]
+    stp q6, q7, [x26, #192]
+
+    // C10: rows 4..7, cols 0..3 (triangular-aware first block)
+    add x13, x10, #32
+    mov x14, x12
+    mov x15, x25
+    bl _d_subtile_4x4_kernel_skip4_first
+
+    stp q0, q1, [x26, #32]
+    stp q2, q3, [x26, #96]
+    stp q4, q5, [x26, #160]
+    stp q6, q7, [x26, #224]
+
+    // C01 = C10' (rows 0..3, cols 4..7)
+    trn1 v24.2d, v0.2d, v2.2d
+    trn2 v25.2d, v0.2d, v2.2d
+    trn1 v26.2d, v4.2d, v6.2d
+    trn2 v27.2d, v4.2d, v6.2d
+    trn1 v28.2d, v1.2d, v3.2d
+    trn2 v29.2d, v1.2d, v3.2d
+    trn1 v30.2d, v5.2d, v7.2d
+    trn2 v31.2d, v5.2d, v7.2d
+
+    stp q24, q26, [x26, #256]
+    stp q25, q27, [x26, #320]
+    stp q28, q30, [x26, #384]
+    stp q29, q31, [x26, #448]
+
+    // C11: rows 4..7, cols 4..7 (triangular-aware first block)
+    add x13, x10, #32
+    add x14, x12, #32
+    mov x15, x25
+    bl _d_subtile_4x4_kernel_skip4_first
+
+    stp q0, q1, [x26, #288]
+    stp q2, q3, [x26, #352]
+    stp q4, q5, [x26, #416]
+    stp q6, q7, [x26, #480]
+
+L_dsp_next_bj:
+    add x24, x24, #1
+    b L_dsp_bj_loop
+
+L_dsp_next_bi:
+    add x23, x23, #1
+    b L_dsp_bi_loop
+
+L_dsp_done:
+    ldp x29, x30, [sp, #80]
+    ldp x27, x28, [sp, #64]
+    ldp x25, x26, [sp, #48]
+    ldp x23, x24, [sp, #32]
+    ldp x21, x22, [sp, #16]
+    ldp x19, x20, [sp], #112
+    ret
