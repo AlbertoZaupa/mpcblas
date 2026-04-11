@@ -1476,457 +1476,269 @@ d_trsm_right_8x8_th8:
     vmovapd %ymm7, \coff+224(%rdi)
 .endm
 
-.macro DRANK8_FMA_HI_4COLS xbase, lbase, boff
-    vmovapd 0(\xbase), %ymm0
-    vmovapd 32(\xbase), %ymm1
-    vbroadcastsd \boff(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm8
-    vfnmadd231pd %ymm1, %ymm2, %ymm9
-    vbroadcastsd \boff+8(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm10
-    vfnmadd231pd %ymm1, %ymm2, %ymm11
-    vbroadcastsd \boff+16(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm12
-    vfnmadd231pd %ymm1, %ymm2, %ymm13
-    vbroadcastsd \boff+24(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm14
-    vfnmadd231pd %ymm1, %ymm2, %ymm15
+.macro DRANK8_3J_FMA_K xoff, loff
+    vmovapd \xoff(%rsi), %ymm12
+    vmovapd \xoff+32(%rsi), %ymm13
 
-    vmovapd 64(\xbase), %ymm0
-    vmovapd 96(\xbase), %ymm1
-    vbroadcastsd \boff+64(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm8
-    vfnmadd231pd %ymm1, %ymm2, %ymm9
-    vbroadcastsd \boff+72(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm10
-    vfnmadd231pd %ymm1, %ymm2, %ymm11
-    vbroadcastsd \boff+80(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm12
-    vfnmadd231pd %ymm1, %ymm2, %ymm13
-    vbroadcastsd \boff+88(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm14
-    vfnmadd231pd %ymm1, %ymm2, %ymm15
+    vbroadcastsd \loff(%rdx), %ymm14
+    vfnmadd231pd %ymm12, %ymm14, %ymm0
+    vfnmadd231pd %ymm13, %ymm14, %ymm1
+    vbroadcastsd \loff+8(%rdx), %ymm14
+    vfnmadd231pd %ymm12, %ymm14, %ymm2
+    vfnmadd231pd %ymm13, %ymm14, %ymm3
 
-    vmovapd 128(\xbase), %ymm0
-    vmovapd 160(\xbase), %ymm1
-    vbroadcastsd \boff+128(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm8
-    vfnmadd231pd %ymm1, %ymm2, %ymm9
-    vbroadcastsd \boff+136(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm10
-    vfnmadd231pd %ymm1, %ymm2, %ymm11
-    vbroadcastsd \boff+144(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm12
-    vfnmadd231pd %ymm1, %ymm2, %ymm13
-    vbroadcastsd \boff+152(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm14
-    vfnmadd231pd %ymm1, %ymm2, %ymm15
+    vbroadcastsd \loff(%r10), %ymm14
+    vfnmadd231pd %ymm12, %ymm14, %ymm4
+    vfnmadd231pd %ymm13, %ymm14, %ymm5
+    vbroadcastsd \loff+8(%r10), %ymm14
+    vfnmadd231pd %ymm12, %ymm14, %ymm6
+    vfnmadd231pd %ymm13, %ymm14, %ymm7
 
-    vmovapd 192(\xbase), %ymm0
-    vmovapd 224(\xbase), %ymm1
-    vbroadcastsd \boff+192(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm8
-    vfnmadd231pd %ymm1, %ymm2, %ymm9
-    vbroadcastsd \boff+200(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm10
-    vfnmadd231pd %ymm1, %ymm2, %ymm11
-    vbroadcastsd \boff+208(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm12
-    vfnmadd231pd %ymm1, %ymm2, %ymm13
-    vbroadcastsd \boff+216(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm14
-    vfnmadd231pd %ymm1, %ymm2, %ymm15
-
-    vmovapd 256(\xbase), %ymm0
-    vmovapd 288(\xbase), %ymm1
-    vbroadcastsd \boff+256(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm8
-    vfnmadd231pd %ymm1, %ymm2, %ymm9
-    vbroadcastsd \boff+264(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm10
-    vfnmadd231pd %ymm1, %ymm2, %ymm11
-    vbroadcastsd \boff+272(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm12
-    vfnmadd231pd %ymm1, %ymm2, %ymm13
-    vbroadcastsd \boff+280(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm14
-    vfnmadd231pd %ymm1, %ymm2, %ymm15
-
-    vmovapd 320(\xbase), %ymm0
-    vmovapd 352(\xbase), %ymm1
-    vbroadcastsd \boff+320(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm8
-    vfnmadd231pd %ymm1, %ymm2, %ymm9
-    vbroadcastsd \boff+328(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm10
-    vfnmadd231pd %ymm1, %ymm2, %ymm11
-    vbroadcastsd \boff+336(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm12
-    vfnmadd231pd %ymm1, %ymm2, %ymm13
-    vbroadcastsd \boff+344(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm14
-    vfnmadd231pd %ymm1, %ymm2, %ymm15
-
-    vmovapd 384(\xbase), %ymm0
-    vmovapd 416(\xbase), %ymm1
-    vbroadcastsd \boff+384(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm8
-    vfnmadd231pd %ymm1, %ymm2, %ymm9
-    vbroadcastsd \boff+392(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm10
-    vfnmadd231pd %ymm1, %ymm2, %ymm11
-    vbroadcastsd \boff+400(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm12
-    vfnmadd231pd %ymm1, %ymm2, %ymm13
-    vbroadcastsd \boff+408(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm14
-    vfnmadd231pd %ymm1, %ymm2, %ymm15
-
-    vmovapd 448(\xbase), %ymm0
-    vmovapd 480(\xbase), %ymm1
-    vbroadcastsd \boff+448(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm8
-    vfnmadd231pd %ymm1, %ymm2, %ymm9
-    vbroadcastsd \boff+456(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm10
-    vfnmadd231pd %ymm1, %ymm2, %ymm11
-    vbroadcastsd \boff+464(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm12
-    vfnmadd231pd %ymm1, %ymm2, %ymm13
-    vbroadcastsd \boff+472(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm14
-    vfnmadd231pd %ymm1, %ymm2, %ymm15
+    vbroadcastsd \loff(%r11), %ymm14
+    vfnmadd231pd %ymm12, %ymm14, %ymm8
+    vfnmadd231pd %ymm13, %ymm14, %ymm9
+    vbroadcastsd \loff+8(%r11), %ymm14
+    vfnmadd231pd %ymm12, %ymm14, %ymm10
+    vfnmadd231pd %ymm13, %ymm14, %ymm11
 .endm
 
-.macro DRANK8_FMA_HI_4K xbase, lbase, boff
-    vmovapd 0(\xbase), %ymm0
-    vmovapd 32(\xbase), %ymm1
-    vbroadcastsd \boff(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm8
-    vfnmadd231pd %ymm1, %ymm2, %ymm9
-    vbroadcastsd \boff+8(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm10
-    vfnmadd231pd %ymm1, %ymm2, %ymm11
-    vbroadcastsd \boff+16(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm12
-    vfnmadd231pd %ymm1, %ymm2, %ymm13
-    vbroadcastsd \boff+24(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm14
-    vfnmadd231pd %ymm1, %ymm2, %ymm15
+.macro DRANK8_3J_2COLS coff, boff
+    vmovapd \coff(%rdi), %ymm0
+    vmovapd \coff+32(%rdi), %ymm1
+    vmovapd \coff+64(%rdi), %ymm2
+    vmovapd \coff+96(%rdi), %ymm3
+    vmovapd \coff+512(%rdi), %ymm4
+    vmovapd \coff+544(%rdi), %ymm5
+    vmovapd \coff+576(%rdi), %ymm6
+    vmovapd \coff+608(%rdi), %ymm7
+    vmovapd \coff+1024(%rdi), %ymm8
+    vmovapd \coff+1056(%rdi), %ymm9
+    vmovapd \coff+1088(%rdi), %ymm10
+    vmovapd \coff+1120(%rdi), %ymm11
 
-    vmovapd 64(\xbase), %ymm0
-    vmovapd 96(\xbase), %ymm1
-    vbroadcastsd \boff+64(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm8
-    vfnmadd231pd %ymm1, %ymm2, %ymm9
-    vbroadcastsd \boff+72(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm10
-    vfnmadd231pd %ymm1, %ymm2, %ymm11
-    vbroadcastsd \boff+80(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm12
-    vfnmadd231pd %ymm1, %ymm2, %ymm13
-    vbroadcastsd \boff+88(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm14
-    vfnmadd231pd %ymm1, %ymm2, %ymm15
+    DRANK8_3J_FMA_K 0, \boff
+    DRANK8_3J_FMA_K 64, \boff+64
+    DRANK8_3J_FMA_K 128, \boff+128
+    DRANK8_3J_FMA_K 192, \boff+192
+    DRANK8_3J_FMA_K 256, \boff+256
+    DRANK8_3J_FMA_K 320, \boff+320
+    DRANK8_3J_FMA_K 384, \boff+384
+    DRANK8_3J_FMA_K 448, \boff+448
 
-    vmovapd 128(\xbase), %ymm0
-    vmovapd 160(\xbase), %ymm1
-    vbroadcastsd \boff+128(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm8
-    vfnmadd231pd %ymm1, %ymm2, %ymm9
-    vbroadcastsd \boff+136(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm10
-    vfnmadd231pd %ymm1, %ymm2, %ymm11
-    vbroadcastsd \boff+144(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm12
-    vfnmadd231pd %ymm1, %ymm2, %ymm13
-    vbroadcastsd \boff+152(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm14
-    vfnmadd231pd %ymm1, %ymm2, %ymm15
-
-    vmovapd 192(\xbase), %ymm0
-    vmovapd 224(\xbase), %ymm1
-    vbroadcastsd \boff+192(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm8
-    vfnmadd231pd %ymm1, %ymm2, %ymm9
-    vbroadcastsd \boff+200(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm10
-    vfnmadd231pd %ymm1, %ymm2, %ymm11
-    vbroadcastsd \boff+208(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm12
-    vfnmadd231pd %ymm1, %ymm2, %ymm13
-    vbroadcastsd \boff+216(\lbase), %ymm2
-    vfnmadd231pd %ymm0, %ymm2, %ymm14
-    vfnmadd231pd %ymm1, %ymm2, %ymm15
+    vmovapd %ymm0, \coff(%rdi)
+    vmovapd %ymm1, \coff+32(%rdi)
+    vmovapd %ymm2, \coff+64(%rdi)
+    vmovapd %ymm3, \coff+96(%rdi)
+    vmovapd %ymm4, \coff+512(%rdi)
+    vmovapd %ymm5, \coff+544(%rdi)
+    vmovapd %ymm6, \coff+576(%rdi)
+    vmovapd %ymm7, \coff+608(%rdi)
+    vmovapd %ymm8, \coff+1024(%rdi)
+    vmovapd %ymm9, \coff+1056(%rdi)
+    vmovapd %ymm10, \coff+1088(%rdi)
+    vmovapd %ymm11, \coff+1120(%rdi)
 .endm
 
-# d_rank8_update_1_trsm8_th8(B_slice, X_slice, L_slice, nbx, TS)
-# Updates one adjacent TH=8 block from X_slice and immediately solves it.
-# L_slice points to L10; L11 is the diagonal block at L_slice + 8*8.
-    .global d_rank8_update_1_trsm8_th8
-    .type d_rank8_update_1_trsm8_th8, @function
+.macro DRANK8_2J_FMA_K xoff, loff
+    vmovapd \xoff(%rsi), %ymm12
+    vmovapd \xoff+32(%rsi), %ymm13
 
-d_rank8_update_1_trsm8_th8:
-    testq %rcx, %rcx
-    jz .Ldrank8_trsm_end
+    vbroadcastsd \loff(%rdx), %ymm14
+    vfnmadd231pd %ymm12, %ymm14, %ymm0
+    vfnmadd231pd %ymm13, %ymm14, %ymm1
+    vbroadcastsd \loff+8(%rdx), %ymm14
+    vfnmadd231pd %ymm12, %ymm14, %ymm2
+    vfnmadd231pd %ymm13, %ymm14, %ymm3
+    vbroadcastsd \loff+16(%rdx), %ymm14
+    vfnmadd231pd %ymm12, %ymm14, %ymm4
+    vfnmadd231pd %ymm13, %ymm14, %ymm5
 
-    shlq $3, %r8
-    movq %rcx, %r9
-    leaq 512(%rdx), %r11
+    vbroadcastsd \loff(%r10), %ymm14
+    vfnmadd231pd %ymm12, %ymm14, %ymm6
+    vfnmadd231pd %ymm13, %ymm14, %ymm7
+    vbroadcastsd \loff+8(%r10), %ymm14
+    vfnmadd231pd %ymm12, %ymm14, %ymm8
+    vfnmadd231pd %ymm13, %ymm14, %ymm9
+    vbroadcastsd \loff+16(%r10), %ymm14
+    vfnmadd231pd %ymm12, %ymm14, %ymm10
+    vfnmadd231pd %ymm13, %ymm14, %ymm11
+.endm
 
-.Ldrank8_trsm_i:
-    leaq 512(%rsi), %r10
+.macro DRANK8_2J_3COLS coff, boff
+    vmovapd \coff(%rdi), %ymm0
+    vmovapd \coff+32(%rdi), %ymm1
+    vmovapd \coff+64(%rdi), %ymm2
+    vmovapd \coff+96(%rdi), %ymm3
+    vmovapd \coff+128(%rdi), %ymm4
+    vmovapd \coff+160(%rdi), %ymm5
+    vmovapd \coff+512(%rdi), %ymm6
+    vmovapd \coff+544(%rdi), %ymm7
+    vmovapd \coff+576(%rdi), %ymm8
+    vmovapd \coff+608(%rdi), %ymm9
+    vmovapd \coff+640(%rdi), %ymm10
+    vmovapd \coff+672(%rdi), %ymm11
 
-    DRANK8_LOAD_4COLS 0
-    DRANK8_FMA_4COLS %rsi, %rdx, 0
+    DRANK8_2J_FMA_K 0, \boff
+    DRANK8_2J_FMA_K 64, \boff+64
+    DRANK8_2J_FMA_K 128, \boff+128
+    DRANK8_2J_FMA_K 192, \boff+192
+    DRANK8_2J_FMA_K 256, \boff+256
+    DRANK8_2J_FMA_K 320, \boff+320
+    DRANK8_2J_FMA_K 384, \boff+384
+    DRANK8_2J_FMA_K 448, \boff+448
 
-    vbroadcastsd 0(%r11), %ymm15
-    vmulpd %ymm15, %ymm0, %ymm0
-    vmulpd %ymm15, %ymm1, %ymm1
-    vbroadcastsd 8(%r11), %ymm15
-    vfnmadd231pd %ymm15, %ymm0, %ymm2
-    vfnmadd231pd %ymm15, %ymm1, %ymm3
-    vbroadcastsd 16(%r11), %ymm15
-    vfnmadd231pd %ymm15, %ymm0, %ymm4
-    vfnmadd231pd %ymm15, %ymm1, %ymm5
-    vbroadcastsd 24(%r11), %ymm15
-    vfnmadd231pd %ymm15, %ymm0, %ymm6
-    vfnmadd231pd %ymm15, %ymm1, %ymm7
+    vmovapd %ymm0, \coff(%rdi)
+    vmovapd %ymm1, \coff+32(%rdi)
+    vmovapd %ymm2, \coff+64(%rdi)
+    vmovapd %ymm3, \coff+96(%rdi)
+    vmovapd %ymm4, \coff+128(%rdi)
+    vmovapd %ymm5, \coff+160(%rdi)
+    vmovapd %ymm6, \coff+512(%rdi)
+    vmovapd %ymm7, \coff+544(%rdi)
+    vmovapd %ymm8, \coff+576(%rdi)
+    vmovapd %ymm9, \coff+608(%rdi)
+    vmovapd %ymm10, \coff+640(%rdi)
+    vmovapd %ymm11, \coff+672(%rdi)
+.endm
 
-    vbroadcastsd 72(%r11), %ymm15
-    vmulpd %ymm15, %ymm2, %ymm2
-    vmulpd %ymm15, %ymm3, %ymm3
-    vbroadcastsd 80(%r11), %ymm15
-    vfnmadd231pd %ymm15, %ymm2, %ymm4
-    vfnmadd231pd %ymm15, %ymm3, %ymm5
-    vbroadcastsd 88(%r11), %ymm15
-    vfnmadd231pd %ymm15, %ymm2, %ymm6
-    vfnmadd231pd %ymm15, %ymm3, %ymm7
+.macro DRANK8_2J_FMA2_K xoff, loff
+    vmovapd \xoff(%rsi), %ymm8
+    vmovapd \xoff+32(%rsi), %ymm9
 
-    vbroadcastsd 144(%r11), %ymm15
-    vmulpd %ymm15, %ymm4, %ymm4
-    vmulpd %ymm15, %ymm5, %ymm5
-    vbroadcastsd 152(%r11), %ymm15
-    vfnmadd231pd %ymm15, %ymm4, %ymm6
-    vfnmadd231pd %ymm15, %ymm5, %ymm7
+    vbroadcastsd \loff(%rdx), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm0
+    vfnmadd231pd %ymm9, %ymm10, %ymm1
+    vbroadcastsd \loff+8(%rdx), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm2
+    vfnmadd231pd %ymm9, %ymm10, %ymm3
 
-    vbroadcastsd 216(%r11), %ymm15
-    vmulpd %ymm15, %ymm6, %ymm6
-    vmulpd %ymm15, %ymm7, %ymm7
+    vbroadcastsd \loff(%r10), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm4
+    vfnmadd231pd %ymm9, %ymm10, %ymm5
+    vbroadcastsd \loff+8(%r10), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm6
+    vfnmadd231pd %ymm9, %ymm10, %ymm7
+.endm
 
-    vmovapd %ymm0, 0(%r10)
-    vmovapd %ymm1, 32(%r10)
-    vmovapd %ymm2, 64(%r10)
-    vmovapd %ymm3, 96(%r10)
-    vmovapd %ymm4, 128(%r10)
-    vmovapd %ymm5, 160(%r10)
-    vmovapd %ymm6, 192(%r10)
-    vmovapd %ymm7, 224(%r10)
+.macro DRANK8_2J_2COLS coff, boff
+    vmovapd \coff(%rdi), %ymm0
+    vmovapd \coff+32(%rdi), %ymm1
+    vmovapd \coff+64(%rdi), %ymm2
+    vmovapd \coff+96(%rdi), %ymm3
+    vmovapd \coff+512(%rdi), %ymm4
+    vmovapd \coff+544(%rdi), %ymm5
+    vmovapd \coff+576(%rdi), %ymm6
+    vmovapd \coff+608(%rdi), %ymm7
 
-    vmovapd 256(%rdi), %ymm8
-    vmovapd 288(%rdi), %ymm9
-    vmovapd 320(%rdi), %ymm10
-    vmovapd 352(%rdi), %ymm11
-    vmovapd 384(%rdi), %ymm12
-    vmovapd 416(%rdi), %ymm13
-    vmovapd 448(%rdi), %ymm14
-    vmovapd 480(%rdi), %ymm15
+    DRANK8_2J_FMA2_K 0, \boff
+    DRANK8_2J_FMA2_K 64, \boff+64
+    DRANK8_2J_FMA2_K 128, \boff+128
+    DRANK8_2J_FMA2_K 192, \boff+192
+    DRANK8_2J_FMA2_K 256, \boff+256
+    DRANK8_2J_FMA2_K 320, \boff+320
+    DRANK8_2J_FMA2_K 384, \boff+384
+    DRANK8_2J_FMA2_K 448, \boff+448
 
-    DRANK8_FMA_HI_4COLS %rsi, %rdx, 32
+    vmovapd %ymm0, \coff(%rdi)
+    vmovapd %ymm1, \coff+32(%rdi)
+    vmovapd %ymm2, \coff+64(%rdi)
+    vmovapd %ymm3, \coff+96(%rdi)
+    vmovapd %ymm4, \coff+512(%rdi)
+    vmovapd %ymm5, \coff+544(%rdi)
+    vmovapd %ymm6, \coff+576(%rdi)
+    vmovapd %ymm7, \coff+608(%rdi)
+.endm
 
-    leaq 512(%rsi), %r10
-    DRANK8_FMA_HI_4K %r10, %r11, 32
+# d_rank8_update(B_slice, X_slice, L_slice, nbx, nbl, TS)
+# Updates each trailing TH=8 block as B -= X * L'.
+# rdi = B_slice, rsi = X_slice, rdx = L_slice, rcx = nbx,
+# r8 = nbl, r9 = TS elements.
+    .global d_rank8_update
+    .type d_rank8_update, @function
 
-    vbroadcastsd 288(%r11), %ymm0
-    vmulpd %ymm0, %ymm8, %ymm8
-    vmulpd %ymm0, %ymm9, %ymm9
-    vbroadcastsd 296(%r11), %ymm0
-    vfnmadd231pd %ymm0, %ymm8, %ymm10
-    vfnmadd231pd %ymm0, %ymm9, %ymm11
-    vbroadcastsd 304(%r11), %ymm0
-    vfnmadd231pd %ymm0, %ymm8, %ymm12
-    vfnmadd231pd %ymm0, %ymm9, %ymm13
-    vbroadcastsd 312(%r11), %ymm0
-    vfnmadd231pd %ymm0, %ymm8, %ymm14
-    vfnmadd231pd %ymm0, %ymm9, %ymm15
-
-    vbroadcastsd 360(%r11), %ymm0
-    vmulpd %ymm0, %ymm10, %ymm10
-    vmulpd %ymm0, %ymm11, %ymm11
-    vbroadcastsd 368(%r11), %ymm0
-    vfnmadd231pd %ymm0, %ymm10, %ymm12
-    vfnmadd231pd %ymm0, %ymm11, %ymm13
-    vbroadcastsd 376(%r11), %ymm0
-    vfnmadd231pd %ymm0, %ymm10, %ymm14
-    vfnmadd231pd %ymm0, %ymm11, %ymm15
-
-    vbroadcastsd 432(%r11), %ymm0
-    vmulpd %ymm0, %ymm12, %ymm12
-    vmulpd %ymm0, %ymm13, %ymm13
-    vbroadcastsd 440(%r11), %ymm0
-    vfnmadd231pd %ymm0, %ymm12, %ymm14
-    vfnmadd231pd %ymm0, %ymm13, %ymm15
-
-    vbroadcastsd 504(%r11), %ymm0
-    vmulpd %ymm0, %ymm14, %ymm14
-    vmulpd %ymm0, %ymm15, %ymm15
-
-    vmovapd %ymm8, 256(%r10)
-    vmovapd %ymm9, 288(%r10)
-    vmovapd %ymm10, 320(%r10)
-    vmovapd %ymm11, 352(%r10)
-    vmovapd %ymm12, 384(%r10)
-    vmovapd %ymm13, 416(%r10)
-    vmovapd %ymm14, 448(%r10)
-    vmovapd %ymm15, 480(%r10)
-
-    addq %r8, %rdi
-    addq %r8, %rsi
-    decq %r9
-    jne .Ldrank8_trsm_i
-
-.Ldrank8_trsm_end:
-    ret
-    .size d_rank8_update_1_trsm8_th8, .-d_rank8_update_1_trsm8_th8
-
-# d_rank16_update_2_th8(B_slice, X_slice, L_slice, nbx, nb_pairs, TS)
-# Updates an even number of trailing blocks, two TH=8 blocks at a time.
-    .global d_rank16_update_2_th8
-    .type d_rank16_update_2_th8, @function
-
-d_rank16_update_2_th8:
-    pushq %r12
-    pushq %r13
-    pushq %r14
-    pushq %r15
-    pushq %rbx
-
-    shlq $3, %r9
-    movq %rdi, %r12
-    movq %rsi, %r13
-    movq %rdx, %r14
-    movq %rcx, %r15
-    movq %r8, %rbx
-
-    testq %rbx, %rbx
-    jz .Ldrank16_2_end
-
-.Ldrank16_2_pair:
-    movq %r12, %rdi
-    movq %r13, %rsi
-    movq %r14, %rdx
-    leaq 512(%rsi), %r10
-    leaq 512(%rdx), %r11
-    movq %r15, %rcx
-
-.Ldrank16_2_j0:
-    DRANK8_LOAD_4COLS 0
-    DRANK8_FMA_4COLS %rsi, %rdx, 0
-    DRANK8_FMA_4COLS %r10, %r11, 0
-    DRANK8_STORE_4COLS 0
-
-    DRANK8_LOAD_4COLS 256
-    DRANK8_FMA_4COLS %rsi, %rdx, 32
-    DRANK8_FMA_4COLS %r10, %r11, 32
-    DRANK8_STORE_4COLS 256
-
-    addq %r9, %rsi
-    addq %r9, %r10
-    addq %r9, %rdi
-    decq %rcx
-    jne .Ldrank16_2_j0
-
-    leaq 512(%r12), %rdi
-    movq %r13, %rsi
-    leaq (%r14, %r9), %rdx
-    leaq 512(%rsi), %r10
-    leaq 512(%rdx), %r11
-    movq %r15, %rcx
-
-.Ldrank16_2_j1:
-    DRANK8_LOAD_4COLS 0
-    DRANK8_FMA_4COLS %rsi, %rdx, 0
-    DRANK8_FMA_4COLS %r10, %r11, 0
-    DRANK8_STORE_4COLS 0
-
-    DRANK8_LOAD_4COLS 256
-    DRANK8_FMA_4COLS %rsi, %rdx, 32
-    DRANK8_FMA_4COLS %r10, %r11, 32
-    DRANK8_STORE_4COLS 256
-
-    addq %r9, %rsi
-    addq %r9, %r10
-    addq %r9, %rdi
-    decq %rcx
-    jne .Ldrank16_2_j1
-
-    addq $1024, %r12
-    leaq (%r14, %r9, 2), %r14
-    decq %rbx
-    jne .Ldrank16_2_pair
-
-.Ldrank16_2_end:
-    popq %rbx
-    popq %r15
-    popq %r14
-    popq %r13
-    popq %r12
-    ret
-    .size d_rank16_update_2_th8, .-d_rank16_update_2_th8
-
-# d_rank16_update_th8(B_slice, X_slice, L_slice, nbx, nbl, TS)
-# B -= X0 * L0' + X1 * L1' for two adjacent solved TH=8 f64 blocks.
-    .global d_rank16_update_th8
-    .type d_rank16_update_th8, @function
-
-d_rank16_update_th8:
-    pushq %rbx
+d_rank8_update:
     pushq %r12
 
     shlq $3, %r9
-    movq %rsi, %rbx
-    movq %rdi, %r12
-    movq %r8, %rax
+    movq %rsi, %r12
 
-    testq %rax, %rax
-    jz .Ldrank16_end
+.Ldrank8_j3:
+    cmpq $3, %r8
+    jb .Ldrank8_j1
 
-.Ldrank16_j:
-    leaq 512(%rdx), %r11
-    movq %rbx, %rsi
-    leaq 512(%rsi), %r10
-    movq %r12, %rdi
-    movq %rcx, %r8
-    testq %r8, %r8
-    jz .Ldrank16_next_j
+    leaq (%rdx, %r9), %r10
+    leaq (%r10, %r9), %r11
+    movq %r12, %rsi
+    movq %rcx, %rax
 
-.Ldrank16_i:
-    DRANK8_LOAD_4COLS 0
-    DRANK8_FMA_4COLS %rsi, %rdx, 0
-    DRANK8_FMA_4COLS %r10, %r11, 0
-    DRANK8_STORE_4COLS 0
-
-    DRANK8_LOAD_4COLS 256
-    DRANK8_FMA_4COLS %rsi, %rdx, 32
-    DRANK8_FMA_4COLS %r10, %r11, 32
-    DRANK8_STORE_4COLS 256
+.Ldrank8_i3:
+    DRANK8_3J_2COLS 0, 0
+    DRANK8_3J_2COLS 128, 16
+    DRANK8_3J_2COLS 256, 32
+    DRANK8_3J_2COLS 384, 48
 
     addq %r9, %rsi
-    addq %r9, %r10
     addq %r9, %rdi
-    decq %r8
-    jne .Ldrank16_i
-
-.Ldrank16_next_j:
-    addq %r9, %rdx
-    addq $512, %r12
     decq %rax
-    jne .Ldrank16_j
+    jne .Ldrank8_i3
 
-.Ldrank16_end:
+    movq %rcx, %rax
+    imulq %r9, %rax
+    subq %rax, %rdi
+    addq $1536, %rdi
+    leaq (%rdx, %r9, 2), %rdx
+    addq %r9, %rdx
+    subq $3, %r8
+    jmp .Ldrank8_j3
+
+.Ldrank8_j1:
+    testq %r8, %r8
+    jz .Ldrank8_end
+    cmpq $2, %r8
+    je .Ldrank8_j2
+
+    movq %rdi, %r11
+    movq %r12, %rsi
+    movq %rcx, %rax
+
+.Ldrank8_i:
+    DRANK8_LOAD_4COLS 0
+    DRANK8_FMA_4COLS %rsi, %rdx, 0
+    DRANK8_STORE_4COLS 0
+
+    DRANK8_LOAD_4COLS 256
+    DRANK8_FMA_4COLS %rsi, %rdx, 32
+    DRANK8_STORE_4COLS 256
+
+    addq %r9, %rsi
+    addq %r9, %rdi
+    decq %rax
+    jne .Ldrank8_i
+
+    leaq 512(%r11), %rdi
+    addq %r9, %rdx
+    decq %r8
+    jne .Ldrank8_j1
+    jmp .Ldrank8_end
+
+.Ldrank8_j2:
+    leaq (%rdx, %r9), %r10
+    movq %r12, %rsi
+    movq %rcx, %rax
+
+.Ldrank8_i2j:
+    DRANK8_2J_3COLS 0, 0
+    DRANK8_2J_3COLS 192, 24
+    DRANK8_2J_2COLS 384, 48
+
+    addq %r9, %rsi
+    addq %r9, %rdi
+    decq %rax
+    jne .Ldrank8_i2j
+
+.Ldrank8_end:
     popq %r12
-    popq %rbx
     ret
-    .size d_rank16_update_th8, .-d_rank16_update_th8
+    .size d_rank8_update, .-d_rank8_update
 
     .section .note.GNU-stack,"",@progbits

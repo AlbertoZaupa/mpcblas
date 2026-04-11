@@ -1,4 +1,4 @@
-When you are given the task of "porting" a certain routine from one architecture + toolchain combination (let's say routine x for architecture, toolchain pair (y, z), being ported to (y', z')) to a different one, you should always keep in mind the following, unless otherwise specified:
+When you are given the task of "porting" a certain routine from one architecture + toolchain combination to a different one (let's say routine x for architecture, toolchain pair (y, z)), you should always keep in mind the following, unless otherwise specified:
 - your goal is always maximum performance, and this principle should inform all your decisions.
 - if x is implemented in assembly in (y, z), the same should be the case for (y', z'). Likewise, if x is implemented through intrinsics for y, it should also be implemented through intrinsics for y'.
 - when you generate assembly code, make sure you are complying with the ABI of (y', z'). For example the MacOS, armv8 ABI requires that vector registers v8 through v15 are saved by the callee. Therefore you should generally prioritize using other vector registers, or push to the stack.

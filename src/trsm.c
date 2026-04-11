@@ -3,9 +3,7 @@
 extern void s_trsm_right_lower_t_16x16_th16(f32* L_diag, f32* P_slice, f32* L_slice, u64 nb, u64 TS);
 extern void s_rank16_update(f32* B_slice, f32* X_slice, f32* L_slice, u64 nbx, u64 nbl, u64 Ts);
 extern void d_trsm_right_lower_t_8x8_th8(f64* L_diag, f64* P_slice, f64* L_slice, u64 nb, u64 TS);
-extern void d_rank8_update_1_trsm8_th8(f64* B_slice, f64* X_slice, f64* L_slice, u64 nbx, u64 Ts);
-extern void d_rank16_update_th8(f64* B_slice, f64* X_slice, f64* L_slice, u64 nbx, u64 nbl, u64 Ts);
-extern void d_rank16_update_2_th8(f64* B_slice, f64* X_slice, f64* L_slice, u64 nbx, u64 nb_pairs, u64 Ts);
+extern void d_rank8_update(f64* B_slice, f64* X_slice, f64* L_slice, u64 nbx, u64 nbl, u64 Ts);
 
 // Solves the linear system X L' = B
 void s_trsm_right_lower_t_th16(f32* B, f32* X, f32* L, u64 n, u64 m) {
@@ -32,39 +30,23 @@ void s_trsm_right_lower_t_th16(f32* B, f32* X, f32* L, u64 n, u64 m) {
 }
 
 // Solves the linear system X L' = B (TH=8, f64)
-// TODO: simplify code. Codex tried to emulate the
-// TH=16 pattern too closely.
+// TODO: a few percentage points off the performance target
+// (at least on avx2).
 void d_trsm_right_lower_t_th8(f64* B, f64* X, f64* L, u64 n, u64 m) {
     u64 m_bar = m >> 3; // m / 8
     u64 n_bar = n >> 3; // number of tiles in X,B
     u64 TS = m << 3;    // tile stride in elements (8 * m)
-    u64 i = 0;
 
-    for (; i + 1 < m_bar; i += 2) {
+    for (u64 i = 0; i < m_bar - 1; i++) {
         d_trsm_right_lower_t_8x8_th8(L, B, X, n_bar, TS);
 
-        f64* B1 = B + 8 * 8;
-        f64* L10 = L + TS;
-        d_rank8_update_1_trsm8_th8(B1, X, L10, n_bar, TS);
+        L += TS;     // move below current diagonal block
+        B += 8 * 8;  // move to next block-column of RHS
+        d_rank8_update(B, X, L, n_bar, m_bar - 1 - i, TS);
 
-        u64 nb_trail = m_bar - i - 2;
-        f64* B_trail = B + 2 * 8 * 8;
-        f64* L_trail = L + 2 * TS;
-        u64 nb_pairs = nb_trail >> 1;
-        if (nb_pairs) {
-            d_rank16_update_2_th8(B_trail, X, L_trail, n_bar, nb_pairs, TS);
-            B_trail += nb_pairs * 2 * 8 * 8;
-            L_trail += nb_pairs * 2 * TS;
-            nb_trail -= nb_pairs << 1;
-        }
-        if (nb_trail) {
-            d_rank16_update_th8(B_trail, X, L_trail, n_bar, nb_trail, TS);
-        }
-
-        L += 2 * TS + 2 * 8 * 8;
-        B += 2 * 8 * 8;
-        X += 2 * 8 * 8;
+        L += 8 * 8;  // move to next diagonal block
+        X += 8 * 8;  // move to next solved block-column
     }
 
-    if (i < m_bar) d_trsm_right_lower_t_8x8_th8(L, B, X, n_bar, TS);
+    d_trsm_right_lower_t_8x8_th8(L, B, X, n_bar, TS);
 }
