@@ -26,7 +26,7 @@ CXX      ?= clang++
 # -I$(INC_DIR) tells the compiler to look in the 'include' folder for header files
 CFLAGS        := -I$(INC_DIR) -O3 -funroll-loops -ffast-math -fPIC 
 TARGET_CFLAGS ?= 
-CXXFLAGS      := -std=c++17 -I$(INC_DIR)
+CXXFLAGS      := -std=c++17 -I$(INC_DIR) $(TARGET_CFLAGS)
 
 # Shared-library object groups
 LINALG_OBJS := \

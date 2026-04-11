@@ -18,7 +18,7 @@ struct kernel_info_t {
 static constexpr kernel_info_t KERNELS[] = {
     {"th8 (f32)", s_cholesky_th8, nullptr, 8, false},
     {"th16 (f32)", s_cholesky_th16, nullptr, 16, false},
-#if defined(__aarch64__) || defined(__arm64__)
+#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
     {"th8 (f64)", nullptr, d_cholesky_th8, 8, true},
 #endif
 };
@@ -158,7 +158,7 @@ int main(int argc, char** argv) {
         return 0;
     }
 
-#if defined(__aarch64__) || defined(__arm64__)
+#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
     mempool pool;
     mempool_init(&pool, (n * n * 5) * sizeof(f64) + 8 * 64, 1);
 
@@ -211,7 +211,7 @@ int main(int argc, char** argv) {
     std::cout << "Estimated GFLOPS / s: " << ops / avg_time_ns << "\n";
     return 0;
 #else
-    std::cerr << "Error: selected kernel requires arm64 build support.\n";
+    std::cerr << "Error: selected kernel requires double-precision cholesky build support.\n";
     return 1;
 #endif
 }

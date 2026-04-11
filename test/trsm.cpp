@@ -21,14 +21,14 @@ struct KernelInfo {
 
 KernelInfo kernels[] = {
     {"right_lower_t_th16 (f32)", s_trsm_right_lower_t_th16, nullptr, 16, 16, 16, false},
-#if defined(__aarch64__) || defined(__arm64__)
+#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
     {"right_lower_t_th8 (f64)", nullptr, d_trsm_right_lower_t_th8, 8, 8, 8, true},
 #endif
 };
 
 const int NUM_KERNELS = sizeof(kernels) / sizeof(kernels[0]);
 
-#if defined(__aarch64__) || defined(__arm64__)
+#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
 static void materialize_identity_d(f64* dst, u64 n, u64 th) {
     memset(dst, 0, n * n * sizeof(f64));
     for (u64 i = 0; i < n; ++i) dst[to_tiled_idx(th, n, i, i)] = 1.0;

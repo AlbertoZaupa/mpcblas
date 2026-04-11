@@ -416,3 +416,93 @@ void s_cholesky_blocked_16x16(f32* L, f32* P) {
     _mm256_maskstore_ps(L + 15*16 + 8, mask, l7);
     ((f32*)(L + 15*16 + 8))[7] = diag_val;
 }
+
+void d_cholesky_blocked_8x8(f64* L, f64* P) {
+    f64 a11[4][4];
+    f64 a21[4][4];
+    f64 a22[4][4];
+
+    for (u64 c = 0; c < 4; ++c) {
+        u64 base = c << 3;
+        a11[0][c] = P[base + 0];
+        a11[1][c] = P[base + 1];
+        a11[2][c] = P[base + 2];
+        a11[3][c] = P[base + 3];
+        a21[0][c] = P[base + 4];
+        a21[1][c] = P[base + 5];
+        a21[2][c] = P[base + 6];
+        a21[3][c] = P[base + 7];
+    }
+
+    for (u64 c = 0; c < 4; ++c) {
+        u64 base = (c + 4) << 3;
+        a22[0][c] = P[base + 4];
+        a22[1][c] = P[base + 5];
+        a22[2][c] = P[base + 6];
+        a22[3][c] = P[base + 7];
+    }
+
+    for (u64 j = 0; j < 4; ++j) {
+        for (u64 k = 0; k < j; ++k) {
+            f64 ljk = a11[j][k];
+            for (u64 i = j; i < 4; ++i) a11[i][j] -= a11[i][k] * ljk;
+        }
+        f64 invd = 1.0 / sqrt(a11[j][j]);
+        a11[j][j] = invd;
+        for (u64 i = j + 1; i < 4; ++i) a11[i][j] *= invd;
+    }
+
+    for (u64 j = 0; j < 4; ++j) {
+        for (u64 k = 0; k < j; ++k) {
+            f64 ljk = a11[j][k];
+            for (u64 i = 0; i < 4; ++i) a21[i][j] -= a21[i][k] * ljk;
+        }
+        f64 invd = a11[j][j];
+        for (u64 i = 0; i < 4; ++i) a21[i][j] *= invd;
+    }
+
+    for (u64 j = 0; j < 4; ++j) {
+        for (u64 i = j; i < 4; ++i) {
+            f64 v = a22[i][j];
+            v -= a21[i][0] * a21[j][0];
+            v -= a21[i][1] * a21[j][1];
+            v -= a21[i][2] * a21[j][2];
+            v -= a21[i][3] * a21[j][3];
+            a22[i][j] = v;
+        }
+    }
+
+    for (u64 j = 0; j < 4; ++j) {
+        for (u64 k = 0; k < j; ++k) {
+            f64 ljk = a22[j][k];
+            for (u64 i = j; i < 4; ++i) a22[i][j] -= a22[i][k] * ljk;
+        }
+        f64 invd = 1.0 / sqrt(a22[j][j]);
+        a22[j][j] = invd;
+        for (u64 i = j + 1; i < 4; ++i) a22[i][j] *= invd;
+    }
+
+    for (u64 c = 0; c < 4; ++c) {
+        u64 base = c << 3;
+        L[base + 0] = (0 >= c) ? a11[0][c] : 0.0;
+        L[base + 1] = (1 >= c) ? a11[1][c] : 0.0;
+        L[base + 2] = (2 >= c) ? a11[2][c] : 0.0;
+        L[base + 3] = (3 >= c) ? a11[3][c] : 0.0;
+        L[base + 4] = a21[0][c];
+        L[base + 5] = a21[1][c];
+        L[base + 6] = a21[2][c];
+        L[base + 7] = a21[3][c];
+    }
+
+    for (u64 c = 0; c < 4; ++c) {
+        u64 base = (c + 4) << 3;
+        L[base + 0] = 0.0;
+        L[base + 1] = 0.0;
+        L[base + 2] = 0.0;
+        L[base + 3] = 0.0;
+        L[base + 4] = (0 >= c) ? a22[0][c] : 0.0;
+        L[base + 5] = (1 >= c) ? a22[1][c] : 0.0;
+        L[base + 6] = (2 >= c) ? a22[2][c] : 0.0;
+        L[base + 7] = (3 >= c) ? a22[3][c] : 0.0;
+    }
+}

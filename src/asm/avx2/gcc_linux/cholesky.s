@@ -324,14 +324,14 @@ s_cholesky_rank8_update:
     vmovaps %ymm7, 224(%rdi)
 
     # Advance
-    s_add %rcx, %rsi
-    s_add $256, %rdi
+    add %rcx, %rsi
+    add $256, %rdi
     inc %r9
     jmp .Loop_k
 
 .End_k:
-    s_add %rcx, %r10
-    s_add %rcx, %r11
+    add %rcx, %r10
+    add %rcx, %r11
     inc %r8
     jmp .Loop_j
 
@@ -690,6 +690,185 @@ s_cholesky_rank16_update:
     ret
 
 .size s_cholesky_rank16_update, .-s_cholesky_rank16_update
+
+.macro DCHOL_RANK8_UPDATE_4COLS coff, boff
+    vmovapd \coff(%rsi), %ymm0
+    vmovapd \coff+32(%rsi), %ymm1
+    vmovapd \coff+64(%rsi), %ymm2
+    vmovapd \coff+96(%rsi), %ymm3
+    vmovapd \coff+128(%rsi), %ymm4
+    vmovapd \coff+160(%rsi), %ymm5
+    vmovapd \coff+192(%rsi), %ymm6
+    vmovapd \coff+224(%rsi), %ymm7
+
+    vmovapd 0(%r8), %ymm8
+    vmovapd 32(%r8), %ymm9
+    vbroadcastsd \boff(%r11), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm0
+    vfnmadd231pd %ymm9, %ymm10, %ymm1
+    vbroadcastsd \boff+8(%r11), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm2
+    vfnmadd231pd %ymm9, %ymm10, %ymm3
+    vbroadcastsd \boff+16(%r11), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm4
+    vfnmadd231pd %ymm9, %ymm10, %ymm5
+    vbroadcastsd \boff+24(%r11), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm6
+    vfnmadd231pd %ymm9, %ymm10, %ymm7
+
+    vmovapd 64(%r8), %ymm8
+    vmovapd 96(%r8), %ymm9
+    vbroadcastsd \boff+64(%r11), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm0
+    vfnmadd231pd %ymm9, %ymm10, %ymm1
+    vbroadcastsd \boff+72(%r11), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm2
+    vfnmadd231pd %ymm9, %ymm10, %ymm3
+    vbroadcastsd \boff+80(%r11), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm4
+    vfnmadd231pd %ymm9, %ymm10, %ymm5
+    vbroadcastsd \boff+88(%r11), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm6
+    vfnmadd231pd %ymm9, %ymm10, %ymm7
+
+    vmovapd 128(%r8), %ymm8
+    vmovapd 160(%r8), %ymm9
+    vbroadcastsd \boff+128(%r11), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm0
+    vfnmadd231pd %ymm9, %ymm10, %ymm1
+    vbroadcastsd \boff+136(%r11), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm2
+    vfnmadd231pd %ymm9, %ymm10, %ymm3
+    vbroadcastsd \boff+144(%r11), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm4
+    vfnmadd231pd %ymm9, %ymm10, %ymm5
+    vbroadcastsd \boff+152(%r11), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm6
+    vfnmadd231pd %ymm9, %ymm10, %ymm7
+
+    vmovapd 192(%r8), %ymm8
+    vmovapd 224(%r8), %ymm9
+    vbroadcastsd \boff+192(%r11), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm0
+    vfnmadd231pd %ymm9, %ymm10, %ymm1
+    vbroadcastsd \boff+200(%r11), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm2
+    vfnmadd231pd %ymm9, %ymm10, %ymm3
+    vbroadcastsd \boff+208(%r11), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm4
+    vfnmadd231pd %ymm9, %ymm10, %ymm5
+    vbroadcastsd \boff+216(%r11), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm6
+    vfnmadd231pd %ymm9, %ymm10, %ymm7
+
+    vmovapd 256(%r8), %ymm8
+    vmovapd 288(%r8), %ymm9
+    vbroadcastsd \boff+256(%r11), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm0
+    vfnmadd231pd %ymm9, %ymm10, %ymm1
+    vbroadcastsd \boff+264(%r11), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm2
+    vfnmadd231pd %ymm9, %ymm10, %ymm3
+    vbroadcastsd \boff+272(%r11), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm4
+    vfnmadd231pd %ymm9, %ymm10, %ymm5
+    vbroadcastsd \boff+280(%r11), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm6
+    vfnmadd231pd %ymm9, %ymm10, %ymm7
+
+    vmovapd 320(%r8), %ymm8
+    vmovapd 352(%r8), %ymm9
+    vbroadcastsd \boff+320(%r11), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm0
+    vfnmadd231pd %ymm9, %ymm10, %ymm1
+    vbroadcastsd \boff+328(%r11), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm2
+    vfnmadd231pd %ymm9, %ymm10, %ymm3
+    vbroadcastsd \boff+336(%r11), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm4
+    vfnmadd231pd %ymm9, %ymm10, %ymm5
+    vbroadcastsd \boff+344(%r11), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm6
+    vfnmadd231pd %ymm9, %ymm10, %ymm7
+
+    vmovapd 384(%r8), %ymm8
+    vmovapd 416(%r8), %ymm9
+    vbroadcastsd \boff+384(%r11), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm0
+    vfnmadd231pd %ymm9, %ymm10, %ymm1
+    vbroadcastsd \boff+392(%r11), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm2
+    vfnmadd231pd %ymm9, %ymm10, %ymm3
+    vbroadcastsd \boff+400(%r11), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm4
+    vfnmadd231pd %ymm9, %ymm10, %ymm5
+    vbroadcastsd \boff+408(%r11), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm6
+    vfnmadd231pd %ymm9, %ymm10, %ymm7
+
+    vmovapd 448(%r8), %ymm8
+    vmovapd 480(%r8), %ymm9
+    vbroadcastsd \boff+448(%r11), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm0
+    vfnmadd231pd %ymm9, %ymm10, %ymm1
+    vbroadcastsd \boff+456(%r11), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm2
+    vfnmadd231pd %ymm9, %ymm10, %ymm3
+    vbroadcastsd \boff+464(%r11), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm4
+    vfnmadd231pd %ymm9, %ymm10, %ymm5
+    vbroadcastsd \boff+472(%r11), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm6
+    vfnmadd231pd %ymm9, %ymm10, %ymm7
+
+    vmovapd %ymm0, \coff(%rsi)
+    vmovapd %ymm1, \coff+32(%rsi)
+    vmovapd %ymm2, \coff+64(%rsi)
+    vmovapd %ymm3, \coff+96(%rsi)
+    vmovapd %ymm4, \coff+128(%rsi)
+    vmovapd %ymm5, \coff+160(%rsi)
+    vmovapd %ymm6, \coff+192(%rsi)
+    vmovapd %ymm7, \coff+224(%rsi)
+.endm
+
+    .global d_cholesky_rank8_update
+    .type d_cholesky_rank8_update, @function
+d_cholesky_rank8_update:
+    # rdi = L_panel base, rsi = P_trailing base, rdx = nb, rcx = TS elements
+    shl $3, %rcx
+    mov %rdi, %rax
+    mov %rdi, %r8
+    mov %rsi, %r9
+    xor %r10, %r10
+.Ldchol_rank8_j:
+    cmp %rdx, %r10
+    jge .Ldchol_rank8_end
+
+    mov %rax, %r11
+    mov %r9, %rsi
+    xor %rdi, %rdi
+.Ldchol_rank8_k:
+    cmp %r10, %rdi
+    jg .Ldchol_rank8_next_j
+
+    DCHOL_RANK8_UPDATE_4COLS 0, 0
+    DCHOL_RANK8_UPDATE_4COLS 256, 32
+
+    add %rcx, %r11
+    add $512, %rsi
+    inc %rdi
+    jmp .Ldchol_rank8_k
+
+.Ldchol_rank8_next_j:
+    add %rcx, %r8
+    add %rcx, %r9
+    inc %r10
+    jmp .Ldchol_rank8_j
+
+.Ldchol_rank8_end:
+    vzeroupper
+    ret
+    .size d_cholesky_rank8_update, .-d_cholesky_rank8_update
 
 .size s_cholesky_rank8_update, .-s_cholesky_rank8_update
 .section .note.GNU-stack,"",@progbits
