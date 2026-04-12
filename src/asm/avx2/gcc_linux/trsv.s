@@ -1173,4 +1173,362 @@ s_trsv_lower_n_th8:
     ret
     .size s_trsv_lower_n_th8, .-s_trsv_lower_n_th8
 
+# ============================================================================
+# d_trsv_lower_n_th8(y, x, L, n)
+# Solves L x = y for TH=8.
+# ============================================================================
+    .macro DTRSV8N_DIAG_STEP k
+        vmovsd ((\k)*8)(%rdx), %xmm0
+        .set __j, 0
+        .rept (\k)
+            vmovsd ((__j)*64 + (\k)*8)(%r10), %xmm1
+            vmovsd ((__j)*8)(%rdx), %xmm2
+            vfnmadd231sd %xmm1, %xmm2, %xmm0
+            .set __j, __j+1
+        .endr
+        vmovsd ((\k)*64 + (\k)*8)(%r10), %xmm1
+        vmulsd %xmm1, %xmm0, %xmm0
+        vmovsd %xmm0, ((\k)*8)(%rdx)
+    .endm
+
+    .global d_trsv_lower_n_th8
+    .type d_trsv_lower_n_th8, @function
+d_trsv_lower_n_th8:
+    pushq %rbx
+    pushq %rbp
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
+
+    movq %rcx, %r12              # n
+    movq %rdi, %r13              # y
+    movq %rsi, %r14              # x
+    movq %rdx, %r15              # L
+
+    testq %r12, %r12
+    je .Ldtrsvn8_done
+
+    movq %r12, %rbp
+    shrq $3, %rbp                # ntiles
+    jz .Ldtrsvn8_done
+
+    movq %r12, %r9
+    shlq $6, %r9                 # row-strip stride bytes = n*64
+
+    xorq %rbx, %rbx              # b = 0
+.Ldtrsvn8_block_loop:
+    cmpq %rbp, %rbx
+    jge .Ldtrsvn8_done
+
+    movq %rbx, %r8
+    shlq $3, %r8                 # start = b*8
+
+    leaq (%r14, %r8, 8), %rdx    # x_local
+    leaq (%r13, %r8, 8), %rcx    # y_local
+    vmovupd 0(%rcx), %ymm0
+    vmovupd 32(%rcx), %ymm1
+
+    testq %r8, %r8
+    jz .Ldtrsvn8_skip_prev
+
+    movq %rbx, %rax
+    imulq %r9, %rax
+    leaq (%r15, %rax), %r10      # block-row base (8 x n view)
+
+    xorq %r11, %r11              # c = 0
+    movq %r8, %rcx
+    shrq $1, %rcx                # previous columns are even for TH=8
+    jz .Ldtrsvn8_skip_prev
+
+    .p2align 4
+.Ldtrsvn8_prev_loop:
+    vbroadcastsd 0(%r14, %r11, 8), %ymm2
+    movq %r11, %rax
+    shlq $6, %rax
+    vmovupd 0(%r10, %rax), %ymm3
+    vmovupd 32(%r10, %rax), %ymm4
+    vfnmadd231pd %ymm3, %ymm2, %ymm0
+    vfnmadd231pd %ymm4, %ymm2, %ymm1
+
+    vbroadcastsd 8(%r14, %r11, 8), %ymm2
+    vmovupd 64(%r10, %rax), %ymm3
+    vmovupd 96(%r10, %rax), %ymm4
+    vfnmadd231pd %ymm3, %ymm2, %ymm0
+    vfnmadd231pd %ymm4, %ymm2, %ymm1
+
+    addq $2, %r11
+    decq %rcx
+    jnz .Ldtrsvn8_prev_loop
+
+.Ldtrsvn8_skip_prev:
+    vmovupd %ymm0, 0(%rdx)
+    vmovupd %ymm1, 32(%rdx)
+
+    # Diagonal block pointer
+    movq %rbx, %rax
+    imulq %r9, %rax
+    leaq (%r15, %rax), %r10
+    movq %r8, %rax
+    shlq $6, %rax
+    addq %rax, %r10
+
+    DTRSV8N_DIAG_STEP 0
+    DTRSV8N_DIAG_STEP 1
+    DTRSV8N_DIAG_STEP 2
+    DTRSV8N_DIAG_STEP 3
+    DTRSV8N_DIAG_STEP 4
+    DTRSV8N_DIAG_STEP 5
+    DTRSV8N_DIAG_STEP 6
+    DTRSV8N_DIAG_STEP 7
+
+.Ldtrsvn8_next_block:
+    incq %rbx
+    jmp .Ldtrsvn8_block_loop
+
+.Ldtrsvn8_done:
+    vzeroupper
+    popq %r15
+    popq %r14
+    popq %r13
+    popq %r12
+    popq %rbp
+    popq %rbx
+    ret
+    .size d_trsv_lower_n_th8, .-d_trsv_lower_n_th8
+
+# ============================================================================
+# d_trsv_lower_t_th8(y, x, L, n)
+# Solves L^T x = y for TH=8.
+# ============================================================================
+    .macro DTRSV8T_DIAG_STEP k
+        vmovsd ((\k)*8)(%rdx), %xmm0
+        .set __j, (\k)+1
+        .rept 8-((\k)+1)
+            vmovsd ((\k)*64 + (__j)*8)(%r10), %xmm1
+            vmovsd ((__j)*8)(%rdx), %xmm2
+            vfnmadd231sd %xmm1, %xmm2, %xmm0
+            .set __j, __j+1
+        .endr
+        vmovsd ((\k)*64 + (\k)*8)(%r10), %xmm1
+        vmulsd %xmm1, %xmm0, %xmm0
+        vmovsd %xmm0, ((\k)*8)(%rdx)
+    .endm
+
+    .type kernel_dtrsv_lt_inv_8_noedge, @function
+kernel_dtrsv_lt_inv_8_noedge:
+    # args:
+    #   rdi = k
+    #   rsi = A
+    #   rdx = sda
+    #   rcx = z (also x and y, in-place)
+
+    vxorpd %ymm0, %ymm0, %ymm0
+    vmovapd %ymm0, %ymm1
+    vmovapd %ymm0, %ymm2
+    vmovapd %ymm0, %ymm3
+    vmovapd %ymm0, %ymm4
+    vmovapd %ymm0, %ymm5
+    vmovapd %ymm0, %ymm6
+    vmovapd %ymm0, %ymm7
+
+    # Accumulate the contribution from already solved trailing blocks.
+    movq %rdi, %r10
+    subq $8, %r10
+    movq %rsi, %r11
+    movq %rdx, %r9
+    shlq $6, %r9                 # 8*sda*sizeof(double)
+    addq %r9, %r11               # A + 8*sda
+    leaq 64(%rcx), %rax          # x + 8
+
+    cmpq $0, %r10
+    jle .Ldk8i_gemv_done
+
+    .p2align 4
+.Ldk8i_gemv_loop:
+    vmovupd 0(%rax), %ymm12
+    vmovupd 32(%rax), %ymm13
+
+    vmovupd 0(%r11), %ymm14
+    vmulpd %ymm12, %ymm14, %ymm14
+    vmovupd 32(%r11), %ymm15
+    vfmadd231pd %ymm13, %ymm15, %ymm14
+    vaddpd %ymm14, %ymm0, %ymm0
+
+    vmovupd 64(%r11), %ymm14
+    vmulpd %ymm12, %ymm14, %ymm14
+    vmovupd 96(%r11), %ymm15
+    vfmadd231pd %ymm13, %ymm15, %ymm14
+    vaddpd %ymm14, %ymm1, %ymm1
+
+    vmovupd 128(%r11), %ymm14
+    vmulpd %ymm12, %ymm14, %ymm14
+    vmovupd 160(%r11), %ymm15
+    vfmadd231pd %ymm13, %ymm15, %ymm14
+    vaddpd %ymm14, %ymm2, %ymm2
+
+    vmovupd 192(%r11), %ymm14
+    vmulpd %ymm12, %ymm14, %ymm14
+    vmovupd 224(%r11), %ymm15
+    vfmadd231pd %ymm13, %ymm15, %ymm14
+    vaddpd %ymm14, %ymm3, %ymm3
+
+    vmovupd 256(%r11), %ymm14
+    vmulpd %ymm12, %ymm14, %ymm14
+    vmovupd 288(%r11), %ymm15
+    vfmadd231pd %ymm13, %ymm15, %ymm14
+    vaddpd %ymm14, %ymm4, %ymm4
+
+    vmovupd 320(%r11), %ymm14
+    vmulpd %ymm12, %ymm14, %ymm14
+    vmovupd 352(%r11), %ymm15
+    vfmadd231pd %ymm13, %ymm15, %ymm14
+    vaddpd %ymm14, %ymm5, %ymm5
+
+    vmovupd 384(%r11), %ymm14
+    vmulpd %ymm12, %ymm14, %ymm14
+    vmovupd 416(%r11), %ymm15
+    vfmadd231pd %ymm13, %ymm15, %ymm14
+    vaddpd %ymm14, %ymm6, %ymm6
+
+    vmovupd 448(%r11), %ymm14
+    vmulpd %ymm12, %ymm14, %ymm14
+    vmovupd 480(%r11), %ymm15
+    vfmadd231pd %ymm13, %ymm15, %ymm14
+    vaddpd %ymm14, %ymm7, %ymm7
+
+    addq %r9, %r11
+    addq $64, %rax
+    subq $8, %r10
+    cmpq $7, %r10
+    jg .Ldk8i_gemv_loop
+
+.Ldk8i_gemv_done:
+    # Horizontally reduce the eight accumulators and subtract from z.
+    vextractf128 $1, %ymm0, %xmm14
+    vaddpd %xmm14, %xmm0, %xmm0
+    vhaddpd %xmm0, %xmm0, %xmm0
+    vextractf128 $1, %ymm1, %xmm14
+    vaddpd %xmm14, %xmm1, %xmm1
+    vhaddpd %xmm1, %xmm1, %xmm1
+    vextractf128 $1, %ymm2, %xmm14
+    vaddpd %xmm14, %xmm2, %xmm2
+    vhaddpd %xmm2, %xmm2, %xmm2
+    vextractf128 $1, %ymm3, %xmm14
+    vaddpd %xmm14, %xmm3, %xmm3
+    vhaddpd %xmm3, %xmm3, %xmm3
+
+    vunpcklpd %xmm1, %xmm0, %xmm8
+    vunpcklpd %xmm3, %xmm2, %xmm9
+    vinsertf128 $1, %xmm9, %ymm8, %ymm8
+    vmovupd 0(%rcx), %ymm10
+    vsubpd %ymm8, %ymm10, %ymm10
+    vmovupd %ymm10, 0(%rcx)
+
+    vextractf128 $1, %ymm4, %xmm14
+    vaddpd %xmm14, %xmm4, %xmm4
+    vhaddpd %xmm4, %xmm4, %xmm4
+    vextractf128 $1, %ymm5, %xmm14
+    vaddpd %xmm14, %xmm5, %xmm5
+    vhaddpd %xmm5, %xmm5, %xmm5
+    vextractf128 $1, %ymm6, %xmm14
+    vaddpd %xmm14, %xmm6, %xmm6
+    vhaddpd %xmm6, %xmm6, %xmm6
+    vextractf128 $1, %ymm7, %xmm14
+    vaddpd %xmm14, %xmm7, %xmm7
+    vhaddpd %xmm7, %xmm7, %xmm7
+
+    vunpcklpd %xmm5, %xmm4, %xmm8
+    vunpcklpd %xmm7, %xmm6, %xmm9
+    vinsertf128 $1, %xmm9, %ymm8, %ymm8
+    vmovupd 32(%rcx), %ymm10
+    vsubpd %ymm8, %ymm10, %ymm10
+    vmovupd %ymm10, 32(%rcx)
+
+    movq %rsi, %r10              # A
+    movq %rcx, %rdx              # z
+    DTRSV8T_DIAG_STEP 7
+    DTRSV8T_DIAG_STEP 6
+    DTRSV8T_DIAG_STEP 5
+    DTRSV8T_DIAG_STEP 4
+    DTRSV8T_DIAG_STEP 3
+    DTRSV8T_DIAG_STEP 2
+    DTRSV8T_DIAG_STEP 1
+    DTRSV8T_DIAG_STEP 0
+    ret
+    .size kernel_dtrsv_lt_inv_8_noedge, .-kernel_dtrsv_lt_inv_8_noedge
+
+    .global d_trsv_lower_t_th8
+    .type d_trsv_lower_t_th8, @function
+d_trsv_lower_t_th8:
+    pushq %rbp
+    pushq %rbx
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
+    subq $8, %rsp
+
+    movq %rdi, %r12              # y
+    movq %rsi, %r13              # x
+    movq %rdx, %r14              # L
+    movq %rcx, %rbp              # n
+
+    testq %rbp, %rbp
+    je .Ldtrsvt8blk_done
+
+    # x <- y
+    movq %rbp, %r11
+    shrq $2, %r11
+    movq %r12, %r9
+    movq %r13, %r10
+.Ldtrsvt8blk_copy_loop:
+    testq %r11, %r11
+    jz .Ldtrsvt8blk_copy_done
+    vmovupd 0(%r9), %ymm0
+    vmovupd %ymm0, 0(%r10)
+    addq $32, %r9
+    addq $32, %r10
+    decq %r11
+    jmp .Ldtrsvt8blk_copy_loop
+
+.Ldtrsvt8blk_copy_done:
+    xorq %rbx, %rbx              # i = 0
+
+.Ldtrsvt8blk_loop:
+    movq %rbp, %rax
+    subq %rbx, %rax
+    subq $8, %rax                # idx = n - i - 8
+
+    movq %rax, %rdx
+    shrq $3, %rdx                # idx/8
+    movq %rbp, %r11
+    shlq $6, %r11                # strip stride bytes = n*64
+    imulq %r11, %rdx             # (idx/8) * 8*n*sizeof(double)
+    leaq (%r14, %rdx), %rsi
+    movq %rax, %rdx
+    shlq $6, %rdx                # idx*8*sizeof(double)
+    addq %rdx, %rsi              # A pointer
+
+    leaq (%r13, %rax, 8), %rcx   # x/y/z + idx
+    leaq 8(%rbx), %rdi           # k = i + 8
+    movq %rbp, %rdx              # sda = n
+    call kernel_dtrsv_lt_inv_8_noedge
+
+    addq $8, %rbx
+    cmpq %rbp, %rbx
+    jb .Ldtrsvt8blk_loop
+
+.Ldtrsvt8blk_done:
+    vzeroupper
+    addq $8, %rsp
+    popq %r15
+    popq %r14
+    popq %r13
+    popq %r12
+    popq %rbx
+    popq %rbp
+    ret
+    .size d_trsv_lower_t_th8, .-d_trsv_lower_t_th8
+
 .section .note.GNU-stack,"",@progbits

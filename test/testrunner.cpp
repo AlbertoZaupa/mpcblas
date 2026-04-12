@@ -975,7 +975,7 @@ static void trsv_lower_n_reference(f32* y, f32* x, f32* L, u64 n, u64 th) {
     }
 }
 
-#if defined(__aarch64__) || defined(__arm64__)
+#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
 static void trsv_lower_n_reference_d(f64* y, f64* x, f64* L, u64 n, u64 th) {
     for (u64 i = 0; i < n; ++i) {
         f64 acc = y[i];
@@ -1054,7 +1054,7 @@ static void test_trsv() {
         mempool_free(&pool);
     }
 
-#if defined(__aarch64__) || defined(__arm64__)
+#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
     cout << "=== d_trsv correctness ===\n";
 
     struct d_trsv_case {

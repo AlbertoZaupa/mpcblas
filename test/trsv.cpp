@@ -7,7 +7,7 @@
 using namespace std;
 
 using trsv_kernel_t = void (*)(f32*, f32*, f32*, u64);
-#if defined(__aarch64__) || defined(__arm64__)
+#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
 using d_trsv_kernel_t = void (*)(f64*, f64*, f64*, u64);
 #endif
 
@@ -21,7 +21,7 @@ static void trsv_lower_n_reference(f32* y, f32* x, f32* L, u64 n, u64 th) {
     }
 }
 
-#if defined(__aarch64__) || defined(__arm64__)
+#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
 static void trsv_lower_n_reference_d(f64* y, f64* x, f64* L, u64 n, u64 th) {
     for (u64 i = 0; i < n; ++i) {
         f64 acc = y[i];
@@ -191,7 +191,7 @@ int main(int argc, char** argv) {
 
     mempool_free(&pool);
 
-#if defined(__aarch64__) || defined(__arm64__)
+#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
     if (th == 8) {
         d_trsv_kernel_t d_trsv_kernel = (op == 't') ? d_trsv_lower_t_th8 : d_trsv_lower_n_th8;
         std::cout << "\nRunning FP64 TRSV Benchmark (" << (op == 't' ? "L' x = y" : "L x = y") << ")\n";
