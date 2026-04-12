@@ -1342,7 +1342,7 @@ static void trmm_right_lower_baseline_th16(f32* dst, f32* A, f32* L, u64 n, u64 
     }
 }
 
-#if defined(__aarch64__) || defined(__arm64__)
+#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
 static void trmm_right_lower_baseline_th8(f64* dst, f64* A, f64* L, u64 n, u64 k) {
     const u64 th = 8;
     for (u64 i = 0; i < n; ++i) {
@@ -1394,7 +1394,7 @@ static void test_trmm() {
 
     mempool_free(&pool);
 
-#if defined(__aarch64__) || defined(__arm64__)
+#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
     cout << "=== d_trmm correctness ===\n";
     const u64 nd = 64;
     const u64 kd = 64;
@@ -1409,8 +1409,8 @@ static void test_trmm() {
     f64* dstd = (f64*) mempool_alloc_64B_aligned(&pool_d, nkd * sizeof(f64));
     f64* refd = (f64*) mempool_alloc_64B_aligned(&pool_d, nkd * sizeof(f64));
 
-    d_zero(Ad, nkd);
-    d_zero(Ld, kkd);
+    memset(Ad, 0, nkd * sizeof(f64));
+    memset(Ld, 0, kkd * sizeof(f64));
 
     for (u64 i = 0; i < nd; ++i) {
         for (u64 j = 0; j < kd; ++j) {

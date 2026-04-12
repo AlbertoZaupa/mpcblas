@@ -31,7 +31,7 @@ static void trmm_right_lower_baseline_th16(f32* dst, f32* A, f32* L, u64 n, u64 
     }
 }
 
-#if defined(__aarch64__) || defined(__arm64__)
+#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
 static void trmm_right_lower_baseline_th8(f64* dst, f64* A, f64* L, u64 n, u64 k) {
     const u64 th = 8;
     for (u64 i = 0; i < n; ++i) {
@@ -165,7 +165,7 @@ int main(int argc, char** argv) {
 
     mempool_free(&pool);
 
-#if defined(__aarch64__) || defined(__arm64__)
+#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
     if ((n % 8) != 0 || (k % 8) != 0) {
         cerr << "\nSkipping fp64 TRMM: n and k must be multiples of 8.\n";
         return 0;
@@ -184,9 +184,9 @@ int main(int argc, char** argv) {
     f64* mm_dst_d = (f64*)mempool_alloc_64B_aligned(&pool_d, nk * sizeof(f64));
     f64* mm_C_d   = (f64*)mempool_alloc_64B_aligned(&pool_d, nk * sizeof(f64));
 
-    d_zero(A_d, nk);
-    d_zero(L_d, kk);
-    d_zero(mm_C_d, nk);
+    memset(A_d, 0, nk * sizeof(f64));
+    memset(L_d, 0, kk * sizeof(f64));
+    memset(mm_C_d, 0, nk * sizeof(f64));
 
     for (u64 i = 0; i < n; ++i) {
         for (u64 j = 0; j < k; ++j) {

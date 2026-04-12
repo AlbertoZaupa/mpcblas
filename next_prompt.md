@@ -1,6 +1,6 @@
 Recently I added to this repository several implementations of numerical linear algebra routines that operate on f64 arithmetic for (armv8, clang, macos). I would like you to start porting these new implementations to (avx2, gcc, linux). You can see what routines need to be ported by having a look at the header files in include/. Before you start working, please have a look at the instructions in skills/port.md.
 Whenever you port a certain set of routines (let's say cholesky factorizations), you should check that your implementation is correct by running the appropriate tests, and you should make sure that the level of performance achieved by the double-precision version of the routine is >= 50% of that of the corresponding single-precision version. In some cases you will be able to achieve slightly higher performance, like with cholesky. This can be the case for example when a certain routine has a hot path that requires scalar operations.
-Please implement d_fma_mm_nt_8x4_th8 for avx2, gcc_linux.
+Please implement d_trmm_right_lower_8x4_th8 for avx2, gcc_linux.
 
 
 
