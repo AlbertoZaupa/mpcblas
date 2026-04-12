@@ -1283,7 +1283,7 @@ static void test_syrk() {
 
     mempool_free(&pool);
 
-#if defined(__aarch64__) || defined(__arm64__)
+#if defined(__aarch64__) || defined(__arm64__) || defined(__x86_64__)
     cout << "=== d_syrk/d_synrk correctness ===\n";
     const u64 nd = 64;
     const u64 kd = 64;
@@ -1315,8 +1315,7 @@ static void test_syrk() {
         }
     }
 
-    d_memcpy(Ad_neg, Ad, nkd);
-    d_scalar_multiply(Ad_neg, -1.0, nkd);
+    for (u64 i = 0; i < nkd; ++i) Ad_neg[i] = -Ad[i];
 
     d_fma_mm_nt_baseline(refd_neg, Bd, Ad, Ad_neg, nd, nd, kd, 8);
     d_synrk_nt_8x4_th8(dstd_neg, Bd, Ad, nd, kd);

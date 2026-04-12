@@ -1422,4 +1422,734 @@ s_syrk_nt_16x4_th16:
     .size s_syrk_nt_16x4_th16, .-s_syrk_nt_16x4_th16
 
 
+# ============================================================================
+# fp64 TH=8 SYRK/SYNRK kernels
+# ============================================================================
+
+    .global d_synrk_nt_8x4_th8
+    .global d_syrk_nt_8x4_th8
+    .type d_syrk_subtile_add_8x4_th8, @function
+    .type d_syrk_subtile_sub_8x4_th8, @function
+    .type d_syrk_subtile_add_hi_8x4_th8, @function
+    .type d_syrk_subtile_sub_hi_8x4_th8, @function
+    .type d_syrk_transpose_copy_8x8, @function
+    .type d_syrk_nt_8x4_th8, @function
+    .type d_synrk_nt_8x4_th8, @function
+
+    .macro D_SYRK_SUBTILE_ADD_STEP off
+    vmovapd \off(%rdx), %ymm8
+    vmovapd \off+32(%rdx), %ymm9
+
+    vbroadcastsd \off(%rcx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm0
+    vfmadd231pd %ymm9, %ymm10, %ymm1
+
+    vbroadcastsd \off+8(%rcx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm2
+    vfmadd231pd %ymm9, %ymm10, %ymm3
+
+    vbroadcastsd \off+16(%rcx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm4
+    vfmadd231pd %ymm9, %ymm10, %ymm5
+
+    vbroadcastsd \off+24(%rcx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm6
+    vfmadd231pd %ymm9, %ymm10, %ymm7
+    .endm
+
+    .macro D_SYRK_SUBTILE_SUB_STEP off
+    vmovapd \off(%rdx), %ymm8
+    vmovapd \off+32(%rdx), %ymm9
+
+    vbroadcastsd \off(%rcx), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm0
+    vfnmadd231pd %ymm9, %ymm10, %ymm1
+
+    vbroadcastsd \off+8(%rcx), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm2
+    vfnmadd231pd %ymm9, %ymm10, %ymm3
+
+    vbroadcastsd \off+16(%rcx), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm4
+    vfnmadd231pd %ymm9, %ymm10, %ymm5
+
+    vbroadcastsd \off+24(%rcx), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm6
+    vfnmadd231pd %ymm9, %ymm10, %ymm7
+    .endm
+
+    .macro D_SYRK_SUBTILE_ADD_HI_STEP off
+    vmovapd \off+32(%rdx), %ymm8
+
+    vbroadcastsd \off(%rcx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm0
+
+    vbroadcastsd \off+8(%rcx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm1
+
+    vbroadcastsd \off+16(%rcx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm2
+
+    vbroadcastsd \off+24(%rcx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm3
+    .endm
+
+    .macro D_SYRK_SUBTILE_SUB_HI_STEP off
+    vmovapd \off+32(%rdx), %ymm8
+
+    vbroadcastsd \off(%rcx), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm0
+
+    vbroadcastsd \off+8(%rcx), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm1
+
+    vbroadcastsd \off+16(%rcx), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm2
+
+    vbroadcastsd \off+24(%rcx), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm3
+    .endm
+
+    .macro D_SYRK_TRANSPOSE4 src_off, dst_off
+    vmovapd \src_off(%rdi), %ymm0
+    vmovapd \src_off+64(%rdi), %ymm1
+    vmovapd \src_off+128(%rdi), %ymm2
+    vmovapd \src_off+192(%rdi), %ymm3
+
+    vunpcklpd %ymm1, %ymm0, %ymm4
+    vunpckhpd %ymm1, %ymm0, %ymm5
+    vunpcklpd %ymm3, %ymm2, %ymm6
+    vunpckhpd %ymm3, %ymm2, %ymm7
+
+    vperm2f128 $0x20, %ymm6, %ymm4, %ymm0
+    vperm2f128 $0x20, %ymm7, %ymm5, %ymm1
+    vperm2f128 $0x31, %ymm6, %ymm4, %ymm2
+    vperm2f128 $0x31, %ymm7, %ymm5, %ymm3
+
+    vmovapd %ymm0, \dst_off(%rsi)
+    vmovapd %ymm1, \dst_off+64(%rsi)
+    vmovapd %ymm2, \dst_off+128(%rsi)
+    vmovapd %ymm3, \dst_off+192(%rsi)
+    .endm
+
+# ---------------------------------------------------------------------------
+# d_syrk_subtile_add_8x4_th8
+#
+# Computes one 8x4 subtile:
+#   dst_sub = B_sub + Ai * Aj_sub'
+#
+# Entry:
+#   rdi = dst subtile pointer
+#   rsi = B subtile pointer
+#   rdx = Ai pointer
+#   rcx = Aj pointer, already offset to columns 0..3 or 4..7
+#   r8  = k
+# ---------------------------------------------------------------------------
+    .p2align 5
+d_syrk_subtile_add_8x4_th8:
+    vmovapd (%rsi), %ymm0
+    vmovapd 32(%rsi), %ymm1
+    vmovapd 64(%rsi), %ymm2
+    vmovapd 96(%rsi), %ymm3
+    vmovapd 128(%rsi), %ymm4
+    vmovapd 160(%rsi), %ymm5
+    vmovapd 192(%rsi), %ymm6
+    vmovapd 224(%rsi), %ymm7
+
+    cmpq $8, %r8
+    jb .d_syrk_sub_add_loop4_check
+
+.d_syrk_sub_add_kloop8:
+    D_SYRK_SUBTILE_ADD_STEP 0
+    D_SYRK_SUBTILE_ADD_STEP 64
+    D_SYRK_SUBTILE_ADD_STEP 128
+    D_SYRK_SUBTILE_ADD_STEP 192
+    D_SYRK_SUBTILE_ADD_STEP 256
+    D_SYRK_SUBTILE_ADD_STEP 320
+    D_SYRK_SUBTILE_ADD_STEP 384
+    D_SYRK_SUBTILE_ADD_STEP 448
+
+    addq $512, %rdx
+    addq $512, %rcx
+    subq $8, %r8
+    cmpq $8, %r8
+    jae .d_syrk_sub_add_kloop8
+
+.d_syrk_sub_add_loop4_check:
+    cmpq $4, %r8
+    jb .d_syrk_sub_add_tail
+
+.d_syrk_sub_add_kloop4:
+    D_SYRK_SUBTILE_ADD_STEP 0
+    D_SYRK_SUBTILE_ADD_STEP 64
+    D_SYRK_SUBTILE_ADD_STEP 128
+    D_SYRK_SUBTILE_ADD_STEP 192
+
+    addq $256, %rdx
+    addq $256, %rcx
+    subq $4, %r8
+    cmpq $4, %r8
+    jae .d_syrk_sub_add_kloop4
+
+.d_syrk_sub_add_tail:
+    testq %r8, %r8
+    je .d_syrk_sub_add_store
+
+.d_syrk_sub_add_tail_loop:
+    D_SYRK_SUBTILE_ADD_STEP 0
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .d_syrk_sub_add_tail_loop
+
+.d_syrk_sub_add_store:
+    vmovapd %ymm0, (%rdi)
+    vmovapd %ymm1, 32(%rdi)
+    vmovapd %ymm2, 64(%rdi)
+    vmovapd %ymm3, 96(%rdi)
+    vmovapd %ymm4, 128(%rdi)
+    vmovapd %ymm5, 160(%rdi)
+    vmovapd %ymm6, 192(%rdi)
+    vmovapd %ymm7, 224(%rdi)
+    ret
+
+    .size d_syrk_subtile_add_8x4_th8, .-d_syrk_subtile_add_8x4_th8
+
+# ---------------------------------------------------------------------------
+# d_syrk_subtile_sub_8x4_th8
+#
+# Computes one 8x4 subtile:
+#   dst_sub = B_sub - Ai * Aj_sub'
+# Entry is the same as d_syrk_subtile_add_8x4_th8.
+# ---------------------------------------------------------------------------
+    .p2align 5
+d_syrk_subtile_sub_8x4_th8:
+    vmovapd (%rsi), %ymm0
+    vmovapd 32(%rsi), %ymm1
+    vmovapd 64(%rsi), %ymm2
+    vmovapd 96(%rsi), %ymm3
+    vmovapd 128(%rsi), %ymm4
+    vmovapd 160(%rsi), %ymm5
+    vmovapd 192(%rsi), %ymm6
+    vmovapd 224(%rsi), %ymm7
+
+    cmpq $8, %r8
+    jb .d_syrk_sub_sub_loop4_check
+
+.d_syrk_sub_sub_kloop8:
+    D_SYRK_SUBTILE_SUB_STEP 0
+    D_SYRK_SUBTILE_SUB_STEP 64
+    D_SYRK_SUBTILE_SUB_STEP 128
+    D_SYRK_SUBTILE_SUB_STEP 192
+    D_SYRK_SUBTILE_SUB_STEP 256
+    D_SYRK_SUBTILE_SUB_STEP 320
+    D_SYRK_SUBTILE_SUB_STEP 384
+    D_SYRK_SUBTILE_SUB_STEP 448
+
+    addq $512, %rdx
+    addq $512, %rcx
+    subq $8, %r8
+    cmpq $8, %r8
+    jae .d_syrk_sub_sub_kloop8
+
+.d_syrk_sub_sub_loop4_check:
+    cmpq $4, %r8
+    jb .d_syrk_sub_sub_tail
+
+.d_syrk_sub_sub_kloop4:
+    D_SYRK_SUBTILE_SUB_STEP 0
+    D_SYRK_SUBTILE_SUB_STEP 64
+    D_SYRK_SUBTILE_SUB_STEP 128
+    D_SYRK_SUBTILE_SUB_STEP 192
+
+    addq $256, %rdx
+    addq $256, %rcx
+    subq $4, %r8
+    cmpq $4, %r8
+    jae .d_syrk_sub_sub_kloop4
+
+.d_syrk_sub_sub_tail:
+    testq %r8, %r8
+    je .d_syrk_sub_sub_store
+
+.d_syrk_sub_sub_tail_loop:
+    D_SYRK_SUBTILE_SUB_STEP 0
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .d_syrk_sub_sub_tail_loop
+
+.d_syrk_sub_sub_store:
+    vmovapd %ymm0, (%rdi)
+    vmovapd %ymm1, 32(%rdi)
+    vmovapd %ymm2, 64(%rdi)
+    vmovapd %ymm3, 96(%rdi)
+    vmovapd %ymm4, 128(%rdi)
+    vmovapd %ymm5, 160(%rdi)
+    vmovapd %ymm6, 192(%rdi)
+    vmovapd %ymm7, 224(%rdi)
+    ret
+
+    .size d_syrk_subtile_sub_8x4_th8, .-d_syrk_subtile_sub_8x4_th8
+
+# ---------------------------------------------------------------------------
+# Diagonal-block high-half helpers for subtile 1.
+#
+# They compute only rows 4..7 for columns 4..7. The caller then mirrors the
+# lower triangle into the skipped upper-right quadrant.
+# ---------------------------------------------------------------------------
+    .p2align 5
+d_syrk_subtile_add_hi_8x4_th8:
+    vmovapd 32(%rsi), %ymm0
+    vmovapd 96(%rsi), %ymm1
+    vmovapd 160(%rsi), %ymm2
+    vmovapd 224(%rsi), %ymm3
+
+    cmpq $8, %r8
+    jb .d_syrk_sub_add_hi_loop4_check
+
+.d_syrk_sub_add_hi_kloop8:
+    D_SYRK_SUBTILE_ADD_HI_STEP 0
+    D_SYRK_SUBTILE_ADD_HI_STEP 64
+    D_SYRK_SUBTILE_ADD_HI_STEP 128
+    D_SYRK_SUBTILE_ADD_HI_STEP 192
+    D_SYRK_SUBTILE_ADD_HI_STEP 256
+    D_SYRK_SUBTILE_ADD_HI_STEP 320
+    D_SYRK_SUBTILE_ADD_HI_STEP 384
+    D_SYRK_SUBTILE_ADD_HI_STEP 448
+
+    addq $512, %rdx
+    addq $512, %rcx
+    subq $8, %r8
+    cmpq $8, %r8
+    jae .d_syrk_sub_add_hi_kloop8
+
+.d_syrk_sub_add_hi_loop4_check:
+    cmpq $4, %r8
+    jb .d_syrk_sub_add_hi_tail
+
+.d_syrk_sub_add_hi_kloop4:
+    D_SYRK_SUBTILE_ADD_HI_STEP 0
+    D_SYRK_SUBTILE_ADD_HI_STEP 64
+    D_SYRK_SUBTILE_ADD_HI_STEP 128
+    D_SYRK_SUBTILE_ADD_HI_STEP 192
+
+    addq $256, %rdx
+    addq $256, %rcx
+    subq $4, %r8
+    cmpq $4, %r8
+    jae .d_syrk_sub_add_hi_kloop4
+
+.d_syrk_sub_add_hi_tail:
+    testq %r8, %r8
+    je .d_syrk_sub_add_hi_store
+
+.d_syrk_sub_add_hi_tail_loop:
+    D_SYRK_SUBTILE_ADD_HI_STEP 0
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .d_syrk_sub_add_hi_tail_loop
+
+.d_syrk_sub_add_hi_store:
+    vmovapd %ymm0, 32(%rdi)
+    vmovapd %ymm1, 96(%rdi)
+    vmovapd %ymm2, 160(%rdi)
+    vmovapd %ymm3, 224(%rdi)
+    ret
+
+    .size d_syrk_subtile_add_hi_8x4_th8, .-d_syrk_subtile_add_hi_8x4_th8
+
+    .p2align 5
+d_syrk_subtile_sub_hi_8x4_th8:
+    vmovapd 32(%rsi), %ymm0
+    vmovapd 96(%rsi), %ymm1
+    vmovapd 160(%rsi), %ymm2
+    vmovapd 224(%rsi), %ymm3
+
+    cmpq $8, %r8
+    jb .d_syrk_sub_sub_hi_loop4_check
+
+.d_syrk_sub_sub_hi_kloop8:
+    D_SYRK_SUBTILE_SUB_HI_STEP 0
+    D_SYRK_SUBTILE_SUB_HI_STEP 64
+    D_SYRK_SUBTILE_SUB_HI_STEP 128
+    D_SYRK_SUBTILE_SUB_HI_STEP 192
+    D_SYRK_SUBTILE_SUB_HI_STEP 256
+    D_SYRK_SUBTILE_SUB_HI_STEP 320
+    D_SYRK_SUBTILE_SUB_HI_STEP 384
+    D_SYRK_SUBTILE_SUB_HI_STEP 448
+
+    addq $512, %rdx
+    addq $512, %rcx
+    subq $8, %r8
+    cmpq $8, %r8
+    jae .d_syrk_sub_sub_hi_kloop8
+
+.d_syrk_sub_sub_hi_loop4_check:
+    cmpq $4, %r8
+    jb .d_syrk_sub_sub_hi_tail
+
+.d_syrk_sub_sub_hi_kloop4:
+    D_SYRK_SUBTILE_SUB_HI_STEP 0
+    D_SYRK_SUBTILE_SUB_HI_STEP 64
+    D_SYRK_SUBTILE_SUB_HI_STEP 128
+    D_SYRK_SUBTILE_SUB_HI_STEP 192
+
+    addq $256, %rdx
+    addq $256, %rcx
+    subq $4, %r8
+    cmpq $4, %r8
+    jae .d_syrk_sub_sub_hi_kloop4
+
+.d_syrk_sub_sub_hi_tail:
+    testq %r8, %r8
+    je .d_syrk_sub_sub_hi_store
+
+.d_syrk_sub_sub_hi_tail_loop:
+    D_SYRK_SUBTILE_SUB_HI_STEP 0
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .d_syrk_sub_sub_hi_tail_loop
+
+.d_syrk_sub_sub_hi_store:
+    vmovapd %ymm0, 32(%rdi)
+    vmovapd %ymm1, 96(%rdi)
+    vmovapd %ymm2, 160(%rdi)
+    vmovapd %ymm3, 224(%rdi)
+    ret
+
+    .size d_syrk_subtile_sub_hi_8x4_th8, .-d_syrk_subtile_sub_hi_8x4_th8
+
+# ---------------------------------------------------------------------------
+# d_syrk_transpose_copy_8x8
+#
+# Entry:
+#   rdi = source 8x8 block
+#   rsi = destination 8x8 block
+# Computes destination = transpose(source).
+# ---------------------------------------------------------------------------
+    .p2align 5
+d_syrk_transpose_copy_8x8:
+    D_SYRK_TRANSPOSE4 0, 0
+    D_SYRK_TRANSPOSE4 256, 32
+    D_SYRK_TRANSPOSE4 32, 256
+    D_SYRK_TRANSPOSE4 288, 288
+    ret
+
+    .size d_syrk_transpose_copy_8x8, .-d_syrk_transpose_copy_8x8
+
+# ---------------------------------------------------------------------------
+# void d_syrk_nt_8x4_th8(f64* dst, f64* B, f64* A, u64 n, u64 k)
+#
+# Computes dst = B + A*A' for TH=8 tiled fp64 matrices.
+# ---------------------------------------------------------------------------
+    .p2align 5
+d_syrk_nt_8x4_th8:
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
+    pushq %rbx
+    pushq %rbp
+
+    # [rsp+0]  = bi
+    # [rsp+8]  = bj
+    # [rsp+16] = k
+    subq $24, %rsp
+
+    movq %rdi, %r12               # dst_base
+    movq %rsi, %r13               # B_base
+    movq %rdx, %r14               # A_base
+
+    movq %rcx, %r15
+    shlq $6, %r15                 # tile_stride_C = n * 64
+
+    movq %r8, %rbx
+    movq %r8, 16(%rsp)            # k count
+    shlq $6, %rbx                 # k_bytes = k * 64
+
+    movq %rcx, %rbp
+    shrq $3, %rbp                 # n_bar = n / 8
+
+    movq $0, (%rsp)               # bi = 0
+
+.d_syrk_bi_loop:
+    movq (%rsp), %r9              # bi
+    cmpq %rbp, %r9
+    jge .d_syrk_done
+
+    movq $0, 8(%rsp)              # bj = 0
+
+.d_syrk_bj_loop:
+    movq 8(%rsp), %r10            # bj
+    cmpq %r9, %r10
+    jg .d_syrk_next_bi            # lower triangle only
+
+    # r11 = Ai_base
+    movq %r9, %r11
+    imulq %rbx, %r11
+    addq %r14, %r11
+
+    # rax = Aj_base
+    movq %r10, %rax
+    imulq %rbx, %rax
+    addq %r14, %rax
+
+    # rcx = block offset = bi*tile_stride_C + bj*512
+    movq %r9, %rcx
+    imulq %r15, %rcx
+    movq %r10, %rdx
+    shlq $9, %rdx
+    addq %rdx, %rcx
+
+    leaq (%r12, %rcx), %rdi       # dst block
+    leaq (%r13, %rcx), %rsi       # B block
+
+    # Subtile 0: columns 0..3
+    movq %r11, %rdx
+    movq %rax, %rcx
+    movq 16(%rsp), %r8
+    call d_syrk_subtile_add_8x4_th8
+
+    cmpq %r10, %r9
+    je .d_syrk_diag_subtile1
+
+    # Subtile 1: columns 4..7
+    addq $256, %rdi
+    addq $256, %rsi
+    movq %r11, %rdx
+    leaq 32(%rax), %rcx
+    movq 16(%rsp), %r8
+    call d_syrk_subtile_add_8x4_th8
+    subq $256, %rdi               # restore dst block base
+    jmp .d_syrk_offdiag_transpose
+
+.d_syrk_diag_subtile1:
+    addq $256, %rdi
+    addq $256, %rsi
+    movq %r11, %rdx
+    leaq 32(%rax), %rcx
+    movq 16(%rsp), %r8
+    call d_syrk_subtile_add_hi_8x4_th8
+    subq $256, %rdi               # restore dst block base
+
+    # Diagonal block: mirror strict lower into strict upper in-place.
+    movq $1, %rax                 # i = 1
+.d_syrk_diag_i:
+    cmpq $8, %rax
+    jge .d_syrk_next_bj
+
+    movq %rax, %rdx
+    shlq $6, %rdx
+    addq %rdi, %rdx               # destination column i base
+    xorq %rcx, %rcx               # j = 0
+
+.d_syrk_diag_j:
+    cmpq %rax, %rcx
+    jge .d_syrk_diag_i_next
+
+    movq %rcx, %r8
+    shlq $6, %r8
+    addq %rdi, %r8                # source column j base
+    vmovsd (%r8, %rax, 8), %xmm0
+    vmovsd %xmm0, (%rdx, %rcx, 8)
+
+    incq %rcx
+    jmp .d_syrk_diag_j
+
+.d_syrk_diag_i_next:
+    incq %rax
+    jmp .d_syrk_diag_i
+
+.d_syrk_offdiag_transpose:
+    # Mirror block dst(bj,bi) = transpose(dst(bi,bj)).
+    movq %r10, %r8
+    imulq %r15, %r8
+    movq %r9, %rdx
+    shlq $9, %rdx
+    addq %rdx, %r8
+    addq %r12, %r8                # transposed destination block
+
+    movq %r8, %rsi
+    call d_syrk_transpose_copy_8x8
+
+.d_syrk_next_bj:
+    incq 8(%rsp)
+    jmp .d_syrk_bj_loop
+
+.d_syrk_next_bi:
+    incq (%rsp)
+    jmp .d_syrk_bi_loop
+
+.d_syrk_done:
+    addq $24, %rsp
+    popq %rbp
+    popq %rbx
+    popq %r15
+    popq %r14
+    popq %r13
+    popq %r12
+    vzeroupper
+    ret
+
+    .size d_syrk_nt_8x4_th8, .-d_syrk_nt_8x4_th8
+
+# ---------------------------------------------------------------------------
+# void d_synrk_nt_8x4_th8(f64* dst, f64* B, f64* A, u64 n, u64 k)
+#
+# Computes dst = B - A*A' for TH=8 tiled fp64 matrices.
+# ---------------------------------------------------------------------------
+    .p2align 5
+d_synrk_nt_8x4_th8:
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
+    pushq %rbx
+    pushq %rbp
+
+    # [rsp+0]  = bi
+    # [rsp+8]  = bj
+    # [rsp+16] = k
+    subq $24, %rsp
+
+    movq %rdi, %r12               # dst_base
+    movq %rsi, %r13               # B_base
+    movq %rdx, %r14               # A_base
+
+    movq %rcx, %r15
+    shlq $6, %r15                 # tile_stride_C = n * 64
+
+    movq %r8, %rbx
+    movq %r8, 16(%rsp)            # k count
+    shlq $6, %rbx                 # k_bytes = k * 64
+
+    movq %rcx, %rbp
+    shrq $3, %rbp                 # n_bar = n / 8
+
+    movq $0, (%rsp)               # bi = 0
+
+.d_synrk_bi_loop:
+    movq (%rsp), %r9              # bi
+    cmpq %rbp, %r9
+    jge .d_synrk_done
+
+    movq $0, 8(%rsp)              # bj = 0
+
+.d_synrk_bj_loop:
+    movq 8(%rsp), %r10            # bj
+    cmpq %r9, %r10
+    jg .d_synrk_next_bi           # lower triangle only
+
+    # r11 = Ai_base
+    movq %r9, %r11
+    imulq %rbx, %r11
+    addq %r14, %r11
+
+    # rax = Aj_base
+    movq %r10, %rax
+    imulq %rbx, %rax
+    addq %r14, %rax
+
+    # rcx = block offset = bi*tile_stride_C + bj*512
+    movq %r9, %rcx
+    imulq %r15, %rcx
+    movq %r10, %rdx
+    shlq $9, %rdx
+    addq %rdx, %rcx
+
+    leaq (%r12, %rcx), %rdi       # dst block
+    leaq (%r13, %rcx), %rsi       # B block
+
+    # Subtile 0: columns 0..3
+    movq %r11, %rdx
+    movq %rax, %rcx
+    movq 16(%rsp), %r8
+    call d_syrk_subtile_sub_8x4_th8
+
+    cmpq %r10, %r9
+    je .d_synrk_diag_subtile1
+
+    # Subtile 1: columns 4..7
+    addq $256, %rdi
+    addq $256, %rsi
+    movq %r11, %rdx
+    leaq 32(%rax), %rcx
+    movq 16(%rsp), %r8
+    call d_syrk_subtile_sub_8x4_th8
+    subq $256, %rdi               # restore dst block base
+    jmp .d_synrk_offdiag_transpose
+
+.d_synrk_diag_subtile1:
+    addq $256, %rdi
+    addq $256, %rsi
+    movq %r11, %rdx
+    leaq 32(%rax), %rcx
+    movq 16(%rsp), %r8
+    call d_syrk_subtile_sub_hi_8x4_th8
+    subq $256, %rdi               # restore dst block base
+
+    # Diagonal block: mirror strict lower into strict upper in-place.
+    movq $1, %rax                 # i = 1
+.d_synrk_diag_i:
+    cmpq $8, %rax
+    jge .d_synrk_next_bj
+
+    movq %rax, %rdx
+    shlq $6, %rdx
+    addq %rdi, %rdx               # destination column i base
+    xorq %rcx, %rcx               # j = 0
+
+.d_synrk_diag_j:
+    cmpq %rax, %rcx
+    jge .d_synrk_diag_i_next
+
+    movq %rcx, %r8
+    shlq $6, %r8
+    addq %rdi, %r8                # source column j base
+    vmovsd (%r8, %rax, 8), %xmm0
+    vmovsd %xmm0, (%rdx, %rcx, 8)
+
+    incq %rcx
+    jmp .d_synrk_diag_j
+
+.d_synrk_diag_i_next:
+    incq %rax
+    jmp .d_synrk_diag_i
+
+.d_synrk_offdiag_transpose:
+    # Mirror block dst(bj,bi) = transpose(dst(bi,bj)).
+    movq %r10, %r8
+    imulq %r15, %r8
+    movq %r9, %rdx
+    shlq $9, %rdx
+    addq %rdx, %r8
+    addq %r12, %r8                # transposed destination block
+
+    movq %r8, %rsi
+    call d_syrk_transpose_copy_8x8
+
+.d_synrk_next_bj:
+    incq 8(%rsp)
+    jmp .d_synrk_bj_loop
+
+.d_synrk_next_bi:
+    incq (%rsp)
+    jmp .d_synrk_bi_loop
+
+.d_synrk_done:
+    addq $24, %rsp
+    popq %rbp
+    popq %rbx
+    popq %r15
+    popq %r14
+    popq %r13
+    popq %r12
+    vzeroupper
+    ret
+
+    .size d_synrk_nt_8x4_th8, .-d_synrk_nt_8x4_th8
+
     .section .note.GNU-stack,"",@progbits
