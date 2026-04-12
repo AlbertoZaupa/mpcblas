@@ -21,7 +21,7 @@ struct KernelInfo {
 KernelInfo kernels[] = {
     {"NT 8x8 (TH=8, f32)",   s_fma_mm_nt_8x8_th8, nullptr, 8, 8, 8, false},
     {"NT 16x4 (TH=16, f32)", s_fma_mm_nt_16x4_th16, nullptr, 16, 16, 4, false},
-#if defined(__aarch64__) || defined(__arm64__)
+#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
     {"NT 8x4 (TH=8, f64)",   nullptr, d_fma_mm_nt_8x4_th8, 8, 8, 8, true},
 #endif
 };

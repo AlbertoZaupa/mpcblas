@@ -643,6 +643,168 @@ s_fma_mm_nt_16x4_th16:
 
     .size s_fma_mm_nt_16x4_th16, .-s_fma_mm_nt_16x4_th16
 
+# ============================================================================
+# 8x4 Microkernel for TH=8 storage, double precision
+#
+# Computes dst = C + A @ B.T for f64 matrices in TH=8 tiled storage.
+# Each TH=8 output tile is handled as two 8x4 subtiles, matching the ARMv8
+# implementation while using 256-bit AVX2 registers for rows 0:4 and 4:8.
+# ============================================================================
+    .macro DMM_8X4_KSTEP a0, a1, b0, b1, b2, b3
+    vmovapd \a0(%r11), %ymm8
+    vmovapd \a1(%r11), %ymm9
+    vbroadcastsd \b0(%rcx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm0
+    vfmadd231pd %ymm9, %ymm10, %ymm1
+    vbroadcastsd \b1(%rcx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm2
+    vfmadd231pd %ymm9, %ymm10, %ymm3
+    vbroadcastsd \b2(%rcx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm4
+    vfmadd231pd %ymm9, %ymm10, %ymm5
+    vbroadcastsd \b3(%rcx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm6
+    vfmadd231pd %ymm9, %ymm10, %ymm7
+    .endm
+
+    .p2align 5
+    .global d_fma_mm_nt_8x4_th8
+    .type d_fma_mm_nt_8x4_th8, @function
+
+d_fma_mm_nt_8x4_th8:
+    # rdi = dst
+    # rsi = C (additive input)
+    # rdx = A
+    # rcx = B (to be transposed during operation)
+    # r8 = n
+    # r9 = m
+    # [rsp+8] = k
+
+    pushq %r12
+    pushq %r13
+    pushq %r14
+
+    # Keep C in r12 and remap A/B into the same roles as the f32 kernels.
+    movq %rsi, %r12
+    movq %rdx, %rsi
+    movq %rcx, %rdx
+    movq 32(%rsp), %rax
+
+    # r14 = dst_end = dst + n * m * sizeof(f64)
+    movq %r8, %r14
+    imulq %r9, %r14
+    shlq $3, %r14
+    addq %rdi, %r14
+
+    # r8 = B_end = B + m * k * sizeof(f64)
+    movq %r9, %r8
+    imulq %rax, %r8
+    shlq $3, %r8
+    addq %rdx, %r8
+
+    # r9 = k in bytes, r13 = one TH=8 tile stride in bytes.
+    movq %rax, %r9
+    shlq $3, %r9
+    movq %r9, %r13
+    shlq $3, %r13
+
+    .p2align 4
+.L_dmm_rowA:
+    movq %rdx, %r10
+
+    .p2align 4
+.L_dmm_rowB:
+    # ---- Subtile 0: columns 0..3 of the TH=8 B tile ----
+    movq %r10, %rcx
+    movq %rsi, %r11
+    xorq %rax, %rax
+
+    vmovapd (%r12), %ymm0
+    vmovapd 32(%r12), %ymm1
+    vmovapd 64(%r12), %ymm2
+    vmovapd 96(%r12), %ymm3
+    vmovapd 128(%r12), %ymm4
+    vmovapd 160(%r12), %ymm5
+    vmovapd 192(%r12), %ymm6
+    vmovapd 224(%r12), %ymm7
+
+    .p2align 4
+.L_dmm_k_s0:
+    DMM_8X4_KSTEP 0, 32, 0, 8, 16, 24
+    DMM_8X4_KSTEP 64, 96, 64, 72, 80, 88
+    DMM_8X4_KSTEP 128, 160, 128, 136, 144, 152
+    DMM_8X4_KSTEP 192, 224, 192, 200, 208, 216
+
+    addq $256, %r11
+    addq $256, %rcx
+    addq $32, %rax
+    cmpq %rax, %r9
+    jne .L_dmm_k_s0
+
+    vmovapd %ymm0, (%rdi)
+    vmovapd %ymm1, 32(%rdi)
+    vmovapd %ymm2, 64(%rdi)
+    vmovapd %ymm3, 96(%rdi)
+    vmovapd %ymm4, 128(%rdi)
+    vmovapd %ymm5, 160(%rdi)
+    vmovapd %ymm6, 192(%rdi)
+    vmovapd %ymm7, 224(%rdi)
+
+    # ---- Subtile 1: columns 4..7 of the TH=8 B tile ----
+    leaq 32(%r10), %rcx
+    movq %rsi, %r11
+    xorq %rax, %rax
+
+    vmovapd 256(%r12), %ymm0
+    vmovapd 288(%r12), %ymm1
+    vmovapd 320(%r12), %ymm2
+    vmovapd 352(%r12), %ymm3
+    vmovapd 384(%r12), %ymm4
+    vmovapd 416(%r12), %ymm5
+    vmovapd 448(%r12), %ymm6
+    vmovapd 480(%r12), %ymm7
+
+    .p2align 4
+.L_dmm_k_s1:
+    DMM_8X4_KSTEP 0, 32, 0, 8, 16, 24
+    DMM_8X4_KSTEP 64, 96, 64, 72, 80, 88
+    DMM_8X4_KSTEP 128, 160, 128, 136, 144, 152
+    DMM_8X4_KSTEP 192, 224, 192, 200, 208, 216
+
+    addq $256, %r11
+    addq $256, %rcx
+    addq $32, %rax
+    cmpq %rax, %r9
+    jne .L_dmm_k_s1
+
+    vmovapd %ymm0, 256(%rdi)
+    vmovapd %ymm1, 288(%rdi)
+    vmovapd %ymm2, 320(%rdi)
+    vmovapd %ymm3, 352(%rdi)
+    vmovapd %ymm4, 384(%rdi)
+    vmovapd %ymm5, 416(%rdi)
+    vmovapd %ymm6, 448(%rdi)
+    vmovapd %ymm7, 480(%rdi)
+
+    addq %r13, %r10
+    addq $512, %rdi
+    addq $512, %r12
+    cmpq %r10, %r8
+    jne .L_dmm_rowB
+
+    addq %r13, %rsi
+    cmpq %rdi, %r14
+    jne .L_dmm_rowA
+
+    popq %r14
+    popq %r13
+    popq %r12
+    vzeroupper
+    ret
+
+    .size d_fma_mm_nt_8x4_th8, .-d_fma_mm_nt_8x4_th8
+    .purgem DMM_8X4_KSTEP
+
 # void update_block_col_16(float* Bi, const float* Xi, const float* Li, size_t stride_elements, size_t n_blocks);
 
 .text

@@ -726,7 +726,7 @@ static void test_fma_mm() {
     }
 }
 
-#if defined(__aarch64__) || defined(__arm64__)
+#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
 static void test_d_fma_mm() {
     cout << "=== d_fma_mm correctness ===\n";
 
@@ -1522,7 +1522,7 @@ int main() {
 #endif
     test_fma_mm();
     cout << "\n";
-#if defined(__aarch64__) || defined(__arm64__)
+#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
     test_d_fma_mm();
     cout << "\n";
 #endif
