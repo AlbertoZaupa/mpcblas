@@ -30,8 +30,18 @@ void s_trsm_right_lower_t_th16(f32* B, f32* X, f32* L, u64 n, u64 m) {
 }
 
 // Solves the linear system X L' = B (TH=8, f64)
-// TODO: a few percentage points off the performance target
-// (at least on avx2).
+// NOTE: this routine does not quite match the target of
+// 50% performance compared to the single precision version.
+// This is because d_rank8_update has about 4x worse arithmetic
+// intensity than s_rank16_update, where in addition to the usual
+// 2x penalty due to higher precision, we incur another 2x penalty
+// due to the fact that arithmetic intensity is essentially proportional
+// to TH (inner dimension of the rank update). This is particularly
+// relevant because arithmetic intensity is already lower compared to 
+// other matmul-like routines due the fact that rankX_update has
+// arithmetic intensity, again, equal to TH, which is in general lower
+// than the inner dimension of a matmul.
+// TODO: on armv8 the gap is too significant to be explained by the above.
 void d_trsm_right_lower_t_th8(f64* B, f64* X, f64* L, u64 n, u64 m) {
     u64 m_bar = m >> 3; // m / 8
     u64 n_bar = n >> 3; // number of tiles in X,B

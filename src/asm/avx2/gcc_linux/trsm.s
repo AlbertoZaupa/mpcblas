@@ -1656,95 +1656,92 @@ d_trsm_right_8x8_th8:
     .global d_rank8_update
     .type d_rank8_update, @function
 
+# d_rank8_update:
+#     pushq %r12
+
+#     shlq $3, %r9
+#     movq %rsi, %r12
+
+# .Ldrank8_j3:
+#     cmpq $3, %r8
+#     jb .Ldrank8_j1
+
+#     leaq (%rdx, %r9), %r10
+#     leaq (%r10, %r9), %r11
+#     movq %r12, %rsi
+#     movq %rcx, %rax
+
+# .Ldrank8_i3:
+#     DRANK8_3J_2COLS 0, 0
+#     DRANK8_3J_2COLS 128, 16
+#     DRANK8_3J_2COLS 256, 32
+#     DRANK8_3J_2COLS 384, 48
+
+#     addq %r9, %rsi
+#     addq %r9, %rdi
+#     decq %rax
+#     jne .Ldrank8_i3
+
+#     movq %rcx, %rax
+#     imulq %r9, %rax
+#     subq %rax, %rdi
+#     addq $1536, %rdi
+#     leaq (%rdx, %r9, 2), %rdx
+#     addq %r9, %rdx
+#     subq $3, %r8
+#     jmp .Ldrank8_j3
+
+# .Ldrank8_j1:
+#     testq %r8, %r8
+#     jz .Ldrank8_end
+#     cmpq $2, %r8
+#     je .Ldrank8_j2
+
+#     movq %rdi, %r11
+#     movq %r12, %rsi
+#     movq %rcx, %rax
+
+# .Ldrank8_i:
+#     DRANK8_LOAD_4COLS 0
+#     DRANK8_FMA_4COLS %rsi, %rdx, 0
+#     DRANK8_STORE_4COLS 0
+
+#     DRANK8_LOAD_4COLS 256
+#     DRANK8_FMA_4COLS %rsi, %rdx, 32
+#     DRANK8_STORE_4COLS 256
+
+#     addq %r9, %rsi
+#     addq %r9, %rdi
+#     decq %rax
+#     jne .Ldrank8_i
+
+#     leaq 512(%r11), %rdi
+#     addq %r9, %rdx
+#     decq %r8
+#     jne .Ldrank8_j1
+#     jmp .Ldrank8_end
+
+# .Ldrank8_j2:
+#     leaq (%rdx, %r9), %r10
+#     movq %r12, %rsi
+#     movq %rcx, %rax
+
+# .Ldrank8_i2j:
+#     DRANK8_2J_3COLS 0, 0
+#     DRANK8_2J_3COLS 192, 24
+#     DRANK8_2J_2COLS 384, 48
+
+#     addq %r9, %rsi
+#     addq %r9, %rdi
+#     decq %rax
+#     jne .Ldrank8_i2j
+
+# .Ldrank8_end:
+#     popq %r12
+#     ret
+#     .size d_rank8_update, .-d_rank8_update
+
 d_rank8_update:
-    pushq %r12
-
-    shlq $3, %r9
-    movq %rsi, %r12
-
-.Ldrank8_j3:
-    cmpq $3, %r8
-    jb .Ldrank8_j1
-
-    leaq (%rdx, %r9), %r10
-    leaq (%r10, %r9), %r11
-    movq %r12, %rsi
-    movq %rcx, %rax
-
-.Ldrank8_i3:
-    DRANK8_3J_2COLS 0, 0
-    DRANK8_3J_2COLS 128, 16
-    DRANK8_3J_2COLS 256, 32
-    DRANK8_3J_2COLS 384, 48
-
-    addq %r9, %rsi
-    addq %r9, %rdi
-    decq %rax
-    jne .Ldrank8_i3
-
-    movq %rcx, %rax
-    imulq %r9, %rax
-    subq %rax, %rdi
-    addq $1536, %rdi
-    leaq (%rdx, %r9, 2), %rdx
-    addq %r9, %rdx
-    subq $3, %r8
-    jmp .Ldrank8_j3
-
-.Ldrank8_j1:
-    testq %r8, %r8
-    jz .Ldrank8_end
-    cmpq $2, %r8
-    je .Ldrank8_j2
-
-    movq %rdi, %r11
-    movq %r12, %rsi
-    movq %rcx, %rax
-
-.Ldrank8_i:
-    DRANK8_LOAD_4COLS 0
-    DRANK8_FMA_4COLS %rsi, %rdx, 0
-    DRANK8_STORE_4COLS 0
-
-    DRANK8_LOAD_4COLS 256
-    DRANK8_FMA_4COLS %rsi, %rdx, 32
-    DRANK8_STORE_4COLS 256
-
-    addq %r9, %rsi
-    addq %r9, %rdi
-    decq %rax
-    jne .Ldrank8_i
-
-    leaq 512(%r11), %rdi
-    addq %r9, %rdx
-    decq %r8
-    jne .Ldrank8_j1
-    jmp .Ldrank8_end
-
-.Ldrank8_j2:
-    leaq (%rdx, %r9), %r10
-    movq %r12, %rsi
-    movq %rcx, %rax
-
-.Ldrank8_i2j:
-    DRANK8_2J_3COLS 0, 0
-    DRANK8_2J_3COLS 192, 24
-    DRANK8_2J_2COLS 384, 48
-
-    addq %r9, %rsi
-    addq %r9, %rdi
-    decq %rax
-    jne .Ldrank8_i2j
-
-.Ldrank8_end:
-    popq %r12
-    ret
-    .size d_rank8_update, .-d_rank8_update
-
-
-
-
-d_rank8_update_handrolled:
     # B_start, X_slice, L_slice, nbx, nbl, TS
     # rdi = B_start
     # rsi = X_slice
@@ -1755,344 +1752,193 @@ d_rank8_update_handrolled:
 
     # Setup
     shlq $3, %r9
-    mulq %r9, %rcx
-    addq %rdi, %rcx # B_end = rcx
-    mulq %r9, %r8
-    addq %rdx, %r8 # L_end = r8
+    imulq %r9, %rcx
+    addq %rdi, %rcx
+    imulq %r9, %r8
+    addq %rdx, %r8
 
 
 .d_rank8_update_outer_loop:
-    movq %rdi, %B
-    movq %L_base, %L
+    movq %rdi, %r10
+    movq %rdx, %r11
 
 .d_rank8_update_inner_loop:
+    movq $0, %rax
+
+.d_rank8_update_8x4_Bloop:
     # Load first 8x4 block within 8x8 block of B
-    movupd (%B), %ymm0
-    movupd 32(%B), %ymm1
-    movupd 64(%B), %ymm2
-    movupd 96(%B), %ymm3
-    movupd 128(%B), %ymm4
-    movupd 160(%B), %ymm5
-    movupd 192(%B), %ymm6
-    movupd 224(%B), %ymm7
+    vmovupd (%r10), %ymm0
+    vmovupd 32(%r10), %ymm1
+    vmovupd 64(%r10), %ymm2
+    vmovupd 96(%r10), %ymm3
+    vmovupd 128(%r10), %ymm4
+    vmovupd 160(%r10), %ymm5
+    vmovupd 192(%r10), %ymm6
+    vmovupd 224(%r10), %ymm7
 
     # Load first 8-tall column of X
-    movupd (%X), %ymm8
-    movupd 32(%X), %ymm9
+    vmovupd (%rsi), %ymm8
+    vmovupd 32(%rsi), %ymm9
     # Compute outer product between col of X and 4-tall col of L'
-    vbroadcastsd (%L), %ymm10
+    vbroadcastsd (%r11), %ymm10
     vfnmadd231pd %ymm10, %ymm8, %ymm0
     vfnmadd231pd %ymm10, %ymm9, %ymm1
-    vbroadcastsd 8(%L), %ymm10
+    vbroadcastsd 8(%r11), %ymm10
     vfnmadd231pd %ymm10, %ymm8, %ymm2
     vfnmadd231pd %ymm10, %ymm9, %ymm3
-    vbroadcastsd 16(%L), %ymm10
+    vbroadcastsd 16(%r11), %ymm10
     vfnmadd231pd %ymm10, %ymm8, %ymm4
     vfnmadd231pd %ymm10, %ymm9, %ymm5
-    vbroadcastsd 24(%L), %ymm10
+    vbroadcastsd 24(%r11), %ymm10
     vfnmadd231pd %ymm10, %ymm8, %ymm6
     vfnmadd231pd %ymm10, %ymm9, %ymm7
 
     # Load second 8-tall column of X
-    movupd 64(%X), %ymm8
-    movupd 96(%X), %ymm9
+    vmovupd 64(%rsi), %ymm8
+    vmovupd 96(%rsi), %ymm9
     # Compute outer product between col of X and 4-tall col of L'
-    vbroadcastsd 64(%L), %ymm10
+     vbroadcastsd 64(%r11), %ymm10
     vfnmadd231pd %ymm10, %ymm8, %ymm0
     vfnmadd231pd %ymm10, %ymm9, %ymm1
-    vbroadcastsd 72(%L), %ymm10
+    vbroadcastsd 72(%r11), %ymm10
     vfnmadd231pd %ymm10, %ymm8, %ymm2
     vfnmadd231pd %ymm10, %ymm9, %ymm3
-    vbroadcastsd 80(%L), %ymm10
+    vbroadcastsd 80(%r11), %ymm10
     vfnmadd231pd %ymm10, %ymm8, %ymm4
     vfnmadd231pd %ymm10, %ymm9, %ymm5
-    vbroadcastsd 88(%L), %ymm10
+    vbroadcastsd 88(%r11), %ymm10
     vfnmadd231pd %ymm10, %ymm8, %ymm6
     vfnmadd231pd %ymm10, %ymm9, %ymm7
 
     # Load third 8-tall column of X
-    movupd 128(%X), %ymm8
-    movupd 160(%X), %ymm9
+    vmovupd 128(%rsi), %ymm8
+    vmovupd 160(%rsi), %ymm9
     # Compute outer product between col of X and 4-tall col of L'
-    vbroadcastsd 128(%L), %ymm10
+    vbroadcastsd 128(%r11), %ymm10
     vfnmadd231pd %ymm10, %ymm8, %ymm0
     vfnmadd231pd %ymm10, %ymm9, %ymm1
-    vbroadcastsd 136(%L), %ymm10
+    vbroadcastsd 136(%r11), %ymm10
     vfnmadd231pd %ymm10, %ymm8, %ymm2
     vfnmadd231pd %ymm10, %ymm9, %ymm3
-    vbroadcastsd 144(%L), %ymm10
+    vbroadcastsd 144(%r11), %ymm10
     vfnmadd231pd %ymm10, %ymm8, %ymm4
     vfnmadd231pd %ymm10, %ymm9, %ymm5
-    vbroadcastsd 152(%L), %ymm10
+    vbroadcastsd 152(%r11), %ymm10
     vfnmadd231pd %ymm10, %ymm8, %ymm6
     vfnmadd231pd %ymm10, %ymm9, %ymm7
 
     # Load fourth 8-tall column of X
-    movupd 192(%X), %ymm8
-    movupd 224(%X), %ymm9
-    # Compute outer product between col of X and 4-tall col of L'
-    vbroadcastsd 192(%L), %ymm10
+    vmovupd 192(%rsi), %ymm8
+    vmovupd 224(%rsi), %ymm9
+    #  Compute outer product between col of X and 4-tall col of L'
+    vbroadcastsd 192(%r11), %ymm10
     vfnmadd231pd %ymm10, %ymm8, %ymm0
     vfnmadd231pd %ymm10, %ymm9, %ymm1
-    vbroadcastsd 200(%L), %ymm10
+    vbroadcastsd 200(%r11), %ymm10
     vfnmadd231pd %ymm10, %ymm8, %ymm2
     vfnmadd231pd %ymm10, %ymm9, %ymm3
-    vbroadcastsd 208(%L), %ymm10
+    vbroadcastsd 208(%r11), %ymm10
     vfnmadd231pd %ymm10, %ymm8, %ymm4
     vfnmadd231pd %ymm10, %ymm9, %ymm5
-    vbroadcastsd 216(%L), %ymm10
+    vbroadcastsd 216(%r11), %ymm10
     vfnmadd231pd %ymm10, %ymm8, %ymm6
     vfnmadd231pd %ymm10, %ymm9, %ymm7
 
     # Load fifth 8-tall column of X
-    movupd 256(%X), %ymm8
-    movupd 288(%X), %ymm9
+    vmovupd 256(%rsi), %ymm8
+    vmovupd 288(%rsi), %ymm9
     # Compute outer product between col of X and 4-tall col of L'
-    vbroadcastsd 256(%L), %ymm10
+    vbroadcastsd 256(%r11), %ymm10
     vfnmadd231pd %ymm10, %ymm8, %ymm0
     vfnmadd231pd %ymm10, %ymm9, %ymm1
-    vbroadcastsd 264(%L), %ymm10
+    vbroadcastsd 264(%r11), %ymm10
     vfnmadd231pd %ymm10, %ymm8, %ymm2
     vfnmadd231pd %ymm10, %ymm9, %ymm3
-    vbroadcastsd 272(%L), %ymm10
+    vbroadcastsd 272(%r11), %ymm10
     vfnmadd231pd %ymm10, %ymm8, %ymm4
     vfnmadd231pd %ymm10, %ymm9, %ymm5
-    vbroadcastsd 280(%L), %ymm10
+    vbroadcastsd 280(%r11), %ymm10
     vfnmadd231pd %ymm10, %ymm8, %ymm6
     vfnmadd231pd %ymm10, %ymm9, %ymm7
 
     # Load sixth 8-tall column of X
-    movupd 320(%X), %ymm8
-    movupd 352(%X), %ymm9
+    vmovupd 320(%rsi), %ymm8
+    vmovupd 352(%rsi), %ymm9
     # Compute outer product between col of X and 4-tall col of L'
-    vbroadcastsd 320(%L), %ymm10
+    vbroadcastsd 320(%r11), %ymm10
     vfnmadd231pd %ymm10, %ymm8, %ymm0
     vfnmadd231pd %ymm10, %ymm9, %ymm1
-    vbroadcastsd 328(%L), %ymm10
+    vbroadcastsd 328(%r11), %ymm10
     vfnmadd231pd %ymm10, %ymm8, %ymm2
     vfnmadd231pd %ymm10, %ymm9, %ymm3
-    vbroadcastsd 336(%L), %ymm10
+    vbroadcastsd 336(%r11), %ymm10
     vfnmadd231pd %ymm10, %ymm8, %ymm4
     vfnmadd231pd %ymm10, %ymm9, %ymm5
-    vbroadcastsd 344(%L), %ymm10
+    vbroadcastsd 344(%r11), %ymm10
     vfnmadd231pd %ymm10, %ymm8, %ymm6
     vfnmadd231pd %ymm10, %ymm9, %ymm7
 
     # Load seventh 8-tall column of X
-    movupd 384(%X), %ymm8
-    movupd 416(%X), %ymm9
+    vmovupd 384(%rsi), %ymm8
+    vmovupd 416(%rsi), %ymm9
     # Compute outer product between col of X and 4-tall col of L'
-    vbroadcastsd 384(%L), %ymm10
+    vbroadcastsd 384(%r11), %ymm10
     vfnmadd231pd %ymm10, %ymm8, %ymm0
     vfnmadd231pd %ymm10, %ymm9, %ymm1
-    vbroadcastsd 392(%L), %ymm10
+    vbroadcastsd 392(%r11), %ymm10
     vfnmadd231pd %ymm10, %ymm8, %ymm2
     vfnmadd231pd %ymm10, %ymm9, %ymm3
-    vbroadcastsd 400(%L), %ymm10
+    vbroadcastsd 400(%r11), %ymm10
     vfnmadd231pd %ymm10, %ymm8, %ymm4
     vfnmadd231pd %ymm10, %ymm9, %ymm5
-    vbroadcastsd 408(%L), %ymm10
+    vbroadcastsd 408(%r11), %ymm10
     vfnmadd231pd %ymm10, %ymm8, %ymm6
     vfnmadd231pd %ymm10, %ymm9, %ymm7
 
     # Load seventh 8-tall column of X
-    movupd 448(%X), %ymm8
-    movupd 480(%X), %ymm9
+    vmovupd 448(%rsi), %ymm8
+    vmovupd 480(%rsi), %ymm9
     # Compute outer product between col of X and 4-tall col of L'
-    vbroadcastsd 448(%L), %ymm10
+    vbroadcastsd 448(%r11), %ymm10
     vfnmadd231pd %ymm10, %ymm8, %ymm0
     vfnmadd231pd %ymm10, %ymm9, %ymm1
-    vbroadcastsd 456(%L), %ymm10
+    vbroadcastsd 456(%r11), %ymm10
     vfnmadd231pd %ymm10, %ymm8, %ymm2
     vfnmadd231pd %ymm10, %ymm9, %ymm3
-    vbroadcastsd 464(%L), %ymm10
+    vbroadcastsd 464(%r11), %ymm10
     vfnmadd231pd %ymm10, %ymm8, %ymm4
     vfnmadd231pd %ymm10, %ymm9, %ymm5
-    vbroadcastsd 472(%L), %ymm10
+    vbroadcastsd 472(%r11), %ymm10
     vfnmadd231pd %ymm10, %ymm8, %ymm6
     vfnmadd231pd %ymm10, %ymm9, %ymm7
 
     # Store 8x4 block of B to memory
-    vmovupd %ymm0, (%B)
-    vmovupd %ymm1, 32(%B)
-    vmovupd %ymm2, 64(%B)
-    vmovupd %ymm3, 96(%B)
-    vmovupd %ymm4, 128(%B)
-    vmovupd %ymm5, 160(%B)
-    vmovupd %ymm6, 192(%B)
-    vmovupd %ymm7, 224(%B)
+    vmovupd %ymm0, (%r10)
+    vmovupd %ymm1, 32(%r10)
+    vmovupd %ymm2, 64(%r10)
+    vmovupd %ymm3, 96(%r10)
+    vmovupd %ymm4, 128(%r10)
+    vmovupd %ymm5, 160(%r10)
+    vmovupd %ymm6, 192(%r10)
+    vmovupd %ymm7, 224(%r10)
 
     # Increment B pointer
-    addq $256, %B
-
-    # Load second 8x4 block within 8x8 block of B
-    movupd (%B), %ymm0
-    movupd 32(%B), %ymm1
-    movupd 64(%B), %ymm2
-    movupd 96(%B), %ymm3
-    movupd 128(%B), %ymm4
-    movupd 160(%B), %ymm5
-    movupd 192(%B), %ymm6
-    movupd 224(%B), %ymm7
-
-    # Load first 8-tall column of X
-    movupd (%X), %ymm8
-    movupd 32(%X), %ymm9
-    # Compute outer product between col of X and 4-tall col of L'
-    vbroadcastsd 32(%L), %ymm10
-    vfnmadd231pd %ymm10, %ymm8, %ymm0
-    vfnmadd231pd %ymm10, %ymm9, %ymm1
-    vbroadcastsd 40(%L), %ymm10
-    vfnmadd231pd %ymm10, %ymm8, %ymm2
-    vfnmadd231pd %ymm10, %ymm9, %ymm3
-    vbroadcastsd 48(%L), %ymm10
-    vfnmadd231pd %ymm10, %ymm8, %ymm4
-    vfnmadd231pd %ymm10, %ymm9, %ymm5
-    vbroadcastsd 56(%L), %ymm10
-    vfnmadd231pd %ymm10, %ymm8, %ymm6
-    vfnmadd231pd %ymm10, %ymm9, %ymm7
-
-    # Load second 8-tall column of X
-    movupd 64(%X), %ymm8
-    movupd 96(%X), %ymm9
-    # Compute outer product between col of X and 4-tall col of L'
-    vbroadcastsd 96(%L), %ymm10
-    vfnmadd231pd %ymm10, %ymm8, %ymm0
-    vfnmadd231pd %ymm10, %ymm9, %ymm1
-    vbroadcastsd 104(%L), %ymm10
-    vfnmadd231pd %ymm10, %ymm8, %ymm2
-    vfnmadd231pd %ymm10, %ymm9, %ymm3
-    vbroadcastsd 112(%L), %ymm10
-    vfnmadd231pd %ymm10, %ymm8, %ymm4
-    vfnmadd231pd %ymm10, %ymm9, %ymm5
-    vbroadcastsd 120(%L), %ymm10
-    vfnmadd231pd %ymm10, %ymm8, %ymm6
-    vfnmadd231pd %ymm10, %ymm9, %ymm7
-
-    # Load third 8-tall column of X
-    movupd 128(%X), %ymm8
-    movupd 160(%X), %ymm9
-    # Compute outer product between col of X and 4-tall col of L'
-    vbroadcastsd 160(%L), %ymm10
-    vfnmadd231pd %ymm10, %ymm8, %ymm0
-    vfnmadd231pd %ymm10, %ymm9, %ymm1
-    vbroadcastsd 168(%L), %ymm10
-    vfnmadd231pd %ymm10, %ymm8, %ymm2
-    vfnmadd231pd %ymm10, %ymm9, %ymm3
-    vbroadcastsd 176(%L), %ymm10
-    vfnmadd231pd %ymm10, %ymm8, %ymm4
-    vfnmadd231pd %ymm10, %ymm9, %ymm5
-    vbroadcastsd 184(%L), %ymm10
-    vfnmadd231pd %ymm10, %ymm8, %ymm6
-    vfnmadd231pd %ymm10, %ymm9, %ymm7
-
-    # Load fourth 8-tall column of X
-    movupd 192(%X), %ymm8
-    movupd 224(%X), %ymm9
-    # Compute outer product between col of X and 4-tall col of L'
-    vbroadcastsd 224(%L), %ymm10
-    vfnmadd231pd %ymm10, %ymm8, %ymm0
-    vfnmadd231pd %ymm10, %ymm9, %ymm1
-    vbroadcastsd 232(%L), %ymm10
-    vfnmadd231pd %ymm10, %ymm8, %ymm2
-    vfnmadd231pd %ymm10, %ymm9, %ymm3
-    vbroadcastsd 240(%L), %ymm10
-    vfnmadd231pd %ymm10, %ymm8, %ymm4
-    vfnmadd231pd %ymm10, %ymm9, %ymm5
-    vbroadcastsd 248(%L), %ymm10
-    vfnmadd231pd %ymm10, %ymm8, %ymm6
-    vfnmadd231pd %ymm10, %ymm9, %ymm7
-
-    # Load fifth 8-tall column of X
-    movupd 256(%X), %ymm8
-    movupd 288(%X), %ymm9
-    # Compute outer product between col of X and 4-tall col of L'
-    vbroadcastsd 288(%L), %ymm10
-    vfnmadd231pd %ymm10, %ymm8, %ymm0
-    vfnmadd231pd %ymm10, %ymm9, %ymm1
-    vbroadcastsd 296(%L), %ymm10
-    vfnmadd231pd %ymm10, %ymm8, %ymm2
-    vfnmadd231pd %ymm10, %ymm9, %ymm3
-    vbroadcastsd 304(%L), %ymm10
-    vfnmadd231pd %ymm10, %ymm8, %ymm4
-    vfnmadd231pd %ymm10, %ymm9, %ymm5
-    vbroadcastsd 312(%L), %ymm10
-    vfnmadd231pd %ymm10, %ymm8, %ymm6
-    vfnmadd231pd %ymm10, %ymm9, %ymm7
-
-    # Load sixth 8-tall column of X
-    movupd 320(%X), %ymm8
-    movupd 352(%X), %ymm9
-    # Compute outer product between col of X and 4-tall col of L'
-    vbroadcastsd 352(%L), %ymm10
-    vfnmadd231pd %ymm10, %ymm8, %ymm0
-    vfnmadd231pd %ymm10, %ymm9, %ymm1
-    vbroadcastsd 360(%L), %ymm10
-    vfnmadd231pd %ymm10, %ymm8, %ymm2
-    vfnmadd231pd %ymm10, %ymm9, %ymm3
-    vbroadcastsd 368(%L), %ymm10
-    vfnmadd231pd %ymm10, %ymm8, %ymm4
-    vfnmadd231pd %ymm10, %ymm9, %ymm5
-    vbroadcastsd 376(%L), %ymm10
-    vfnmadd231pd %ymm10, %ymm8, %ymm6
-    vfnmadd231pd %ymm10, %ymm9, %ymm7
-
-    # Load seventh 8-tall column of X
-    movupd 384(%X), %ymm8
-    movupd 416(%X), %ymm9
-    # Compute outer product between col of X and 4-tall col of L'
-    vbroadcastsd 416(%L), %ymm10
-    vfnmadd231pd %ymm10, %ymm8, %ymm0
-    vfnmadd231pd %ymm10, %ymm9, %ymm1
-    vbroadcastsd 424(%L), %ymm10
-    vfnmadd231pd %ymm10, %ymm8, %ymm2
-    vfnmadd231pd %ymm10, %ymm9, %ymm3
-    vbroadcastsd 432(%L), %ymm10
-    vfnmadd231pd %ymm10, %ymm8, %ymm4
-    vfnmadd231pd %ymm10, %ymm9, %ymm5
-    vbroadcastsd 440(%L), %ymm10
-    vfnmadd231pd %ymm10, %ymm8, %ymm6
-    vfnmadd231pd %ymm10, %ymm9, %ymm7
-
-    # Load seventh 8-tall column of X
-    movupd 448(%X), %ymm8
-    movupd 480(%X), %ymm9
-    # Compute outer product between col of X and 4-tall col of L'
-    vbroadcastsd 480(%L), %ymm10
-    vfnmadd231pd %ymm10, %ymm8, %ymm0
-    vfnmadd231pd %ymm10, %ymm9, %ymm1
-    vbroadcastsd 488(%L), %ymm10
-    vfnmadd231pd %ymm10, %ymm8, %ymm2
-    vfnmadd231pd %ymm10, %ymm9, %ymm3
-    vbroadcastsd 496(%L), %ymm10
-    vfnmadd231pd %ymm10, %ymm8, %ymm4
-    vfnmadd231pd %ymm10, %ymm9, %ymm5
-    vbroadcastsd 504(%L), %ymm10
-    vfnmadd231pd %ymm10, %ymm8, %ymm6
-    vfnmadd231pd %ymm10, %ymm9, %ymm7
-
-    # Store 8x4 block of B to memory
-    vmovupd %ymm0, (%B)
-    vmovupd %ymm1, 32(%B)
-    vmovupd %ymm2, 64(%B)
-    vmovupd %ymm3, 96(%B)
-    vmovupd %ymm4, 128(%B)
-    vmovupd %ymm5, 160(%B)
-    vmovupd %ymm6, 192(%B)
-    vmovupd %ymm7, 224(%B)
-
-    # Increment B pointer
-    addq $256, %B
+    addq $256, %r10
+    addq $1, %rax
+    addq $32, %r11
+    cmpq $2, %rax
+    jne .d_rank8_update_8x4_Bloop
 
     # Increment L pointer + check end of inner loop
-    addq %r9, %L
-    cmpq %L, %L_end
+    addq %r9, %r11
+    subq $64, %r11
+    cmpq %r11, %r8
     jne .d_rank8_update_inner_loop
 
     # Increment base B pointer and X pointer + check end of outer loop
     addq %r9, %rdi
-    addq %r9, %X
-    cmpq %rdi, %B_end
+    addq %r9, %rsi
+    cmpq %rdi, %rcx
     jne .d_rank8_update_outer_loop
 
     ret
