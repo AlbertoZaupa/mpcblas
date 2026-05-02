@@ -1,25 +1,16 @@
     .text
-    .globl _s_fma_mv_t_th8_r64
-    .globl _s_fma_mv_n_th64
     .globl _s_fma_mv_n_th8
     .globl _s_fma_mv_t_th8
-    .globl _s_fma_mv_n_th8_r32
-    .globl _s_fma_mv_n_th8_r24
-    .globl _s_fma_mv_n_th8_r16
-    .globl _s_fma_mv_n_th16_r32
-    .globl _s_fma_mv_n_th16_r32_c2
     .globl _s_fma_mv_n_th16_c4
     .globl _s_fma_mv_t_th16
-    .globl _d_fma_mv_t_th8
     .globl _d_fma_mv_n_th8_c4
+    .globl _d_fma_mv_t_th8
     .p2align 2
 
 // ==========================================
-// _s_fma_mv_t_th8_r64 / _s_fma_mv_t_th8
 // Accumulators: v0-v7, v16-v23 (Total 16)
 // Scratch: v24-v31
 // ==========================================
-_s_fma_mv_t_th8_r64:
 _s_fma_mv_t_th8:
     stp x19, x20, [sp, #-16]!
     mov x19, x1
@@ -127,161 +118,6 @@ L_Cloop_t:
     ldp x19, x20, [sp], #16
     ret
 
-// ==========================================
-// _s_fma_mv_n_th64
-// Accumulators: v0-v7, v16-v23
-// ==========================================
-_s_fma_mv_n_th64:
-    stp x19, x20, [sp, #-16]!
-    mov x19, x1
-    mov x1, x2
-    mov x2, x3
-    mov x3, x4
-    mov x4, x5
-    lsl x9, x3, #2
-    add x9, x0, x9
-    .p2align 4
-L_Rloop_n64:
-    mov x11, x2         
-    mov x12, xzr        
-    ldp q0, q1, [x19]
-    ldp q2, q3, [x19, #32]
-    ldp q4, q5, [x19, #64]
-    ldp q6, q7, [x19, #96]
-    ldp q16, q17, [x19, #128] // Was v8, v9
-    ldp q18, q19, [x19, #160] // Was v10, v11
-    ldp q20, q21, [x19, #192] // Was v12, v13
-    ldp q22, q23, [x19, #224] // Was v14, v15
-    .p2align 4
-L_Cloop_n64:
-    ldr q24, [x11] // x loaded into v24
-    
-    // x[0]
-    ldp q26, q27, [x1] // A loaded into v26, v27
-    fmla v0.4s, v26.4s, v24.s[0]
-    fmla v1.4s, v27.4s, v24.s[0]
-    ldp q26, q27, [x1, #32]
-    fmla v2.4s, v26.4s, v24.s[0]
-    fmla v3.4s, v27.4s, v24.s[0]
-    ldp q26, q27, [x1, #64]
-    fmla v4.4s, v26.4s, v24.s[0]
-    fmla v5.4s, v27.4s, v24.s[0]
-    ldp q26, q27, [x1, #96]
-    fmla v6.4s, v26.4s, v24.s[0]
-    fmla v7.4s, v27.4s, v24.s[0]
-    ldp q26, q27, [x1, #128]
-    fmla v16.4s, v26.4s, v24.s[0]
-    fmla v17.4s, v27.4s, v24.s[0]
-    ldp q26, q27, [x1, #160]
-    fmla v18.4s, v26.4s, v24.s[0]
-    fmla v19.4s, v27.4s, v24.s[0]
-    ldp q26, q27, [x1, #192]
-    fmla v20.4s, v26.4s, v24.s[0]
-    fmla v21.4s, v27.4s, v24.s[0]
-    ldp q26, q27, [x1, #224]
-    fmla v22.4s, v26.4s, v24.s[0]
-    fmla v23.4s, v27.4s, v24.s[0]
-    add x1, x1, #256
-
-    // x[1]
-    ldp q26, q27, [x1]
-    fmla v0.4s, v26.4s, v24.s[1]
-    fmla v1.4s, v27.4s, v24.s[1]
-    ldp q26, q27, [x1, #32]
-    fmla v2.4s, v26.4s, v24.s[1]
-    fmla v3.4s, v27.4s, v24.s[1]
-    ldp q26, q27, [x1, #64]
-    fmla v4.4s, v26.4s, v24.s[1]
-    fmla v5.4s, v27.4s, v24.s[1]
-    ldp q26, q27, [x1, #96]
-    fmla v6.4s, v26.4s, v24.s[1]
-    fmla v7.4s, v27.4s, v24.s[1]
-    ldp q26, q27, [x1, #128]
-    fmla v16.4s, v26.4s, v24.s[1]
-    fmla v17.4s, v27.4s, v24.s[1]
-    ldp q26, q27, [x1, #160]
-    fmla v18.4s, v26.4s, v24.s[1]
-    fmla v19.4s, v27.4s, v24.s[1]
-    ldp q26, q27, [x1, #192]
-    fmla v20.4s, v26.4s, v24.s[1]
-    fmla v21.4s, v27.4s, v24.s[1]
-    ldp q26, q27, [x1, #224]
-    fmla v22.4s, v26.4s, v24.s[1]
-    fmla v23.4s, v27.4s, v24.s[1]
-    add x1, x1, #256
-
-    // x[2]
-    ldp q26, q27, [x1]
-    fmla v0.4s, v26.4s, v24.s[2]
-    fmla v1.4s, v27.4s, v24.s[2]
-    ldp q26, q27, [x1, #32]
-    fmla v2.4s, v26.4s, v24.s[2]
-    fmla v3.4s, v27.4s, v24.s[2]
-    ldp q26, q27, [x1, #64]
-    fmla v4.4s, v26.4s, v24.s[2]
-    fmla v5.4s, v27.4s, v24.s[2]
-    ldp q26, q27, [x1, #96]
-    fmla v6.4s, v26.4s, v24.s[2]
-    fmla v7.4s, v27.4s, v24.s[2]
-    ldp q26, q27, [x1, #128]
-    fmla v16.4s, v26.4s, v24.s[2]
-    fmla v17.4s, v27.4s, v24.s[2]
-    ldp q26, q27, [x1, #160]
-    fmla v18.4s, v26.4s, v24.s[2]
-    fmla v19.4s, v27.4s, v24.s[2]
-    ldp q26, q27, [x1, #192]
-    fmla v20.4s, v26.4s, v24.s[2]
-    fmla v21.4s, v27.4s, v24.s[2]
-    ldp q26, q27, [x1, #224]
-    fmla v22.4s, v26.4s, v24.s[2]
-    fmla v23.4s, v27.4s, v24.s[2]
-    add x1, x1, #256
-
-    // x[3]
-    ldp q26, q27, [x1]
-    fmla v0.4s, v26.4s, v24.s[3]
-    fmla v1.4s, v27.4s, v24.s[3]
-    ldp q26, q27, [x1, #32]
-    fmla v2.4s, v26.4s, v24.s[3]
-    fmla v3.4s, v27.4s, v24.s[3]
-    ldp q26, q27, [x1, #64]
-    fmla v4.4s, v26.4s, v24.s[3]
-    fmla v5.4s, v27.4s, v24.s[3]
-    ldp q26, q27, [x1, #96]
-    fmla v6.4s, v26.4s, v24.s[3]
-    fmla v7.4s, v27.4s, v24.s[3]
-    ldp q26, q27, [x1, #128]
-    fmla v16.4s, v26.4s, v24.s[3]
-    fmla v17.4s, v27.4s, v24.s[3]
-    ldp q26, q27, [x1, #160]
-    fmla v18.4s, v26.4s, v24.s[3]
-    fmla v19.4s, v27.4s, v24.s[3]
-    ldp q26, q27, [x1, #192]
-    fmla v20.4s, v26.4s, v24.s[3]
-    fmla v21.4s, v27.4s, v24.s[3]
-    ldp q26, q27, [x1, #224]
-    fmla v22.4s, v26.4s, v24.s[3]
-    fmla v23.4s, v27.4s, v24.s[3]
-    add x1, x1, #256
-
-    add x12, x12, #4
-    add x11, x11, #16
-    cmp x12, x4         
-    b.ne L_Cloop_n64
-    stp q0, q1, [x0]
-    stp q2, q3, [x0, #32]
-    stp q4, q5, [x0, #64]
-    stp q6, q7, [x0, #96]
-    stp q16, q17, [x0, #128]
-    stp q18, q19, [x0, #160]
-    stp q20, q21, [x0, #192]
-    stp q22, q23, [x0, #224]
-    add x0, x0, #256
-    add x19, x19, #256
-    cmp x0, x9
-    b.ne L_Rloop_n64
-    ldp x19, x20, [sp], #16
-    ret
 
 // _s_fma_mv_n_th8
 _s_fma_mv_n_th8:
@@ -464,7 +300,6 @@ L_Cloop_n8:
     ldp x19, x20, [sp], #16
     ret
 
-// _s_fma_mv_n_th8_r32
 _s_fma_mv_n_th8_r32:
     stp x19, x20, [sp, #-16]!
     mov x19, x1

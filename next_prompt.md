@@ -1,18 +1,7 @@
-Please implement the following for avx2, gcc_linux:
-- d_materialize_identity_th8
-- d_zero
-- d_add
-- d_axpy
-- d_transpose_th8
-- d_patch_chol_diag_th8
-- d_memcpy
-- d_scalar_multiply
-Make sure that these routines live in the same assembly file as their single precision counterpart.
-Of these routines you will only be able to time d_transpose_th8 (after modifying test/transpose.cpp). Make
-sure that the effective memory bandwidth obtained by d_transpose_th8 is >= 50% of that of s_transpose_th16.
-For the remaining routines, you should generally follow the implementation pattern of their single precision
-counterpart and be cognisent of performance while writing the code. Check correctness of all of these routines
-through testrunner.cpp.
+Please implement d_spdinv_UUt_kernel_th8 for avx2, gcc_linux.
+Make sure that the routine lives in the same assembly file as its single precision counterpart.
+Through test/spidnv_UUt.cpp make sure that the routine is achieving >= 50% of the runtime of
+s_spdinv_UUt_kernel_th16 on matrices of comparable size (run for n=32,64,128).
 
 
 

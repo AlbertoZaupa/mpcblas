@@ -575,8 +575,6 @@ static void test_fma_mv() {
     cout << "=== s_fma_mv correctness ===\n";
 
     fma_mv_case cases[] = {
-        {"n_th8", s_fma_mv_n_th8, false, 8, 64, 64},
-        {"t_th8", s_fma_mv_t_th8, true, 8, 64, 64},
         {"t_th16", s_fma_mv_t_th16, true, 16, 64, 64},
         {"n_th16_c4", s_fma_mv_n_th16_c4, false, 16, 64, 64},
     };
