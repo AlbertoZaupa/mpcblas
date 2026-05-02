@@ -1,0 +1,4 @@
+interface:
+  display_name: "Arch Port"
+  short_description: "Port assembly kernels across CPU targets"
+  default_prompt: "Use $arch-port to port this assembly routine from armv8 clang macOS to avx2 gcc Linux."
