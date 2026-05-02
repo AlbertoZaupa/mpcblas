@@ -4,6 +4,7 @@
 #include <linalg.h>
 #include <mempool.h>
 #include <utils.h>
+#include <parser.hpp>
 
 using namespace std;
 
@@ -40,6 +41,7 @@ int main(int argc, char** argv) {
     u64 nreps = 1 << 24;
     u32 fma_mv_id = 0;
     bool check_correctness = true;
+
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
