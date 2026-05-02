@@ -1001,4 +1001,564 @@ s_patch_chol_diag_th16:
     .size s_patch_chol_diag_th16, .-s_patch_chol_diag_th16
 
 
+# ============================================================================
+# d_memcpy
+#
+# Copies n fp64 elements from src to dst.
+# Main body: 8 doubles per iteration (2+2 vmovupd instructions).
+# Tail: compact byte copy for n % 8.
+# ============================================================================
+    .global d_memcpy
+    .type d_memcpy, @function
+    .p2align 5
+
+d_memcpy:
+    # rdi = dst
+    # rsi = src
+    # rdx = n (elements)
+
+    testq %rdx, %rdx
+    je .Ld_memcpy_done
+
+    movq %rdx, %rcx
+    shrq $3, %rcx
+    jz .Ld_memcpy_tail
+
+    .p2align 4
+.Ld_memcpy_loop8:
+    vmovupd    0(%rsi), %ymm0
+    vmovupd   32(%rsi), %ymm1
+    vmovupd %ymm0,    0(%rdi)
+    vmovupd %ymm1,   32(%rdi)
+
+    addq $64, %rsi
+    addq $64, %rdi
+    decq %rcx
+    jne .Ld_memcpy_loop8
+
+.Ld_memcpy_tail:
+    andq $7, %rdx
+    jz .Ld_memcpy_done
+
+    movq %rdx, %rcx
+    shlq $3, %rcx
+    rep movsb
+
+.Ld_memcpy_done:
+    vzeroupper
+    ret
+
+    .size d_memcpy, .-d_memcpy
+
+# ============================================================================
+# d_zero(f64* dst, u64 n)
+#
+# Zeroes out n fp64 elements at dst.
+# Main body: 8 doubles per iteration (2 vmovupd stores).
+# Tail: compact scalar stores for n % 8.
+# ============================================================================
+    .global d_zero
+    .type d_zero, @function
+    .p2align 5
+
+d_zero:
+    # rdi = dst
+    # rsi = n (elements)
+    testq %rsi, %rsi
+    je .Ld_zero_done
+
+    vxorpd %ymm0, %ymm0, %ymm0
+
+    movq %rsi, %rcx
+    shrq $3, %rcx
+    jz .Ld_zero_tail
+
+    .p2align 4
+.Ld_zero_loop8:
+    vmovupd %ymm0,   0(%rdi)
+    vmovupd %ymm0,  32(%rdi)
+    addq $64, %rdi
+    decq %rcx
+    jne .Ld_zero_loop8
+
+.Ld_zero_tail:
+    andq $7, %rsi
+    jz .Ld_zero_done
+
+    xorl %eax, %eax
+    movq %rsi, %rcx
+    rep stosq
+
+.Ld_zero_done:
+    vzeroupper
+    ret
+
+    .size d_zero, .-d_zero
+
+# ============================================================================
+# void d_axpy(f64* x, f64* y, f64 a, f64 b, u64 n)
+# Computes y = a * x + b * y
+# Main body: 8 fp64 / iter
+# Tail: scalar for n % 8
+# ============================================================================
+    .global d_axpy
+    .type d_axpy, @function
+    .p2align 5
+
+d_axpy:
+    # rdi = x
+    # rsi = y
+    # rdx = n
+    # xmm0 = a
+    # xmm1 = b
+    testq %rdx, %rdx
+    je .Ld_axpy_done
+
+    vmovapd %xmm0, %xmm14
+    vmovapd %xmm1, %xmm15
+    vbroadcastsd %xmm0, %ymm8
+    vbroadcastsd %xmm1, %ymm9
+
+    movq %rdx, %rcx
+    shrq $3, %rcx
+    jz .Ld_axpy_tail
+
+    .p2align 4
+.Ld_axpy_loop8:
+    vmulpd   0(%rdi), %ymm8, %ymm0
+    vmulpd   0(%rsi), %ymm9, %ymm2
+    vaddpd %ymm2, %ymm0, %ymm0
+    vmovupd %ymm0,   0(%rsi)
+
+    vmulpd  32(%rdi), %ymm8, %ymm1
+    vmulpd  32(%rsi), %ymm9, %ymm3
+    vaddpd %ymm3, %ymm1, %ymm1
+    vmovupd %ymm1,  32(%rsi)
+
+    addq $64, %rdi
+    addq $64, %rsi
+    decq %rcx
+    jne .Ld_axpy_loop8
+
+.Ld_axpy_tail:
+    andq $7, %rdx
+    jz .Ld_axpy_done
+
+    movq %rdx, %rcx
+.Ld_axpy_tail_loop:
+    vmovsd   (%rdi), %xmm2
+    vmulsd %xmm14, %xmm2, %xmm2
+    vmovsd   (%rsi), %xmm3
+    vmulsd %xmm15, %xmm3, %xmm3
+    vaddsd %xmm3, %xmm2, %xmm2
+    vmovsd %xmm2,   (%rsi)
+    addq $8, %rdi
+    addq $8, %rsi
+    decq %rcx
+    jne .Ld_axpy_tail_loop
+
+.Ld_axpy_done:
+    vzeroupper
+    ret
+
+    .size d_axpy, .-d_axpy
+
+# ============================================================================
+# void d_add(f64* x, f64* y, u64 n)
+# Computes x = x + y
+# Main body: 8 fp64 / iter
+# Tail: scalar for n % 8
+# ============================================================================
+    .global d_add
+    .type d_add, @function
+    .p2align 5
+
+d_add:
+    # rdi = x
+    # rsi = y
+    # rdx = n
+    testq %rdx, %rdx
+    je .Ld_add_done
+
+    movq %rdx, %rcx
+    shrq $3, %rcx
+    jz .Ld_add_tail
+
+    .p2align 4
+.Ld_add_loop8:
+    vmovupd   0(%rdi), %ymm0
+    vaddpd    0(%rsi), %ymm0, %ymm0
+    vmovupd %ymm0,   0(%rdi)
+
+    vmovupd  32(%rdi), %ymm1
+    vaddpd   32(%rsi), %ymm1, %ymm1
+    vmovupd %ymm1,  32(%rdi)
+
+    addq $64, %rdi
+    addq $64, %rsi
+    decq %rcx
+    jne .Ld_add_loop8
+
+.Ld_add_tail:
+    andq $7, %rdx
+    jz .Ld_add_done
+
+    movq %rdx, %rcx
+.Ld_add_tail_loop:
+    vmovsd   (%rdi), %xmm0
+    vaddsd   (%rsi), %xmm0, %xmm0
+    vmovsd %xmm0,   (%rdi)
+    addq $8, %rdi
+    addq $8, %rsi
+    decq %rcx
+    jne .Ld_add_tail_loop
+
+.Ld_add_done:
+    vzeroupper
+    ret
+
+    .size d_add, .-d_add
+
+# ============================================================================
+# d_scalar_multiply
+# void d_scalar_multiply(f64* dst, f64 a, u64 n)
+# Computes dst *= a.
+# Main body: 8 fp64 / iter
+# Tail: scalar for n % 8
+# ============================================================================
+    .global d_scalar_multiply
+    .type d_scalar_multiply, @function
+    .p2align 5
+
+d_scalar_multiply:
+    # rdi = dst
+    # rsi = n
+    # xmm0 = a
+
+    testq %rsi, %rsi
+    je .Ld_sm_done
+
+    vmovapd %xmm0, %xmm14
+    vbroadcastsd %xmm0, %ymm8
+
+    movq %rsi, %rcx
+    shrq $3, %rcx
+    jz .Ld_sm_tail
+
+    .p2align 4
+.Ld_sm_loop8:
+    vmulpd    0(%rdi), %ymm8, %ymm0
+    vmulpd   32(%rdi), %ymm8, %ymm1
+    vmovupd %ymm0,    0(%rdi)
+    vmovupd %ymm1,   32(%rdi)
+
+    addq $64, %rdi
+    decq %rcx
+    jne .Ld_sm_loop8
+
+.Ld_sm_tail:
+    andq $7, %rsi
+    jz .Ld_sm_done
+
+    movq %rsi, %rcx
+.Ld_sm_tail_loop:
+    vmovsd   (%rdi), %xmm2
+    vmulsd %xmm14, %xmm2, %xmm2
+    vmovsd %xmm2,   (%rdi)
+    addq $8, %rdi
+    decq %rcx
+    jne .Ld_sm_tail_loop
+
+.Ld_sm_done:
+    vzeroupper
+    ret
+
+    .size d_scalar_multiply, .-d_scalar_multiply
+
+# ============================================================================
+# d_materialize_identity_th8
+#
+# Materializes an n x n fp64 identity matrix in TH=8 tiled format.
+# n must be a multiple of 8.
+# ============================================================================
+    .global d_materialize_identity_th8
+    .type d_materialize_identity_th8, @function
+    .p2align 5
+
+d_materialize_identity_th8:
+    # rdi = f64* dst
+    # rsi = u64 n
+
+    vxorpd %ymm0, %ymm0, %ymm0
+
+    # First 8x8 identity reference block (512 bytes).
+    vmovupd %ymm0,    0(%rdi)
+    vmovupd %ymm0,   32(%rdi)
+    vmovupd %ymm0,   64(%rdi)
+    vmovupd %ymm0,   96(%rdi)
+    vmovupd %ymm0,  128(%rdi)
+    vmovupd %ymm0,  160(%rdi)
+    vmovupd %ymm0,  192(%rdi)
+    vmovupd %ymm0,  224(%rdi)
+    vmovupd %ymm0,  256(%rdi)
+    vmovupd %ymm0,  288(%rdi)
+    vmovupd %ymm0,  320(%rdi)
+    vmovupd %ymm0,  352(%rdi)
+    vmovupd %ymm0,  384(%rdi)
+    vmovupd %ymm0,  416(%rdi)
+    vmovupd %ymm0,  448(%rdi)
+    vmovupd %ymm0,  480(%rdi)
+
+    movabsq $0x3ff0000000000000, %rax
+    movq %rax,   0(%rdi)
+    movq %rax,  72(%rdi)
+    movq %rax, 144(%rdi)
+    movq %rax, 216(%rdi)
+    movq %rax, 288(%rdi)
+    movq %rax, 360(%rdi)
+    movq %rax, 432(%rdi)
+    movq %rax, 504(%rdi)
+
+    movq %rdi, %r8                  # r8 = reference identity block
+    addq $512, %rdi
+
+    movq %rsi, %r9
+    shrq $3, %r9                    # r9 = n/8 blocks per tile row
+
+    movq %r9, %r10
+    decq %r10                       # r10 = n/8 - 1
+    jz .Ld_id_done
+
+    .p2align 4
+.Ld_id_outer:
+    movq %r9, %rcx
+
+    .p2align 4
+.Ld_id_zero_block:
+    vmovupd %ymm0,    0(%rdi)
+    vmovupd %ymm0,   32(%rdi)
+    vmovupd %ymm0,   64(%rdi)
+    vmovupd %ymm0,   96(%rdi)
+    vmovupd %ymm0,  128(%rdi)
+    vmovupd %ymm0,  160(%rdi)
+    vmovupd %ymm0,  192(%rdi)
+    vmovupd %ymm0,  224(%rdi)
+    vmovupd %ymm0,  256(%rdi)
+    vmovupd %ymm0,  288(%rdi)
+    vmovupd %ymm0,  320(%rdi)
+    vmovupd %ymm0,  352(%rdi)
+    vmovupd %ymm0,  384(%rdi)
+    vmovupd %ymm0,  416(%rdi)
+    vmovupd %ymm0,  448(%rdi)
+    vmovupd %ymm0,  480(%rdi)
+    addq $512, %rdi
+    decq %rcx
+    jnz .Ld_id_zero_block
+
+    vmovupd    0(%r8), %ymm1
+    vmovupd   32(%r8), %ymm2
+    vmovupd   64(%r8), %ymm3
+    vmovupd   96(%r8), %ymm4
+    vmovupd  128(%r8), %ymm5
+    vmovupd  160(%r8), %ymm6
+    vmovupd  192(%r8), %ymm7
+    vmovupd  224(%r8), %ymm8
+    vmovupd %ymm1,    0(%rdi)
+    vmovupd %ymm2,   32(%rdi)
+    vmovupd %ymm3,   64(%rdi)
+    vmovupd %ymm4,   96(%rdi)
+    vmovupd %ymm5,  128(%rdi)
+    vmovupd %ymm6,  160(%rdi)
+    vmovupd %ymm7,  192(%rdi)
+    vmovupd %ymm8,  224(%rdi)
+
+    vmovupd  256(%r8), %ymm1
+    vmovupd  288(%r8), %ymm2
+    vmovupd  320(%r8), %ymm3
+    vmovupd  352(%r8), %ymm4
+    vmovupd  384(%r8), %ymm5
+    vmovupd  416(%r8), %ymm6
+    vmovupd  448(%r8), %ymm7
+    vmovupd  480(%r8), %ymm8
+    vmovupd %ymm1,  256(%rdi)
+    vmovupd %ymm2,  288(%rdi)
+    vmovupd %ymm3,  320(%rdi)
+    vmovupd %ymm4,  352(%rdi)
+    vmovupd %ymm5,  384(%rdi)
+    vmovupd %ymm6,  416(%rdi)
+    vmovupd %ymm7,  448(%rdi)
+    vmovupd %ymm8,  480(%rdi)
+
+    addq $512, %rdi
+    decq %r10
+    jnz .Ld_id_outer
+
+.Ld_id_done:
+    vzeroupper
+    ret
+
+    .size d_materialize_identity_th8, .-d_materialize_identity_th8
+
+# ============================================================================
+# d_transpose_th8
+#
+# Transpose an nrows x ncols fp64 matrix stored in TH=8 tiled format.
+# The result is an ncols x nrows matrix, also stored in TH=8 tiled format.
+#
+# void d_transpose_th8(f64* dst, f64* src, u64 nrows, u64 ncols);
+# ============================================================================
+
+    .macro D_MISC_TRANSPOSE4 src_off, dst_off
+    vmovapd \src_off(%rax), %ymm0
+    vmovapd \src_off+64(%rax), %ymm1
+    vmovapd \src_off+128(%rax), %ymm2
+    vmovapd \src_off+192(%rax), %ymm3
+
+    vunpcklpd %ymm1, %ymm0, %ymm4
+    vunpckhpd %ymm1, %ymm0, %ymm5
+    vunpcklpd %ymm3, %ymm2, %ymm6
+    vunpckhpd %ymm3, %ymm2, %ymm7
+
+    vperm2f128 $0x20, %ymm6, %ymm4, %ymm0
+    vperm2f128 $0x20, %ymm7, %ymm5, %ymm1
+    vperm2f128 $0x31, %ymm6, %ymm4, %ymm2
+    vperm2f128 $0x31, %ymm7, %ymm5, %ymm3
+
+    vmovapd %ymm0, \dst_off(%rdi)
+    vmovapd %ymm1, \dst_off+64(%rdi)
+    vmovapd %ymm2, \dst_off+128(%rdi)
+    vmovapd %ymm3, \dst_off+192(%rdi)
+    .endm
+
+    .global d_transpose_th8
+    .type d_transpose_th8, @function
+    .p2align 5
+
+d_transpose_th8:
+    # rdi = dst base, rsi = src base, rdx = nrows, rcx = ncols
+
+    movq %rcx, %r8
+    shlq $6, %r8                   # r8 = src tile-row stride = ncols * 64
+
+    movq %rdx, %r9
+    shlq $6, %r9                   # r9 = dst tile-row stride = nrows * 64
+
+    movq %rdx, %r10
+    shrq $3, %r10                  # r10 = n_tile_rows
+
+    movq %rcx, %r11
+    shrq $3, %r11                  # r11 = n_tile_cols
+
+    movq %rdi, %rdx                # rdx = dst block base for current source tile-row
+
+    .p2align 4
+.Ld_transpose_loop_bi:
+    testq %r10, %r10
+    jz .Ld_transpose_done
+
+    movq %r11, %rcx                # remaining tile columns
+    movq %rsi, %rax                # source block pointer
+    movq %rdx, %rdi                # destination block pointer
+
+    .p2align 4
+.Ld_transpose_loop_bj:
+    testq %rcx, %rcx
+    jz .Ld_transpose_next_bi
+
+    D_MISC_TRANSPOSE4 0, 0
+    D_MISC_TRANSPOSE4 256, 32
+    D_MISC_TRANSPOSE4 32, 256
+    D_MISC_TRANSPOSE4 288, 288
+
+    addq $512, %rax
+    addq %r9, %rdi
+    decq %rcx
+    jmp .Ld_transpose_loop_bj
+
+.Ld_transpose_next_bi:
+    addq %r8, %rsi
+    addq $512, %rdx
+    decq %r10
+    jmp .Ld_transpose_loop_bi
+
+.Ld_transpose_done:
+    vzeroupper
+    ret
+
+    .size d_transpose_th8, .-d_transpose_th8
+
+# ============================================================================
+# d_patch_chol_diag_th8
+# void d_patch_chol_diag_th8(f64* dst, u64 n)
+#
+# For TH=8 tiled lower-triangular factors, invert diagonal entries in place:
+#   dst(i,i) <- 1.0 / dst(i,i)
+# Assumptions: n is a multiple of 8.
+# ============================================================================
+    .global d_patch_chol_diag_th8
+    .type d_patch_chol_diag_th8, @function
+    .p2align 5
+
+d_patch_chol_diag_th8:
+    # rdi = dst
+    # rsi = n
+
+    testq %rsi, %rsi
+    je .Ld_patch_done
+
+    movq %rsi, %rcx
+    shrq $3, %rcx                  # nblocks = n/8
+    je .Ld_patch_done
+
+    movq %rsi, %rdx
+    shlq $6, %rdx                  # n*64
+    addq $512, %rdx                # diagonal-block stride in bytes
+
+    movabsq $0x3ff0000000000000, %rax
+    vmovq %rax, %xmm15
+
+.Ld_patch_block:
+    vmovsd    0(%rdi), %xmm0
+    vdivsd %xmm0, %xmm15, %xmm0
+    vmovsd %xmm0,    0(%rdi)
+
+    vmovsd   72(%rdi), %xmm0
+    vdivsd %xmm0, %xmm15, %xmm0
+    vmovsd %xmm0,   72(%rdi)
+
+    vmovsd  144(%rdi), %xmm0
+    vdivsd %xmm0, %xmm15, %xmm0
+    vmovsd %xmm0,  144(%rdi)
+
+    vmovsd  216(%rdi), %xmm0
+    vdivsd %xmm0, %xmm15, %xmm0
+    vmovsd %xmm0,  216(%rdi)
+
+    vmovsd  288(%rdi), %xmm0
+    vdivsd %xmm0, %xmm15, %xmm0
+    vmovsd %xmm0,  288(%rdi)
+
+    vmovsd  360(%rdi), %xmm0
+    vdivsd %xmm0, %xmm15, %xmm0
+    vmovsd %xmm0,  360(%rdi)
+
+    vmovsd  432(%rdi), %xmm0
+    vdivsd %xmm0, %xmm15, %xmm0
+    vmovsd %xmm0,  432(%rdi)
+
+    vmovsd  504(%rdi), %xmm0
+    vdivsd %xmm0, %xmm15, %xmm0
+    vmovsd %xmm0,  504(%rdi)
+
+    addq %rdx, %rdi
+    decq %rcx
+    jne .Ld_patch_block
+
+.Ld_patch_done:
+    vzeroupper
+    ret
+
+    .size d_patch_chol_diag_th8, .-d_patch_chol_diag_th8
+
+
     .section .note.GNU-stack,"",@progbits

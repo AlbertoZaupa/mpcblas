@@ -289,7 +289,7 @@ static void test_patch_chol_diag_th16() {
     }
 }
 
-#if defined(__aarch64__) || defined(__arm64__)
+#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
 static void test_d_identity_th8() {
     cout << "=== d_materialize_identity_th8 ===\n";
     u64 sizes[] = {8, 16, 32, 64};
@@ -1495,7 +1495,7 @@ int main() {
     cout << "\n";
     test_patch_chol_diag_th16();
     cout << "\n";
-#if defined(__aarch64__) || defined(__arm64__)
+#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
     test_d_identity_th8();
     cout << "\n";
     test_d_add();
