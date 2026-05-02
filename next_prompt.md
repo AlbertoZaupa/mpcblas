@@ -1,6 +1,18 @@
-Recently I added to this repository several implementations of numerical linear algebra routines that operate on f64 arithmetic for (armv8, clang, macos). I would like you to start porting these new implementations to (avx2, gcc, linux). You can see what routines need to be ported by having a look at the header files in include/. Before you start working, please have a look at the instructions in skills/port.md.
-Whenever you port a certain set of routines (let's say cholesky factorizations), you should check that your implementation is correct by running the appropriate tests, and you should make sure that the level of performance achieved by the double-precision version of the routine is >= 50% of that of the corresponding single-precision version. In some cases you will be able to achieve slightly higher performance, like with cholesky. This can be the case for example when a certain routine has a hot path that requires scalar operations.
-Please implement d_trsv_lower_n_th8 and d_trsv_lower_t_th8 for avx2, gcc_linux.
+Please implement the following for avx2, gcc_linux:
+- d_materialize_identity_th8
+- d_zero
+- d_add
+- d_axpy
+- d_transpose_th8
+- d_patch_chol_diag_th8
+- d_memcpy
+- d_scalar_multiply
+Make sure that these routines live in the same assembly file as their single precision counterpart.
+Of these routines you will only be able to time d_transpose_th8 (after modifying test/transpose.cpp). Make
+sure that the effective memory bandwidth obtained by d_transpose_th8 is >= 50% of that of s_transpose_th16.
+For the remaining routines, you should generally follow the implementation pattern of their single precision
+counterpart and be cognisent of performance while writing the code. Check correctness of all of these routines
+through testrunner.cpp.
 
 
 

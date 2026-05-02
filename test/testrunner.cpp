@@ -622,7 +622,7 @@ static void test_fma_mv() {
     }
 }
 
-#if defined(__aarch64__) || defined(__arm64__)
+#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
 struct d_fma_mv_case {
     const char* name;
     void (*kernel)(f64*, f64*, f64*, f64*, u64, u64);
@@ -1516,7 +1516,7 @@ int main() {
 
     test_fma_mv();
     cout << "\n";
-#if defined(__aarch64__) || defined(__arm64__)
+#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
     test_d_fma_mv();
     cout << "\n";
 #endif
