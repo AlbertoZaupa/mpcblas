@@ -1,10 +1,11 @@
-# s_spdinv_UUt_kernel_th16 / s_spdinv_UUt_kernel_nosym_th16
+# s_spdinv_UUt_kernel_th16 / s_spdinv_UUt_kernel_nosym_th16 / d_spdinv_UUt_kernel_th8
 #
 # Compute dst = U * U' where U is upper triangular, TH=16 tiled.
 # This is an NT matmul (C += A * B') with A = B = U.
 #
 # void s_spdinv_UUt_kernel_th16(f32* dst, f32* U, u64 n);
 # void s_spdinv_UUt_kernel_nosym_th16(f32* dst, f32* U, u64 n);
+# void d_spdinv_UUt_kernel_th8(f64* dst, f64* U, u64 n);
 
 .section .text
 
@@ -655,5 +656,383 @@ s_spdinv_UUt_kernel_th16:
     ret
 
     .size s_spdinv_UUt_kernel_th16, .-s_spdinv_UUt_kernel_th16
+
+# ============================================================================
+# fp64 TH=8 SPDINV U*U' kernel helpers
+# ============================================================================
+
+    .macro D_UUT_8X4_KSTEP a0, a1, b0, b1, b2, b3
+    vmovapd \a0(%r13), %ymm8
+    vmovapd \a1(%r13), %ymm9
+    vbroadcastsd \b0(%rcx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm0
+    vfmadd231pd %ymm9, %ymm10, %ymm1
+    vbroadcastsd \b1(%rcx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm2
+    vfmadd231pd %ymm9, %ymm10, %ymm3
+    vbroadcastsd \b2(%rcx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm4
+    vfmadd231pd %ymm9, %ymm10, %ymm5
+    vbroadcastsd \b3(%rcx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm6
+    vfmadd231pd %ymm9, %ymm10, %ymm7
+    .endm
+
+    .macro D_UUT_4X4_KSTEP off
+    vmovapd \off(%r13), %ymm8
+    vbroadcastsd \off(%rcx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm0
+    vbroadcastsd \off+8(%rcx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm1
+    vbroadcastsd \off+16(%rcx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm2
+    vbroadcastsd \off+24(%rcx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm3
+    .endm
+
+    .macro D_UUT_TRANSPOSE4_REG c0, c1, c2, c3, dst_off
+    vunpcklpd \c1, \c0, %ymm11
+    vunpckhpd \c1, \c0, %ymm12
+    vunpcklpd \c3, \c2, %ymm13
+    vunpckhpd \c3, \c2, %ymm14
+
+    vperm2f128 $0x20, %ymm13, %ymm11, %ymm15
+    vmovapd %ymm15, \dst_off(%r14)
+    vperm2f128 $0x20, %ymm14, %ymm12, %ymm15
+    vmovapd %ymm15, \dst_off+64(%r14)
+    vperm2f128 $0x31, %ymm13, %ymm11, %ymm15
+    vmovapd %ymm15, \dst_off+128(%r14)
+    vperm2f128 $0x31, %ymm14, %ymm12, %ymm15
+    vmovapd %ymm15, \dst_off+192(%r14)
+    .endm
+
+# ============================================================================
+# Shared dense 8x4 fp64 microkernel
+#
+# Computes accum[8x4] += A_strip[8 x nk*8] * B_strip[4 x nk*8]'
+#
+# Entry:
+#   r13 = A pointer
+#   rcx = B pointer with row-subtile offset applied
+#   rax = number of 8x8 k-blocks
+#
+# Returns accumulators:
+#   ymm0/1 = col0 rows 0..3 / 4..7
+#   ymm2/3 = col1 rows 0..3 / 4..7
+#   ymm4/5 = col2 rows 0..3 / 4..7
+#   ymm6/7 = col3 rows 0..3 / 4..7
+# Clobbers ymm8-10, r13, rcx, rax.
+# ============================================================================
+    .p2align 5
+d_subtile_8x4_kernel:
+    vxorpd %ymm0, %ymm0, %ymm0
+    vxorpd %ymm1, %ymm1, %ymm1
+    vxorpd %ymm2, %ymm2, %ymm2
+    vxorpd %ymm3, %ymm3, %ymm3
+    vxorpd %ymm4, %ymm4, %ymm4
+    vxorpd %ymm5, %ymm5, %ymm5
+    vxorpd %ymm6, %ymm6, %ymm6
+    vxorpd %ymm7, %ymm7, %ymm7
+
+    testq %rax, %rax
+    jz .d_subtile_8x4_ret
+
+.d_subtile_8x4_loop:
+    D_UUT_8X4_KSTEP 0,   32,  0,   8,   16,  24
+    D_UUT_8X4_KSTEP 64,  96,  64,  72,  80,  88
+    D_UUT_8X4_KSTEP 128, 160, 128, 136, 144, 152
+    D_UUT_8X4_KSTEP 192, 224, 192, 200, 208, 216
+    D_UUT_8X4_KSTEP 256, 288, 256, 264, 272, 280
+    D_UUT_8X4_KSTEP 320, 352, 320, 328, 336, 344
+    D_UUT_8X4_KSTEP 384, 416, 384, 392, 400, 408
+    D_UUT_8X4_KSTEP 448, 480, 448, 456, 464, 472
+
+    addq $512, %r13
+    addq $512, %rcx
+    decq %rax
+    jnz .d_subtile_8x4_loop
+
+.d_subtile_8x4_ret:
+    ret
+
+# ============================================================================
+# Shared dense 4x4 fp64 microkernel
+#
+# Entry:
+#   r13 = A pointer, possibly row-offset inside an 8-row tile
+#   rcx = B pointer, possibly row-offset inside an 8-row tile
+#   rax = number of 8x8 k-blocks
+#
+# Returns ymm0-3 = columns 0..3, each with 4 rows.
+# Clobbers ymm8, ymm10, r13, rcx, rax.
+# ============================================================================
+    .p2align 5
+d_subtile_4x4_kernel:
+    vxorpd %ymm0, %ymm0, %ymm0
+    vxorpd %ymm1, %ymm1, %ymm1
+    vxorpd %ymm2, %ymm2, %ymm2
+    vxorpd %ymm3, %ymm3, %ymm3
+
+    testq %rax, %rax
+    jz .d_subtile_4x4_ret
+
+.d_subtile_4x4_loop:
+    D_UUT_4X4_KSTEP 0
+    D_UUT_4X4_KSTEP 64
+    D_UUT_4X4_KSTEP 128
+    D_UUT_4X4_KSTEP 192
+    D_UUT_4X4_KSTEP 256
+    D_UUT_4X4_KSTEP 320
+    D_UUT_4X4_KSTEP 384
+    D_UUT_4X4_KSTEP 448
+
+    addq $512, %r13
+    addq $512, %rcx
+    decq %rax
+    jnz .d_subtile_4x4_loop
+
+.d_subtile_4x4_ret:
+    ret
+
+# ============================================================================
+# Shared 4x4 fp64 microkernel for diagonal lower-half subblocks.
+#
+# For the first 8x8 diagonal k-block, rows 4..7 of U are zero for k=0..3.
+# This variant skips those four k-steps, then processes remaining k-blocks
+# densely.
+# ============================================================================
+    .p2align 5
+d_subtile_4x4_kernel_skip4_first:
+    vxorpd %ymm0, %ymm0, %ymm0
+    vxorpd %ymm1, %ymm1, %ymm1
+    vxorpd %ymm2, %ymm2, %ymm2
+    vxorpd %ymm3, %ymm3, %ymm3
+
+    testq %rax, %rax
+    jz .d_subtile_4x4_skip_ret
+
+    D_UUT_4X4_KSTEP 256
+    D_UUT_4X4_KSTEP 320
+    D_UUT_4X4_KSTEP 384
+    D_UUT_4X4_KSTEP 448
+
+    addq $512, %r13
+    addq $512, %rcx
+    decq %rax
+    jz .d_subtile_4x4_skip_ret
+
+.d_subtile_4x4_skip_loop:
+    D_UUT_4X4_KSTEP 0
+    D_UUT_4X4_KSTEP 64
+    D_UUT_4X4_KSTEP 128
+    D_UUT_4X4_KSTEP 192
+    D_UUT_4X4_KSTEP 256
+    D_UUT_4X4_KSTEP 320
+    D_UUT_4X4_KSTEP 384
+    D_UUT_4X4_KSTEP 448
+
+    addq $512, %r13
+    addq $512, %rcx
+    decq %rax
+    jnz .d_subtile_4x4_skip_loop
+
+.d_subtile_4x4_skip_ret:
+    ret
+
+# ============================================================================
+# d_spdinv_UUt_kernel_th8
+# Symmetry-exploiting fp64 TH=8 kernel: dst = U * U', U upper-triangular.
+# ============================================================================
+    .global d_spdinv_UUt_kernel_th8
+    .type d_spdinv_UUt_kernel_th8, @function
+    .p2align 5
+
+d_spdinv_UUt_kernel_th8:
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
+    pushq %rbx
+    pushq %rbp
+
+    # Stack layout:
+    # [rsp+0]  = dst base
+    # [rsp+8]  = U base
+    # [rsp+16] = tile_stride = n * 64 bytes
+    # [rsp+24] = n_bar = n / 8
+    # [rsp+32] = bi
+    # [rsp+40] = bj
+    # [rsp+48] = A_base
+    # [rsp+56] = B_base
+    # [rsp+64] = num_k_blocks
+    # [rsp+72] = dst_block_ptr
+    subq $80, %rsp
+
+    movq %rdi, 0(%rsp)
+    movq %rsi, 8(%rsp)
+    movq %rdx, %rax
+    shlq $6, %rax
+    movq %rax, 16(%rsp)
+    shrq $3, %rdx
+    movq %rdx, 24(%rsp)
+
+    movq $0, 32(%rsp)
+
+.d_spdinv_loop_bi:
+    movq 32(%rsp), %r8
+    cmpq 24(%rsp), %r8
+    jge .d_spdinv_done
+
+    movq $0, 40(%rsp)
+
+.d_spdinv_loop_bj:
+    movq 40(%rsp), %r9
+    movq 32(%rsp), %r8
+    cmpq %r8, %r9
+    jg .d_spdinv_next_bi
+
+    movq 24(%rsp), %rdx
+    subq %r8, %rdx
+    testq %rdx, %rdx
+    jz .d_spdinv_next_bj
+    movq %rdx, 64(%rsp)
+
+    # A_base = U + bi * tile_stride + bi * 512
+    movq %r8, %r11
+    imulq 16(%rsp), %r11
+    movq %r8, %rcx
+    shlq $9, %rcx
+    addq 8(%rsp), %r11
+    addq %rcx, %r11
+    movq %r11, 48(%rsp)
+
+    # B_base = U + bj * tile_stride + bi * 512
+    movq %r9, %r10
+    imulq 16(%rsp), %r10
+    addq 8(%rsp), %r10
+    addq %rcx, %r10
+    movq %r10, 56(%rsp)
+
+    # dst_block(bi, bj) = dst + bi * tile_stride + bj * 512
+    movq %r8, %rdi
+    imulq 16(%rsp), %rdi
+    movq %r9, %rcx
+    shlq $9, %rcx
+    addq 0(%rsp), %rdi
+    addq %rcx, %rdi
+    movq %rdi, 72(%rsp)
+
+    cmpq %r8, %r9
+    je .d_spdinv_diag_block
+
+    # ---- Off-diagonal block: compute the lower block and transpose-copy it. ----
+    # dst_block(bj, bi) = transpose(dst_block(bi, bj))
+    movq 40(%rsp), %r9
+    movq %r9, %r14
+    imulq 16(%rsp), %r14
+    movq 32(%rsp), %r8
+    movq %r8, %rcx
+    shlq $9, %rcx
+    addq 0(%rsp), %r14
+    addq %rcx, %r14
+
+    movq 48(%rsp), %r13
+    movq 56(%rsp), %rcx
+    movq 64(%rsp), %rax
+    call d_subtile_8x4_kernel
+    movq 72(%rsp), %rdi
+    vmovapd %ymm0, (%rdi)
+    vmovapd %ymm1, 32(%rdi)
+    vmovapd %ymm2, 64(%rdi)
+    vmovapd %ymm3, 96(%rdi)
+    vmovapd %ymm4, 128(%rdi)
+    vmovapd %ymm5, 160(%rdi)
+    vmovapd %ymm6, 192(%rdi)
+    vmovapd %ymm7, 224(%rdi)
+    D_UUT_TRANSPOSE4_REG %ymm0, %ymm2, %ymm4, %ymm6, 0
+    D_UUT_TRANSPOSE4_REG %ymm1, %ymm3, %ymm5, %ymm7, 256
+
+    movq 48(%rsp), %r13
+    movq 56(%rsp), %rcx
+    addq $32, %rcx
+    movq 64(%rsp), %rax
+    call d_subtile_8x4_kernel
+    movq 72(%rsp), %rdi
+    vmovapd %ymm0, 256(%rdi)
+    vmovapd %ymm1, 288(%rdi)
+    vmovapd %ymm2, 320(%rdi)
+    vmovapd %ymm3, 352(%rdi)
+    vmovapd %ymm4, 384(%rdi)
+    vmovapd %ymm5, 416(%rdi)
+    vmovapd %ymm6, 448(%rdi)
+    vmovapd %ymm7, 480(%rdi)
+    D_UUT_TRANSPOSE4_REG %ymm0, %ymm2, %ymm4, %ymm6, 32
+    D_UUT_TRANSPOSE4_REG %ymm1, %ymm3, %ymm5, %ymm7, 288
+
+    jmp .d_spdinv_next_bj
+
+.d_spdinv_diag_block:
+    # C00: rows 0..3, columns 0..3
+    movq 48(%rsp), %r13
+    movq 56(%rsp), %rcx
+    movq 64(%rsp), %rax
+    call d_subtile_4x4_kernel
+    movq 72(%rsp), %rdi
+    vmovapd %ymm0, (%rdi)
+    vmovapd %ymm1, 64(%rdi)
+    vmovapd %ymm2, 128(%rdi)
+    vmovapd %ymm3, 192(%rdi)
+
+    # C10: rows 4..7, columns 0..3; C01 is its transpose.
+    movq 48(%rsp), %r13
+    addq $32, %r13
+    movq 56(%rsp), %rcx
+    movq 64(%rsp), %rax
+    call d_subtile_4x4_kernel_skip4_first
+    movq 72(%rsp), %rdi
+    vmovapd %ymm0, 32(%rdi)
+    vmovapd %ymm1, 96(%rdi)
+    vmovapd %ymm2, 160(%rdi)
+    vmovapd %ymm3, 224(%rdi)
+    movq %rdi, %r14
+    D_UUT_TRANSPOSE4_REG %ymm0, %ymm1, %ymm2, %ymm3, 256
+
+    # C11: rows 4..7, columns 4..7
+    movq 48(%rsp), %r13
+    addq $32, %r13
+    movq 56(%rsp), %rcx
+    addq $32, %rcx
+    movq 64(%rsp), %rax
+    call d_subtile_4x4_kernel_skip4_first
+    movq 72(%rsp), %rdi
+    vmovapd %ymm0, 288(%rdi)
+    vmovapd %ymm1, 352(%rdi)
+    vmovapd %ymm2, 416(%rdi)
+    vmovapd %ymm3, 480(%rdi)
+
+.d_spdinv_next_bj:
+    incq 40(%rsp)
+    jmp .d_spdinv_loop_bj
+
+.d_spdinv_next_bi:
+    incq 32(%rsp)
+    jmp .d_spdinv_loop_bi
+
+.d_spdinv_done:
+    addq $80, %rsp
+    popq %rbp
+    popq %rbx
+    popq %r15
+    popq %r14
+    popq %r13
+    popq %r12
+    vzeroupper
+    ret
+
+    .size d_spdinv_UUt_kernel_th8, .-d_spdinv_UUt_kernel_th8
+
+    .purgem D_UUT_8X4_KSTEP
+    .purgem D_UUT_4X4_KSTEP
+    .purgem D_UUT_TRANSPOSE4_REG
 
     .section .note.GNU-stack,"",@progbits

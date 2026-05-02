@@ -19,7 +19,7 @@ struct KernelInfo {
 
 static KernelInfo kernels[] = {
     {"spdinv_th16 (f32)", s_spdinv_th16, nullptr, 16, false},
-#if defined(__aarch64__) || defined(__arm64__)
+#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
     {"spdinv_th8 (f64)", nullptr, d_spdinv_th8, 8, true},
 #endif
 };
@@ -31,7 +31,7 @@ void printUsage(const char* progName) {
          << "Options:\n"
           << "  --n <uint>      (log2 of) matrix dimension\n"
           << "  --N <uint>      Direct matrix dimension (must be multiple of th)\n"
-         << "  --th <uint>     Legacy selector (16=f32, 8=f64 on arm64)\n"
+         << "  --th <uint>     Legacy selector (16=f32, 8=f64 on arm64/AVX2)\n"
          << "  --id <uint>     Kernel ID (0-" << (NUM_KERNELS - 1) << ")\n"
          << "  --nreps <uint>  (log2 of) repetitions for timing\n"
          << "  --check <0/1>   Enable correctness check (default: 1)\n"
@@ -68,7 +68,7 @@ int main(int argc, char** argv) {
 
     if (kernel_id < 0) {
         if (th == 16) kernel_id = 0;
-#if defined(__aarch64__) || defined(__arm64__)
+#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
         else if (th == 8) kernel_id = 1;
 #endif
         else {
@@ -146,7 +146,7 @@ int main(int argc, char** argv) {
         return 0;
     }
 
-#if defined(__aarch64__) || defined(__arm64__)
+#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
     mempool pool;
     mempool_init(&pool, nn * 8 * sizeof(f64), 1);
 
@@ -202,7 +202,7 @@ int main(int argc, char** argv) {
     mempool_free(&pool);
     return 0;
 #else
-    cerr << "Error: selected kernel requires arm64 build support.\n";
+    cerr << "Error: selected kernel requires arm64 or AVX2 build support.\n";
     return 1;
 #endif
 }

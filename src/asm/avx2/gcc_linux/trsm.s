@@ -1742,6 +1742,91 @@ d_trsm_right_8x8_th8:
 #     .size d_rank8_update, .-d_rank8_update
 
 d_rank8_update:
+    pushq %r12
+
+    shlq $3, %r9
+    movq %rsi, %r12
+
+.Ldrank8_j3:
+    cmpq $3, %r8
+    jb .Ldrank8_j1
+
+    leaq (%rdx, %r9), %r10
+    leaq (%r10, %r9), %r11
+    movq %r12, %rsi
+    movq %rcx, %rax
+
+.Ldrank8_i3:
+    DRANK8_3J_2COLS 0, 0
+    DRANK8_3J_2COLS 128, 16
+    DRANK8_3J_2COLS 256, 32
+    DRANK8_3J_2COLS 384, 48
+
+    addq %r9, %rsi
+    addq %r9, %rdi
+    decq %rax
+    jne .Ldrank8_i3
+
+    movq %rcx, %rax
+    imulq %r9, %rax
+    subq %rax, %rdi
+    addq $1536, %rdi
+    leaq (%rdx, %r9, 2), %rdx
+    addq %r9, %rdx
+    subq $3, %r8
+    jmp .Ldrank8_j3
+
+.Ldrank8_j1:
+    testq %r8, %r8
+    jz .Ldrank8_end
+    cmpq $2, %r8
+    je .Ldrank8_j2
+
+    movq %rdi, %r11
+    movq %r12, %rsi
+    movq %rcx, %rax
+
+.Ldrank8_i:
+    DRANK8_LOAD_4COLS 0
+    DRANK8_FMA_4COLS %rsi, %rdx, 0
+    DRANK8_STORE_4COLS 0
+
+    DRANK8_LOAD_4COLS 256
+    DRANK8_FMA_4COLS %rsi, %rdx, 32
+    DRANK8_STORE_4COLS 256
+
+    addq %r9, %rsi
+    addq %r9, %rdi
+    decq %rax
+    jne .Ldrank8_i
+
+    leaq 512(%r11), %rdi
+    addq %r9, %rdx
+    decq %r8
+    jne .Ldrank8_j1
+    jmp .Ldrank8_end
+
+.Ldrank8_j2:
+    leaq (%rdx, %r9), %r10
+    movq %r12, %rsi
+    movq %rcx, %rax
+
+.Ldrank8_i2j:
+    DRANK8_2J_3COLS 0, 0
+    DRANK8_2J_3COLS 192, 24
+    DRANK8_2J_2COLS 384, 48
+
+    addq %r9, %rsi
+    addq %r9, %rdi
+    decq %rax
+    jne .Ldrank8_i2j
+
+.Ldrank8_end:
+    popq %r12
+    ret
+    .size d_rank8_update, .-d_rank8_update
+
+d_rank8_update_generic_unused:
     # B_start, X_slice, L_slice, nbx, nbl, TS
     # rdi = B_start
     # rsi = X_slice
@@ -1942,6 +2027,6 @@ d_rank8_update:
     jne .d_rank8_update_outer_loop
 
     ret
-    .size d_rank8_update, .-d_rank8_update
+    .size d_rank8_update_generic_unused, .-d_rank8_update_generic_unused
 
     .section .note.GNU-stack,"",@progbits

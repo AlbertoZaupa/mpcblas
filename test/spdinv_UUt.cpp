@@ -22,7 +22,7 @@ static void wrap_fma_mm_f32(f32* dst, f32* U, u64 n) {
     s_fma_mm_nt_16x4_th16(dst, dst, U, U, n, n, n);
 }
 
-#if defined(__aarch64__) || defined(__arm64__)
+#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
 static void wrap_fma_mm_f64(f64* dst, f64* U, u64 n) {
     d_zero(dst, n*n);
     d_fma_mm_nt_8x4_th8(dst, dst, U, U, n, n, n);
@@ -32,7 +32,7 @@ static void wrap_fma_mm_f64(f64* dst, f64* U, u64 n) {
 static KernelInfo kernels[] = {
     {"pinv_UUt (sym, f32 th16)", s_spdinv_UUt_kernel_th16, nullptr, 16, false},
     {"fma_mm_nt (generic, f32 th16)", wrap_fma_mm_f32, nullptr, 16, false},
-#if defined(__aarch64__) || defined(__arm64__)
+#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
     {"pinv_UUt (sym, f64 th8)", nullptr, d_spdinv_UUt_kernel_th8, 8, true},
     {"fma_mm_nt (generic, f64 th8)", nullptr, wrap_fma_mm_f64, 8, true},
 #endif
@@ -137,7 +137,7 @@ int main(int argc, char** argv) {
             continue;
         }
 
-#if defined(__aarch64__) || defined(__arm64__)
+#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
         mempool pool;
         mempool_init(&pool, nn * 6 * sizeof(f64), 1);
 
