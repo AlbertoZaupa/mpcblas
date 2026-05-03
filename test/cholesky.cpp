@@ -1,206 +1,99 @@
 #include <chrono>
+#include <vector>
 #include <iostream>
 #include <cmath>
 #include <cstring>
 #include <linalg.h>
 #include <utils.h>
+#include <parser.hpp>
+#include <test_utils.hpp>
 
 using namespace std;
 
-struct kernel_info_t {
-    const char* name;
-    void (*impl_s)(f32*, f32*, u64);
-    void (*impl_d)(f64*, f64*, u64);
-    u64 th;
-    bool is_double;
+const char* cholesky_names[] = {
+    "s_cholesky_th16",
+    "s_cholesky_th8",
+    "d_cholesky_th8"
 };
+const u32 NUM_KERNELS = sizeof(cholesky_names) / sizeof(cholesky_names[0]);
 
-static constexpr kernel_info_t KERNELS[] = {
-    {"th8 (f32)", s_cholesky_th8, nullptr, 8, false},
-    {"th16 (f32)", s_cholesky_th16, nullptr, 16, false},
-#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
-    {"th8 (f64)", nullptr, d_cholesky_th8, 8, true},
-#endif
-};
+u32 TH_id(u32 chol_id) {
+    return chol_id == 0 ? 16 : 8;
+}
 
-static constexpr u64 NUM_KERNELS = sizeof(KERNELS) / sizeof(KERNELS[0]);
+bool is_f64_id(u32 chol_id) {
+    return chol_id == 2;
+}
 
 static void printUsage(const char* progName) {
     std::cout << "Usage: " << progName << " [options]\n"
               << "Options:\n"
               << "  --id <uint>     Set kernel ID (0-" << (NUM_KERNELS - 1) << ")\n"
-              << "  --n <uint>      (log2 of) matrix size (nxn)\n"
-              << "  --N <uint>      Direct matrix size (overrides --n)\n"
+              << "  --n <uint>      matrix size (nxn)\n"
               << "  --nreps <uint>  (log2 of) number of repetitions for timing\n"
               << "  --check <0/1>   Enable correctness check (0=off, 1=on)\n"
-              << "  --th <uint>     Legacy selector (8 or 16) for f32 kernels\n"
               << "  --help          Show this message\n"
               << "\nKernel IDs:\n";
     for (u64 i = 0; i < NUM_KERNELS; ++i) {
-        std::cout << "  " << i << ": " << KERNELS[i].name
-                  << " (TH=" << KERNELS[i].th << ")\n";
+        std::cout << "  " << i << ": " << cholesky_names[i] << "\n";
     }
 }
 
-static void materialize_identity_d(f64* dst, u64 n, u64 th) {
-    memset(dst, 0, n * n * sizeof(f64));
-    for (u64 i = 0; i < n; ++i) dst[to_tiled_idx(th, n, i, i)] = 1.0;
-}
+const std::string valid_options[] = {
+    "--id", "--n", "--nreps", "--check",
+    "--help"
+};
+const u32 n_valid_options = sizeof(valid_options) / sizeof(valid_options[0]);
 
-static void mask_out_upper_triangular_part_d(f64* L, u64 n, u64 th) {
-    for (u64 i = 0; i < n; ++i)
-        for (u64 j = i + 1; j < n; ++j)
-            L[to_tiled_idx(th, n, i, j)] = 0.0;
-}
+template<typename real_t>
+void run_benchmark_and_test(u64 n, u32 nreps, u32 id, u32 TH, bool check_correctness, void* kernel_ptr,
+                            void* baseline_ptr, void* mat_I_ptr, void* fma_mm_nt_ptr) {
+    using kernel_t = void (*)(real_t*, real_t*, u64);
+    using baseline_t = void (*)(real_t*, real_t*, u64, u64);
+    using materialize_I_t = void (*)(real_t*, u64);
+    using fma_mm_nt_t = void (*)(real_t*, real_t*, real_t*, real_t*, u64, u64, u64);
+    kernel_t kernel = (kernel_t) kernel_ptr;
+    baseline_t baseline = (baseline_t) baseline_ptr;
+    materialize_I_t mat_I = (materialize_I_t) mat_I_ptr;
+    fma_mm_nt_t fma_mm_nt = (fma_mm_nt_t) fma_mm_nt_ptr;
 
-int main(int argc, char** argv) {
-    u64 n = 32;
-    u64 nreps = 1 << 21;
-    u64 th_legacy = 8;
-    i64 kernel_id = -1;
-    bool check_correctness = true;
-
-    for (int i = 1; i < argc; ++i) {
-        std::string arg = argv[i];
-        if (arg == "--help") {
-            printUsage(argv[0]);
-            return 0;
-        } else if (arg == "--id" && i + 1 < argc) {
-            kernel_id = std::stoll(argv[++i]);
-        } else if (arg == "--n" && i + 1 < argc) {
-            n = ((u64)1) << ((u64)std::stoull(argv[++i]));
-        } else if (arg == "--N" && i + 1 < argc) {
-            n = std::stoull(argv[++i]);
-        } else if (arg == "--nreps" && i + 1 < argc) {
-            nreps = ((u64)1) << ((u64)std::stoull(argv[++i]));
-        } else if (arg == "--check" && i + 1 < argc) {
-            check_correctness = std::stoi(argv[++i]) != 0;
-        } else if (arg == "--th" && i + 1 < argc) {
-            th_legacy = std::stoull(argv[++i]);
-        }
-    }
-
-    if (kernel_id < 0) {
-        // Backward-compatible behavior.
-        kernel_id = (th_legacy == 16) ? 1 : 0;
-    }
-
-    if (kernel_id < 0 || (u64)kernel_id >= NUM_KERNELS) {
-        std::cerr << "Error: invalid kernel ID " << kernel_id << " (valid range: 0-" << (NUM_KERNELS - 1) << ").\n";
-        return 1;
-    }
-
-    const kernel_info_t& info = KERNELS[(u64)kernel_id];
-    const u64 th = info.th;
-
-    std::cout << "Running Cholesky Benchmark\n";
-    std::cout << "Kernel: " << info.name << "\n";
-    std::cout << "n = " << n << ", nreps = " << nreps << "\n";
-
-    if (n % th != 0) {
-        std::cerr << "Error: n must be a multiple of TH (" << th << ").\n";
-        return 1;
-    }
-
-    if (!info.is_double) {
-        mempool pool;
-        mempool_init(&pool, (n * n * 5) * sizeof(f32) + 8 * 64, 1);
-
-        f32* H = (f32*)mempool_alloc_64B_aligned(&pool, n * n * sizeof(f32));
-        f32* P = (f32*)mempool_alloc_64B_aligned(&pool, n * n * sizeof(f32));
-        f32* L = (f32*)mempool_alloc_64B_aligned(&pool, n * n * sizeof(f32));
-        f32* P_copy = (f32*)mempool_alloc_64B_aligned(&pool, n * n * sizeof(f32));
-
-        for (u64 i = 0; i < n * n; ++i) H[i] = (f32)rand() / RAND_MAX;
-
-        if (th == 8) s_materialize_identity_th8(P, n);
-        else s_materialize_identity_th16(P, n);
-
-        memset(L, 0, n * n * sizeof(f32));
-        s_fma_mm_nt_baseline(P, P, H, H, n, n, n, th);
-        memcpy(P_copy, P, n * n * sizeof(f32));
-
-        if (check_correctness) {
-            std::cout << "Checking correctness ... ";
-
-            info.impl_s(L, P, n);
-
-            f32* L_ref = (f32*)mempool_alloc_64B_aligned(&pool, n * n * sizeof(f32));
-            memset(L_ref, 0, n * n * sizeof(f32));
-            s_cholesky_reference(L_ref, P_copy, n, th);
-
-            mask_out_upper_triangular_part(L, n, th);
-            i32 mismatch_idx;
-            if ((mismatch_idx = equal_within_tol(L_ref, L, n * n)) >= 0) {
-                std::cerr << "FAILED!\n";
-                u64 row, col;
-                linear_tiled_idx_to_row_major(th, n, (u64)mismatch_idx, &row, &col);
-                std::cerr << "First mismatch at row = " << row << " col = " << col << "\n";
-                std::cerr << "got " << L[mismatch_idx] << " expected " << L_ref[mismatch_idx] << "\n";
-                return 1;
-            }
-            std::cout << "OK!\n";
-        }
-
-        memcpy(P, P_copy, n * n * sizeof(f32));
-        info.impl_s(L, P, n);
-
-        auto start = chrono::high_resolution_clock::now();
-        for (u64 r = 0; r < nreps; ++r) info.impl_s(L, P, n);
-        auto end = chrono::high_resolution_clock::now();
-
-        f64 total_ns = chrono::duration<f64, std::micro>(end - start).count() * 1e3;
-        f64 avg_time_ns = total_ns / nreps;
-        f64 ops = (f64)n * n * n / 3.0;
-
-        std::cout << "Average time: " << avg_time_ns / 1e3 << " us\n";
-        std::cout << "Estimated GFLOPS / s: " << ops / avg_time_ns << "\n";
-        return 0;
-    }
-
-#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
     mempool pool;
-    mempool_init(&pool, (n * n * 5) * sizeof(f64) + 8 * 64, 1);
+    mempool_init(&pool, (n*n*5) * sizeof(real_t) + 5 * 64, 1);
 
-    f64* H = (f64*)mempool_alloc_64B_aligned(&pool, n * n * sizeof(f64));
-    f64* P = (f64*)mempool_alloc_64B_aligned(&pool, n * n * sizeof(f64));
-    f64* L = (f64*)mempool_alloc_64B_aligned(&pool, n * n * sizeof(f64));
-    f64* P_copy = (f64*)mempool_alloc_64B_aligned(&pool, n * n * sizeof(f64));
+    real_t* H = (real_t*)mempool_alloc_64B_aligned(&pool, n * n * sizeof(real_t));
+    real_t* P = (real_t*)mempool_alloc_64B_aligned(&pool, n * n * sizeof(real_t));
+    real_t* L = (real_t*)mempool_alloc_64B_aligned(&pool, n * n * sizeof(real_t));
+    real_t* P_copy = (real_t*)mempool_alloc_64B_aligned(&pool, n * n * sizeof(real_t));
+    real_t* L_ref = (real_t*)mempool_alloc_64B_aligned(&pool, n * n * sizeof(real_t));
 
-    for (u64 i = 0; i < n * n; ++i) H[i] = (f64)rand() / RAND_MAX;
-
-    materialize_identity_d(P, n, th);
-    memset(L, 0, n * n * sizeof(f64));
-    d_fma_mm_nt_baseline(P, P, H, H, n, n, n, th);
-    memcpy(P_copy, P, n * n * sizeof(f64));
+    for (u64 i = 0; i < n * n; ++i) H[i] = (real_t)rand() / RAND_MAX;
+    mat_I(P, n);
+    memset(L, 0, n * n * sizeof(real_t));
+    memset(L_ref, 0, n * n * sizeof(real_t));
+    fma_mm_nt(P, P, H, H, n, n, n);
+    memcpy(P_copy, P, n * n * sizeof(real_t));
 
     if (check_correctness) {
         std::cout << "Checking correctness ... ";
+        
+        kernel(L, P, n);
+        baseline(L_ref, P_copy, n, TH);
+        mask_out_upper_triangular_part<real_t>(L, n, TH);
 
-        info.impl_d(L, P, n);
-
-        f64* L_ref = (f64*)mempool_alloc_64B_aligned(&pool, n * n * sizeof(f64));
-        memset(L_ref, 0, n * n * sizeof(f64));
-        d_cholesky_reference(L_ref, P_copy, n, th);
-
-        mask_out_upper_triangular_part_d(L, n, th);
         i32 mismatch_idx;
-        if ((mismatch_idx = equal_within_tol_d(L_ref, L, n * n)) >= 0) {
+        if ((mismatch_idx = equal_within_tol<real_t>(L_ref, L, n * n)) >= 0) {
             std::cerr << "FAILED!\n";
             u64 row, col;
-            linear_tiled_idx_to_row_major(th, n, (u64)mismatch_idx, &row, &col);
+            linear_tiled_idx_to_row_major(TH, n, (u64)mismatch_idx, &row, &col);
             std::cerr << "First mismatch at row = " << row << " col = " << col << "\n";
             std::cerr << "got " << L[mismatch_idx] << " expected " << L_ref[mismatch_idx] << "\n";
-            return 1;
+            exit(1);
         }
         std::cout << "OK!\n";
     }
 
-    memcpy(P, P_copy, n * n * sizeof(f64));
-    info.impl_d(L, P, n);
-
     auto start = chrono::high_resolution_clock::now();
-    for (u64 r = 0; r < nreps; ++r) info.impl_d(L, P, n);
+    for (u64 r = 0; r < nreps; ++r) kernel(L, P, n);
     auto end = chrono::high_resolution_clock::now();
 
     f64 total_ns = chrono::duration<f64, std::micro>(end - start).count() * 1e3;
@@ -209,9 +102,76 @@ int main(int argc, char** argv) {
 
     std::cout << "Average time: " << avg_time_ns / 1e3 << " us\n";
     std::cout << "Estimated GFLOPS / s: " << ops / avg_time_ns << "\n";
+    
+    mempool_free(&pool);
+    std::cout << "\n";
+}
+
+int main(int argc, char** argv) {
+    u32 id = 0;
+    vector<u64> n_values = {32};
+    vector<u64> nreps_values = {1 << 21};
+    bool check_correctness = true;
+
+    test_parser::ParsedArgs args = test_parser::parse(argc, argv);
+    if (args.help_requested()) {
+        printUsage(argv[0]);
+        return 0;
+    }
+    for (const std::string& opt : args.option_order) {
+        if (not_in(opt, valid_options, n_valid_options)) {
+            return test_parser::usage_error(
+                test_parser::ParseError("Unknown argument: " + opt),
+                argv[0],
+                printUsage
+            );
+        }
+    }
+
+    test_parser::validate_equal_list_lengths(args, {{"--n"}, {"--nreps"}});
+    id = args.u64_value("--id", id);
+    check_correctness = args.bool_value("--check", check_correctness);
+    n_values = args.u64_list("--n", n_values);
+    nreps_values = args.u64_list("--nreps", nreps_values, test_parser::ValueMode::log2);
+
+    if (id >= NUM_KERNELS) {
+        std::cerr << "Unknown kernel id " << id << "\n";
+        return 1;
+    }
+    u32 TH = TH_id(id);
+    bool is_f64 = is_f64_id(id);
+    void* kernel = nullptr;
+    void* baseline = nullptr;
+    void* mat_I = nullptr;
+    void* fma_mm_nt = nullptr;
+    switch (id) {
+        case 0:
+            kernel = (void*) s_cholesky_th16;
+            baseline = (void*) s_cholesky_reference;
+            mat_I = (void*) s_materialize_identity_th16;
+            fma_mm_nt = (void*) s_fma_mm_nt_16x4_th16;
+            break;
+        case 1:
+            kernel = (void*) s_cholesky_th8;
+            baseline = (void*) s_cholesky_reference;
+            mat_I = (void*) s_materialize_identity_th8;
+            fma_mm_nt = (void*) s_fma_mm_nt_8x8_th8;
+            break;
+        case 2:
+            kernel = (void*) d_cholesky_th8;
+            baseline = (void*) d_cholesky_reference;
+            mat_I = (void*) d_materialize_identity_th8;
+            fma_mm_nt = (void*) d_fma_mm_nt_8x4_th8;
+            break;
+    }
+    void (*runner)(u64, u32, u32, u32, bool, void*, void*, void*, void*) = is_f64 ?
+        run_benchmark_and_test<f64> : run_benchmark_and_test<f32>;
+
+    for (u32 run = 0; run < n_values.size(); ++run) {
+        u32 n = n_values[run];
+        u32 nreps = nreps_values[run];
+        runner(n, nreps, id, TH, check_correctness, kernel, baseline, mat_I, fma_mm_nt);
+    }
+
     return 0;
-#else
-    std::cerr << "Error: selected kernel requires double-precision cholesky build support.\n";
-    return 1;
-#endif
 }

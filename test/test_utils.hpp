@@ -24,4 +24,10 @@ bool not_in(const std::string& str, const std::string *array, u32 length) {
     return true;
 }
 
+template<typename real_t>
+void mask_out_upper_triangular_part(real_t* L, u64 n, u64 th) {
+    for (u64 i=0; i<n; i++) 
+        for (u64 j=i+1; j<n; j++) L[to_tiled_idx(th, n, i, j)] = 0.0f;
+}
+
 #endif

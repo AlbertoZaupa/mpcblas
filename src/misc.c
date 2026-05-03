@@ -31,8 +31,3 @@ void tiled_to_row_major(f32* src, f32* dst, u64 n, u64 m, u64 th) {
         for (u64 j=0; j<m; ++j)
             dst[i*m + j] = src[to_tiled_idx(th, m, i, j)];
 }
-
-void mask_out_upper_triangular_part(f32* L, u64 n, u64 th) {
-    for (u64 i=0; i<n; i++) 
-        for (u64 j=i+1; j<n; j++) L[to_tiled_idx(th, n, i, j)] = 0.0f;
-}

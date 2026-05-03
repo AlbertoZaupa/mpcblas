@@ -91,7 +91,7 @@ trmm: test/trmm.cpp $(BUILD_DIR)/asm_trmm.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DI
 # Rule 5: cholesky
 cholesky: test/cholesky.cpp $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/baselines.o $(BUILD_DIR)/intrins_cholesky.o $(BUILD_DIR)/misc.o $(BUILD_DIR)/asm_misc.o
 	@mkdir -p $(BUILD_DIR)
-	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
+	$(CXX) $(CXXFLAGS) -I test $^ -o $(BUILD_DIR)/$@.out
 
 # Rule 6: cholesky shared object file
 libcholesky: $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/baselines.o $(BUILD_DIR)/intrins_cholesky.o $(BUILD_DIR)/misc.o
