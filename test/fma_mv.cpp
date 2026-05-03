@@ -34,12 +34,17 @@ void printUsage(const char* progName) {
               << "Options:\n"
               << "  --id <uint>     Set fma_mv ID\n"
               << "  --check <0/1>   Enable correctness check (0=off, 1=on)\n"
-              << "  --n <uint>      (log2 of) number of rows and columns\n"
-              << "  --rows <uint>   Number of rows (can be passed together with cols instead of n)\n"
-              << "  --cols <uint>   Number of columns (can be passed together with rows instead of n)\n"
+              << "  --n <uint>      number of rows of A\n"
+              << "  --m <uint>      number of column of A\n"
               << "  --nreps <uint>  (log2 of) number of repetitions for timing\n"
               << "  --help          Show this message\n";
 }
+
+const std::string valid_options[] = {
+    "--id", "--check", "--n", "--m",
+    "--nreps", "--help"
+};
+const u32 n_valid_options = sizeof(valid_options) / sizeof(valid_options[0]);
 
 
 template<typename real_t>
@@ -108,32 +113,28 @@ int main(int argc, char** argv) {
     vector<u64> m_values = {64};
     vector<u64> nreps_values = {1ULL << 24};
 
-    try {
-        test_parser::ParsedArgs args = test_parser::parse(argc, argv);
-        if (args.help_requested()) {
-            printUsage(argv[0]);
-            return 0;
-        }
-
-        for (const std::string& opt : args.option_order) {
-            if (opt != "--id" && opt != "--check" && opt != "--n" &&
-                opt != "--m" && opt != "--nreps" &&
-                opt != "--help" && opt != "-h") {
-                throw test_parser::ParseError("Unknown argument: " + opt);
-            }
-        }
-
-        test_parser::validate_equal_list_lengths(args, {{"--n"}, {"--m"}, {"--nreps"}});
-
-        fma_mv_id = (u32) args.u64_value("--id", fma_mv_id);
-        check_correctness = args.bool_value("--check", check_correctness);
-        nreps_values = args.u64_list("--nreps", nreps_values, test_parser::ValueMode::log2);
-
-        n_values = args.u64_list("--n", n_values, test_parser::ValueMode::direct);
-        m_values = args.u64_list("--m", m_values, test_parser::ValueMode::direct);
-    } catch (const test_parser::ParseError& err) {
-        return test_parser::usage_error(err, argv[0], printUsage);
+    test_parser::ParsedArgs args = test_parser::parse(argc, argv);
+    if (args.help_requested()) {
+        printUsage(argv[0]);
+        return 0;
     }
+    for (const std::string& opt : args.option_order) {
+        if (not_in(opt, valid_options, n_valid_options)) {
+            return test_parser::usage_error(
+                test_parser::ParseError("Unknown argument: " + opt),
+                argv[0], printUsage
+            );
+        }
+    }
+
+    test_parser::validate_equal_list_lengths(args, {{"--n"}, {"--m"}, {"--nreps"}});
+
+    fma_mv_id = (u32) args.u64_value("--id", fma_mv_id);
+    check_correctness = args.bool_value("--check", check_correctness);
+    nreps_values = args.u64_list("--nreps", nreps_values, test_parser::ValueMode::log2);
+
+    n_values = args.u64_list("--n", n_values, test_parser::ValueMode::direct);
+    m_values = args.u64_list("--m", m_values, test_parser::ValueMode::direct);
 
     const u32 max_id = (u32) (sizeof(fma_mv_names) / sizeof(fma_mv_names[0]));
     if (fma_mv_id >= max_id) {

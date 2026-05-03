@@ -1,179 +1,174 @@
 #include <chrono>
+#include <vector>
 #include <iostream>
 #include <linalg.h>
+#include <cstring>
 #include <utils.h>
+#include <parser.hpp>
+#include <test_utils.hpp>
 
 using namespace std;
 
-using fma_mm_f32_kernel = void (*)(f32*, f32*, f32*, f32*, u64, u64, u64);
-using fma_mm_f64_kernel = void (*)(f64*, f64*, f64*, f64*, u64, u64, u64);
-
-struct KernelInfo {
-    const char* name;
-    fma_mm_f32_kernel kernel_f32;
-    fma_mm_f64_kernel kernel_f64;
-    u32 TH;
-    u32 n_div;
-    u32 m_div;
-    bool is_f64;
+const char* fma_mm_names[] = {
+    "s_fma_mm_nt_16x4_th16",
+    "s_fma_mm_nt_8x8_th8",
+    "d_fma_mm_nt_8x4_th8"
 };
 
-KernelInfo kernels[] = {
-    {"NT 8x8 (TH=8, f32)",   s_fma_mm_nt_8x8_th8, nullptr, 8, 8, 8, false},
-    {"NT 16x4 (TH=16, f32)", s_fma_mm_nt_16x4_th16, nullptr, 16, 16, 4, false},
-#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
-    {"NT 8x4 (TH=8, f64)",   nullptr, d_fma_mm_nt_8x4_th8, 8, 8, 8, true},
-#endif
-};
-const int NUM_KERNELS = sizeof(kernels) / sizeof(kernels[0]);
+const u32 NUM_KERNELS = sizeof(fma_mm_names) / sizeof(fma_mm_names[0]);
+
+u32 TH_id(u32 kernel_id) {
+    return kernel_id == 0 ? 16 : 8;
+}
+
+bool is_f64_id(u32 kernel_id) {
+    return kernel_id == 2;
+}
+
+template <typename real_t>
+void run_benchmark_and_test(u64 n, u64 m, u64 k, u32 TH, u32 nreps, u32 fma_mm_id,
+                            bool check_correctness, void* kernel_ptr, void* baseline_ptr)
+{
+    using kernel_t = void (*)(real_t*, real_t*, real_t*, real_t*, u64, u64, u64);
+    using baseline_t = void (*)(real_t*, real_t*, real_t*, real_t*, u64, u64, u64, u64);
+    kernel_t kernel = (kernel_t) kernel_ptr;
+    baseline_t baseline = (baseline_t) baseline_ptr;
+
+    u32 nelems = 3*n*m + n*k + m*k;
+    u32 elem_size = sizeof(real_t);
+    mempool pool;
+    mempool_init(&pool, nelems * elem_size + 5 * 64, 1);
+
+    real_t* dst = (real_t*) mempool_alloc_64B_aligned(&pool, n * m * sizeof(real_t));
+    real_t* C = (real_t*) mempool_alloc_64B_aligned(&pool, n * m * sizeof(real_t));
+    real_t* A = (real_t*) mempool_alloc_64B_aligned(&pool, n * k * sizeof(real_t));
+    real_t* B = (real_t*) mempool_alloc_64B_aligned(&pool, m * k * sizeof(real_t));
+    real_t* cmp = (real_t*) mempool_alloc_64B_aligned(&pool, m * n * sizeof(real_t));
+    for (u32 i=0; i<n*m; ++i) C[i] = (real_t) rand() / (n*m);
+    for (u32 i=0; i<n*k; ++i) A[i] = (real_t) rand() / (n*k);
+    for (u32 i=0; i<m*k; ++i) B[i] = (real_t) rand() / (m*k);
+    memset(dst, 0, n*m*sizeof(real_t));
+    memset(cmp, 0, n*m*sizeof(real_t));
+
+    if (check_correctness) {
+        std::cout << "Checking correctness ... ";
+        
+        kernel(dst, C, A, B, n, m, k);
+        baseline(cmp, C, A, B, n, m, k, TH);
+
+        i32 mismatch_idx;
+        if ((mismatch_idx = equal_within_tol<real_t>(cmp, dst, n * m)) >= 0) {
+            std::cerr << "\nCorrectness check failed for " << fma_mm_names[fma_mm_id] << "\n";
+            std::cerr << "First mismatch at index " << mismatch_idx << "\n";
+            std::cerr << "got " << dst[mismatch_idx] << " expected " << cmp[mismatch_idx] << "\n";
+            exit(1);
+        } else std::cout << "OK!\n";
+
+    } else std::cout << "Skipping correctness check.\n";
+
+    auto start = chrono::high_resolution_clock::now();
+    for (u64 r = 0; r < nreps; r++) kernel(dst, C, A, B, n, m, k);
+    auto end = chrono::high_resolution_clock::now();
+
+    f64 avg_time_us = chrono::duration<f64, std::micro>(end - start).count() / nreps;
+    u64 nfmas = 1ULL * n * m * k;
+    std::cout << "Average time: " << avg_time_us << " us\n";
+    std::cout << "Estimated Gfma/s: " << (nfmas / 1e3) / avg_time_us << "\n";
+
+    mempool_free(&pool);
+    std::cout << "\n";
+}
 
 void printUsage(const char* progName) {
     std::cout << "Usage: " << progName << " [options]\n"
               << "Options:\n"
               << "  --id <uint>     Set kernel ID (0-" << (NUM_KERNELS - 1) << ")\n"
               << "  --check <0/1>   Enable correctness check (0=off, 1=on)\n"
-              << "  --n <uint>      (log2 of) number of rows of C\n"
-              << "  --m <uint>      (log2 of) number of columns of C\n"
-              << "  --k <uint>      (log2 of) inner dimension\n"
-              << "  --N, --M, --K   Direct dimension values (not log2)\n"
+              << "  --n <uint>      number of rows of C\n"
+              << "  --m <uint>      number of columns of C\n"
+              << "  --k <uint>      inner dimension\n"
               << "  --nreps <uint>  (log2 of) number of repetitions for timing\n"
               << "  --help          Show this message\n"
               << "\nKernel IDs:\n";
     for (int i = 0; i < NUM_KERNELS; i++) {
-        std::cout << "  " << i << ": " << kernels[i].name
-                  << " (TH=" << kernels[i].TH
-                  << ", n%" << kernels[i].n_div
-                  << "=0, m%" << kernels[i].m_div << "=0)\n";
+        std::cout << "  " << i << ": " << fma_mm_names[i] << "\n";
     }
 }
 
-i32 main(i32 argc, char** argv) {
-    u32 n = 32;
-    u32 m = 32;
-    u32 k = 32;
-    u64 nreps = 1 << 20;
-    u32 fma_mm_id = 0;
-    bool check_correctenss = true;
+const std::string valid_options[] = {
+    "--id", "--n", "--m", "--k", 
+    "--nreps", "--check", "--help"
+};
+const u32 n_valid_options = sizeof(valid_options) / sizeof(valid_options[0]);
 
-    for (int i = 1; i < argc; ++i) {
-        std::string arg = argv[i];
-        if (arg == "--help") {
-            printUsage(argv[0]);
-            return 0;
-        }
-        else if (arg == "--id" && i + 1 < argc) fma_mm_id = std::stoi(argv[++i]);
-        else if (arg == "--check" && i + 1 < argc) check_correctenss = std::stoi(argv[++i]) != 0;
-        else if (arg == "--n" && i + 1 < argc) n = 1 << std::stoi(argv[++i]);
-        else if (arg == "--m" && i + 1 < argc) m = 1 << std::stoi(argv[++i]);
-        else if (arg == "--k" && i + 1 < argc) k = 1 << std::stoi(argv[++i]);
-        else if (arg == "--N" && i + 1 < argc) n = std::stoi(argv[++i]);
-        else if (arg == "--M" && i + 1 < argc) m = std::stoi(argv[++i]);
-        else if (arg == "--K" && i + 1 < argc) k = std::stoi(argv[++i]);
-        else if (arg == "--nreps" && i + 1 < argc) nreps = ((u64) 1) << ((u64) std::stoi(argv[++i]));
-        else {
-            std::cerr << "Unknown argument: " << arg << "\n";
-            printUsage(argv[0]);
-            return 1;
+i32 main(i32 argc, char** argv) {
+    vector<u64> n_values = {32};
+    vector<u64> m_values = {32};
+    vector<u64> k_values = {32};
+    vector<u64> nreps_values = {1 << 22};
+    u32 fma_mm_id = 0;
+    bool check_correctness = true;
+    
+    test_parser::ParsedArgs args = test_parser::parse(argc, argv);
+    if (args.help_requested()) {
+        printUsage(argv[0]);
+        return 0;
+    }
+    for (const std::string& opt : args.option_order) {
+        if (not_in(opt, valid_options, n_valid_options)) {
+            return test_parser::usage_error(
+                test_parser::ParseError("Unknown argument: " + opt),
+                argv[0],
+                printUsage
+            );
         }
     }
+
+    test_parser::validate_equal_list_lengths(args, {{"--n"}, {"--m"}, {"--k"}, {"--nreps"}});
+
+    fma_mm_id = args.u64_value("--id", fma_mm_id);
+    check_correctness = args.bool_value("--check", check_correctness);
+    n_values = args.u64_list("--n", n_values);
+    m_values = args.u64_list("--m", m_values);
+    k_values = args.u64_list("--k", k_values);
+    nreps_values = args.u64_list("--nreps", nreps_values, test_parser::ValueMode::log2);
 
     if (fma_mm_id >= NUM_KERNELS) {
-        std::cerr << "Unknown kernel ID: " << fma_mm_id << "\n";
-        return 1;
+        std::cerr << "Unknown id: " << fma_mm_id << "\n";
+        exit(1);
+    } 
+
+    bool is_f64 = is_f64_id(fma_mm_id);
+    u32 TH = TH_id(fma_mm_id);
+    void* kernel = nullptr;
+    void* baseline = nullptr;
+    void (*runner)(u64, u64, u64, u32, u32, u32, bool, void*, void*) = is_f64 ? 
+        run_benchmark_and_test<f64> : run_benchmark_and_test<f32>;
+    switch (fma_mm_id) {
+        case 0:
+            kernel = (void*) s_fma_mm_nt_16x4_th16;
+            baseline = (void*) s_fma_mm_nt_baseline;
+            break;
+        case 1:
+            kernel = (void*) s_fma_mm_nt_8x8_th8;
+            baseline = (void*) s_fma_mm_nt_baseline;
+            break;
+        case 2:
+            kernel = (void*) d_fma_mm_nt_8x4_th8;
+            baseline = (void*) d_fma_mm_nt_baseline;
+            break;
     }
 
-    KernelInfo& info = kernels[fma_mm_id];
+    for (u32 run = 0; run < n_values.size(); ++run) {
+        u64 n = n_values[run];
+        u64 m = m_values[run];
+        u64 k = k_values[run];
+        u64 nreps = nreps_values[run];
 
-    if (n % info.n_div != 0 || m % info.m_div != 0 || k % info.TH != 0) {
-        std::cerr << "Error: Invalid dimensions for kernel " << info.name << "\n";
-        std::cerr << "  n=" << n << " must be divisible by " << info.n_div << "\n";
-        std::cerr << "  m=" << m << " must be divisible by " << info.m_div << "\n";
-        std::cerr << "  k=" << k << " must be divisible by " << info.TH << "\n";
-        return 1;
-    }
+        std::cout << "Running benchmark on " << fma_mm_names[fma_mm_id] << "\n";
+        std::cout << "n = " << n << ", m = " << m << ", k = " << k << ", nreps = " << nreps <<"\n";
 
-    std::cout << "Running benchmark: " << info.name << " (TH=" << info.TH << ")\n";
-    std::cout << "n = " << n << ", m = " << m << ", k = " << k << ", nreps = " << nreps << "\n";
-
-    u64 nelems = 3ULL * n * m + 1ULL * n * k + 1ULL * k * m;
-    u64 elem_size = info.is_f64 ? sizeof(f64) : sizeof(f32);
-
-    mempool pool;
-    mempool_init(&pool, nelems * elem_size + 1024, 1);
-
-    if (!info.is_f64) {
-        f32* dst = (f32*) mempool_alloc_64B_aligned(&pool, n * m * sizeof(f32));
-        f32* C = (f32*) mempool_alloc_64B_aligned(&pool, n * m * sizeof(f32));
-        f32* A = (f32*) mempool_alloc_64B_aligned(&pool, n * k * sizeof(f32));
-        f32* B = (f32*) mempool_alloc_64B_aligned(&pool, m * k * sizeof(f32));
-        for (u64 i = 0; i < nelems; i++) ((f32*) pool.data)[i] = (f32) i / nelems;
-
-        if (check_correctenss) {
-            f32* C_cmp = (f32*) mempool_alloc_64B_aligned(&pool, n * m * sizeof(f32));
-            for (u64 i = 0; i < n * m; i++) {
-                C_cmp[i] = 0.0f;
-                dst[i] = 0.0f;
-            }
-
-            std::cout << "Checking correctness ... ";
-            info.kernel_f32(dst, C, A, B, n, m, k);
-            s_fma_mm_nt_baseline(C_cmp, C, A, B, n, m, k, info.TH);
-            i32 mismatch_idx;
-            if ((mismatch_idx = equal_within_tol(C_cmp, dst, n * m)) >= 0) {
-                std::cerr << "\nCorrectness check failed for " << info.name << "\n";
-                std::cerr << "First mismatch at index " << mismatch_idx << "\n";
-                std::cerr << "got " << dst[mismatch_idx] << " expected " << C_cmp[mismatch_idx] << "\n";
-                return 1;
-            }
-            std::cout << "OK!\n";
-        }
-        else std::cout << "Skipping correctness check.\n";
-
-        auto start = chrono::high_resolution_clock::now();
-        for (u64 r = 0; r < nreps; r++) info.kernel_f32(C, C, A, B, n, m, k);
-        auto end = chrono::high_resolution_clock::now();
-
-        f64 avg_time_ns = chrono::duration<f64, std::nano>(end - start).count() / nreps;
-        u64 nfmas = 1ULL * n * m * k;
-        std::cout << "Average time: " << avg_time_ns / 1e3 << " us\n";
-        std::cout << "Estimated Gfma/s: " << nfmas / avg_time_ns << "\n";
-    }
-    else {
-        f64* dst = (f64*) mempool_alloc_64B_aligned(&pool, n * m * sizeof(f64));
-        f64* C = (f64*) mempool_alloc_64B_aligned(&pool, n * m * sizeof(f64));
-        f64* A = (f64*) mempool_alloc_64B_aligned(&pool, n * k * sizeof(f64));
-        f64* B = (f64*) mempool_alloc_64B_aligned(&pool, m * k * sizeof(f64));
-        for (u64 i = 0; i < nelems; i++) ((f64*) pool.data)[i] = (f64) i / nelems;
-
-        if (check_correctenss) {
-            f64* C_cmp = (f64*) mempool_alloc_64B_aligned(&pool, n * m * sizeof(f64));
-            for (u64 i = 0; i < n * m; i++) {
-                C_cmp[i] = 0.0;
-                dst[i] = 0.0;
-            }
-
-            std::cout << "Checking correctness ... ";
-            info.kernel_f64(dst, C, A, B, n, m, k);
-            d_fma_mm_nt_baseline(C_cmp, C, A, B, n, m, k, info.TH);
-            i32 mismatch_idx;
-            if ((mismatch_idx = equal_within_tol_d(C_cmp, dst, n * m)) >= 0) {
-                std::cerr << "\nCorrectness check failed for " << info.name << "\n";
-                std::cerr << "First mismatch at index " << mismatch_idx << "\n";
-                std::cerr << "got " << dst[mismatch_idx] << " expected " << C_cmp[mismatch_idx] << "\n";
-                return 1;
-            }
-            std::cout << "OK!\n";
-        }
-        else std::cout << "Skipping correctness check.\n";
-
-        auto start = chrono::high_resolution_clock::now();
-        for (u64 r = 0; r < nreps; r++) info.kernel_f64(C, C, A, B, n, m, k);
-        auto end = chrono::high_resolution_clock::now();
-
-        f64 avg_time_ns = chrono::duration<f64, std::nano>(end - start).count() / nreps;
-        u64 nfmas = 1ULL * n * m * k;
-        std::cout << "Average time: " << avg_time_ns / 1e3 << " us\n";
-        std::cout << "Estimated Gfma/s: " << nfmas / avg_time_ns << "\n";
+        runner(n, m, k, TH, nreps, fma_mm_id, check_correctness, kernel, baseline);
     }
 
     return 0;

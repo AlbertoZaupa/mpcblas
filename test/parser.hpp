@@ -59,7 +59,8 @@ struct ParsedArgs {
     int int_value(const std::string& opt, int fallback, ValueMode mode = ValueMode::direct) const {
         u64 value = u64_value(opt, static_cast<u64>(fallback), mode);
         if (value > static_cast<u64>(std::numeric_limits<int>::max())) {
-            throw ParseError(opt + " value does not fit in int");
+            std::cerr << opt + " value does not fit in int" << "\n";
+            exit(1);
         }
         return static_cast<int>(value);
     }
@@ -75,7 +76,8 @@ struct ParsedArgs {
         if (value == "1" || value == "true" || value == "yes" || value == "on") return true;
         if (value == "0" || value == "false" || value == "no" || value == "off") return false;
 
-        throw ParseError(opt + " expects a boolean value (0/1, true/false)");
+        std::cerr << opt + " expects a boolean value (0/1, true/false)\n";
+        exit(1);
     }
 
     std::vector<u64> u64_list(const std::string& opt,
@@ -94,7 +96,8 @@ struct ParsedArgs {
                                     const std::string& direct_opt,
                                     std::vector<u64> fallback = {}) const {
         if (has(log_opt) && has(direct_opt)) {
-            throw ParseError(log_opt + " and " + direct_opt + " cannot both be specified");
+            std::cerr << log_opt + " and " + direct_opt + " cannot both be specified\n";
+            exit(1);
         }
         if (has(direct_opt)) return u64_list(direct_opt, std::move(fallback), ValueMode::direct);
         return u64_list(log_opt, std::move(fallback), ValueMode::log2);
@@ -102,26 +105,35 @@ struct ParsedArgs {
 
 private:
     static void require_scalar(const std::string& opt, const std::vector<std::string>& xs) {
-        if (xs.size() > 1) throw ParseError(opt + " expects a single value");
+        if (xs.size() > 1) {
+            std::cerr << opt + " expects a single value\n";
+            exit(1);
+        }
     }
 
     static u64 parse_u64(const std::string& text, const std::string& opt, ValueMode mode) {
         if (text.empty() || text[0] == '-') {
-            throw ParseError(opt + " expects an unsigned integer");
+            std::cerr << opt + " expects an unsigned integer\n";
+            exit(1);
         }
 
         char* end = nullptr;
         unsigned long long parsed = std::strtoull(text.c_str(), &end, 10);
         if (end == text.c_str() || *end != '\0') {
-            throw ParseError(opt + " expects an unsigned integer, got '" + text + "'");
+            std::cerr << opt + " expects an unsigned integer, got '" + text + "'\n";
+            exit(1);
         }
         if (parsed > std::numeric_limits<u64>::max()) {
-            throw ParseError(opt + " value is too large");
+            std::cerr << opt + " value is too large\n";
+            exit(1);
         }
 
         u64 value = static_cast<u64>(parsed);
         if (mode == ValueMode::direct) return value;
-        if (value >= 64) throw ParseError(opt + " log2 value must be smaller than 64");
+        if (value >= 64) {
+            std::cerr << opt + " log2 value must be smaller than 64\n";
+            exit(1);
+        } 
         return 1ULL << value;
     }
 };
@@ -136,7 +148,10 @@ inline std::vector<std::string> split_value_token(const std::string& token) {
     while (begin <= token.size()) {
         std::size_t end = token.find(',', begin);
         std::string item = token.substr(begin, end == std::string::npos ? end : end - begin);
-        if (item.empty()) throw ParseError("empty list element in '" + token + "'");
+        if (item.empty()) {
+            std::cerr << "empty list element in '" + token + "'\n";    
+            exit(1);
+        }
         out.push_back(item);
         if (end == std::string::npos) break;
         begin = end + 1;
@@ -151,7 +166,8 @@ inline ParsedArgs parse(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         std::string opt = argv[i];
         if (!is_option(opt) && opt != "-h") {
-            throw ParseError("unexpected positional argument '" + opt + "'");
+            std::cerr << "unexpected positional argument '" + opt + "'\n";
+            exit(1);
         }
 
         if (opt == "--help" || opt == "-h") {
@@ -161,7 +177,8 @@ inline ParsedArgs parse(int argc, char** argv) {
         }
 
         if (i + 1 >= argc || is_option(argv[i + 1])) {
-            throw ParseError(opt + " requires a value argument");
+            std::cerr << opt + " requires a value argument\n";
+            exit(1);
         }
 
         std::vector<std::string>& dst = parsed.values[opt];
@@ -181,7 +198,7 @@ inline std::size_t list_count(const ParsedArgs& args, const std::vector<std::str
     for (const std::string& opt : opts) {
         if (!args.has(opt)) continue;
         if (count != 0) {
-            throw ParseError("conflicting aliases specified for " + opts.front());
+            std::cerr << "conflicting aliases specified for " + opts.front() << "\n";
         }
         count = args.raw_list(opt).size();
     }
@@ -201,9 +218,10 @@ inline void validate_equal_list_lengths(const ParsedArgs& args,
             expected = count;
             expected_name = group.front();
         } else if (count != expected) {
-            throw ParseError(group.front() + " has " + std::to_string(count) +
+            std::cerr << group.front() + " has " + std::to_string(count) +
                              " value(s), but " + expected_name + " has " +
-                             std::to_string(expected));
+                             std::to_string(expected) << "\n";
+            exit(1);
         }
     }
 }
