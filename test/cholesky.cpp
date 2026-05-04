@@ -74,22 +74,19 @@ void run_benchmark_and_test(u64 n, u32 nreps, u32 id, u32 TH, bool check_correct
     memcpy(P_copy, P, n * n * sizeof(real_t));
 
     if (check_correctness) {
-        std::cout << "Checking correctness ... ";
-        
         kernel(L, P, n);
         baseline(L_ref, P_copy, n, TH);
         mask_out_upper_triangular_part<real_t>(L, n, TH);
 
         i32 mismatch_idx;
         if ((mismatch_idx = equal_within_tol<real_t>(L_ref, L, n * n)) >= 0) {
-            std::cerr << "FAILED!\n";
+            std::cerr << "Correctness check failed!\n";
             u64 row, col;
             linear_tiled_idx_to_row_major(TH, n, (u64)mismatch_idx, &row, &col);
             std::cerr << "First mismatch at row = " << row << " col = " << col << "\n";
             std::cerr << "got " << L[mismatch_idx] << " expected " << L_ref[mismatch_idx] << "\n";
             exit(1);
         }
-        std::cout << "OK!\n";
     }
 
     auto start = chrono::high_resolution_clock::now();
@@ -100,7 +97,7 @@ void run_benchmark_and_test(u64 n, u32 nreps, u32 id, u32 TH, bool check_correct
     f64 avg_time_ns = total_ns / nreps;
     f64 ops = (f64)n * n * n / 3.0;
 
-    std::cout << "Average time: " << avg_time_ns / 1e3 << " us\n";
+    std::cout << "Average time: " << avg_time_ns / 1e3 << " us,     ";
     std::cout << "Estimated GFLOPS / s: " << ops / avg_time_ns << "\n";
     
     mempool_free(&pool);
@@ -167,9 +164,12 @@ int main(int argc, char** argv) {
     void (*runner)(u64, u32, u32, u32, bool, void*, void*, void*, void*) = is_f64 ?
         run_benchmark_and_test<f64> : run_benchmark_and_test<f32>;
 
+    std::cout << "Running benchmark on " << cholesky_names[id] << "\n";
     for (u32 run = 0; run < n_values.size(); ++run) {
         u32 n = n_values[run];
         u32 nreps = nreps_values[run];
+        
+        std::cout << "n = " << n << ", nreps = " << nreps << "\n";
         runner(n, nreps, id, TH, check_correctness, kernel, baseline, mat_I, fma_mm_nt);
     }
 

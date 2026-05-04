@@ -79,26 +79,52 @@ void d_fma_mv_t_baseline(f64* dst, f64* y, f64* A, f64* x, u64 rows, u64 cols, u
     }
 }
 
+static u64 tiled_numel(u64 rows, u64 cols, u64 TH) {
+    return ((rows + TH - 1) / TH) * TH * cols;
+}
+
 // dst = C + A @ B.T
 // A, B, C tiled with configurable tile height
 void s_fma_mm_nt_baseline(f32* dst, f32* C, f32* A, f32* B, u64 n, u64 m, u64 k, u64 TH) {
-    for (u64 i = 0; i < n * m; i++) dst[i] = C[i];
-    for (u64 i=0; i<n; i+= TH)
-        for (u64 j=0; j<m; j+=TH)
-            for (u64 l=0; l<k; l++)
-                for (u64 iB=0; iB<TH; iB++)
-                    for (u64 iA=0; iA<TH; iA++) 
-                        dst[i*m + j*TH + iB*TH + iA] += A[i*k + l*TH + iA] * B[j*k + l*TH + iB];
+    u64 C_elems = tiled_numel(n, m, TH);
+    for (u64 i = 0; i < C_elems; i++) dst[i] = C[i];
+    for (u64 i = 0; i < n; i++) {
+        for (u64 j = 0; j < m; j++) {
+            u64 dst_idx = to_tiled_idx(TH, m, i, j);
+            f32 acc = C[dst_idx];
+            for (u64 l = 0; l < k; l++) {
+                acc += A[to_tiled_idx(TH, k, i, l)] * B[to_tiled_idx(TH, k, j, l)];
+            }
+            dst[dst_idx] = acc;
+        }
+    }
 }
 
 void d_fma_mm_nt_baseline(f64* dst, f64* C, f64* A, f64* B, u64 n, u64 m, u64 k, u64 TH) {
-    for (u64 i = 0; i < n * m; i++) dst[i] = C[i];
-    for (u64 i=0; i<n; i+=TH)
-        for (u64 j=0; j<m; j+=TH)
-            for (u64 l=0; l<k; l++)
-                for (u64 iB=0; iB<TH; iB++)
-                    for (u64 iA=0; iA<TH; iA++)
-                        dst[i*m + j*TH + iB*TH + iA] += A[i*k + l*TH + iA] * B[j*k + l*TH + iB];
+    u64 C_elems = tiled_numel(n, m, TH);
+    for (u64 i = 0; i < C_elems; i++) dst[i] = C[i];
+    for (u64 i = 0; i < n; i++) {
+        for (u64 j = 0; j < m; j++) {
+            u64 dst_idx = to_tiled_idx(TH, m, i, j);
+            f64 acc = C[dst_idx];
+            for (u64 l = 0; l < k; l++) {
+                acc += A[to_tiled_idx(TH, k, i, l)] * B[to_tiled_idx(TH, k, j, l)];
+            }
+            dst[dst_idx] = acc;
+        }
+    }
+}
+
+void s_fma_mm_nt_edge_th16_c(f32* dst, f32* C, f32* A, f32* B, u64 n, u64 m, u64 k) {
+    s_fma_mm_nt_baseline(dst, C, A, B, n, m, k, 16);
+}
+
+void s_fma_mm_nt_edge_th8_c(f32* dst, f32* C, f32* A, f32* B, u64 n, u64 m, u64 k) {
+    s_fma_mm_nt_baseline(dst, C, A, B, n, m, k, 8);
+}
+
+void d_fma_mm_nt_edge_th8_c(f64* dst, f64* C, f64* A, f64* B, u64 n, u64 m, u64 k) {
+    d_fma_mm_nt_baseline(dst, C, A, B, n, m, k, 8);
 }
 
 // dst = B - A @ A'

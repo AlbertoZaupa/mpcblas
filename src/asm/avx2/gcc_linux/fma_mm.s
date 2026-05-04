@@ -3,6 +3,28 @@
     .type s_fma_mm_nt_8x8_th8, @function
 
 s_fma_mm_nt_8x8_th8:
+    testq %r8, %r8
+    je .L_s8_avx_ret
+    testq %r9, %r9
+    je .L_s8_avx_ret
+    movq 8(%rsp), %rax
+    testq %rax, %rax
+    je .L_s8_avx_fallback
+    movq %r8, %r10
+    orq %r9, %r10
+    testq $7, %r10
+    jne .L_s8_avx_fallback
+    testq $3, %rax
+    jne .L_s8_avx_fallback
+    jmp s_fma_mm_nt_8x8_th8_core
+
+.L_s8_avx_ret:
+    ret
+
+.L_s8_avx_fallback:
+    jmp s_fma_mm_nt_edge_th8_c
+
+s_fma_mm_nt_8x8_th8_core:
     # rdi = dst
     # rsi = C (additive input)
     # rdx = A
@@ -191,6 +213,28 @@ s_fma_mm_nt_8x8_th8:
     .type s_fma_mm_nt_16x4_th16, @function
 
 s_fma_mm_nt_16x4_th16:
+    testq %r8, %r8
+    je .L_s16_avx_ret
+    testq %r9, %r9
+    je .L_s16_avx_ret
+    movq 8(%rsp), %rax
+    testq %rax, %rax
+    je .L_s16_avx_fallback
+    movq %r8, %r10
+    orq %r9, %r10
+    testq $15, %r10
+    jne .L_s16_avx_fallback
+    testq $3, %rax
+    jne .L_s16_avx_fallback
+    jmp s_fma_mm_nt_16x4_th16_core
+
+.L_s16_avx_ret:
+    ret
+
+.L_s16_avx_fallback:
+    jmp s_fma_mm_nt_edge_th16_c
+
+s_fma_mm_nt_16x4_th16_core:
     # New ABI:
     # rdi = dst, rsi = C, rdx = A, rcx = B, r8 = n, r9 = m, [rsp+8] = k
     # No pre-copy: accumulators are loaded from C and stored to dst.
@@ -672,6 +716,28 @@ s_fma_mm_nt_16x4_th16:
     .type d_fma_mm_nt_8x4_th8, @function
 
 d_fma_mm_nt_8x4_th8:
+    testq %r8, %r8
+    je .L_d8_avx_ret
+    testq %r9, %r9
+    je .L_d8_avx_ret
+    movq 8(%rsp), %rax
+    testq %rax, %rax
+    je .L_d8_avx_fallback
+    movq %r8, %r10
+    orq %r9, %r10
+    testq $7, %r10
+    jne .L_d8_avx_fallback
+    testq $3, %rax
+    jne .L_d8_avx_fallback
+    jmp d_fma_mm_nt_8x4_th8_core
+
+.L_d8_avx_ret:
+    ret
+
+.L_d8_avx_fallback:
+    jmp d_fma_mm_nt_edge_th8_c
+
+d_fma_mm_nt_8x4_th8_core:
     # rdi = dst
     # rsi = C (additive input)
     # rdx = A

@@ -25,6 +25,21 @@ bool is_f64_id(u32 kernel_id) {
     return kernel_id == 2;
 }
 
+static u64 tiled_numel(u64 rows, u64 cols, u64 TH) {
+    return ((rows + TH - 1) / TH) * TH * cols;
+}
+
+template <typename real_t>
+i32 equal_tiled_logical(real_t* expected, real_t* got, u64 n, u64 m, u64 TH) {
+    for (u64 i = 0; i < n; ++i) {
+        for (u64 j = 0; j < m; ++j) {
+            u64 idx = to_tiled_idx(TH, m, i, j);
+            if (myabs<real_t>(expected[idx] - got[idx]) > TOL) return (i32) idx;
+        }
+    }
+    return -1;
+}
+
 template <typename real_t>
 void run_benchmark_and_test(u64 n, u64 m, u64 k, u32 TH, u32 nreps, u32 fma_mm_id,
                             bool check_correctness, void* kernel_ptr, void* baseline_ptr)
@@ -34,37 +49,38 @@ void run_benchmark_and_test(u64 n, u64 m, u64 k, u32 TH, u32 nreps, u32 fma_mm_i
     kernel_t kernel = (kernel_t) kernel_ptr;
     baseline_t baseline = (baseline_t) baseline_ptr;
 
-    u32 nelems = 3*n*m + n*k + m*k;
+    u64 C_elems = tiled_numel(n, m, TH);
+    u64 A_elems = tiled_numel(n, k, TH);
+    u64 B_elems = tiled_numel(m, k, TH);
+    u64 nelems = 3*C_elems + A_elems + B_elems;
     u32 elem_size = sizeof(real_t);
     mempool pool;
     mempool_init(&pool, nelems * elem_size + 5 * 64, 1);
 
-    real_t* dst = (real_t*) mempool_alloc_64B_aligned(&pool, n * m * sizeof(real_t));
-    real_t* C = (real_t*) mempool_alloc_64B_aligned(&pool, n * m * sizeof(real_t));
-    real_t* A = (real_t*) mempool_alloc_64B_aligned(&pool, n * k * sizeof(real_t));
-    real_t* B = (real_t*) mempool_alloc_64B_aligned(&pool, m * k * sizeof(real_t));
-    real_t* cmp = (real_t*) mempool_alloc_64B_aligned(&pool, m * n * sizeof(real_t));
-    for (u32 i=0; i<n*m; ++i) C[i] = (real_t) rand() / (n*m);
-    for (u32 i=0; i<n*k; ++i) A[i] = (real_t) rand() / (n*k);
-    for (u32 i=0; i<m*k; ++i) B[i] = (real_t) rand() / (m*k);
-    memset(dst, 0, n*m*sizeof(real_t));
-    memset(cmp, 0, n*m*sizeof(real_t));
+    real_t* dst = (real_t*) mempool_alloc_64B_aligned(&pool, C_elems * sizeof(real_t));
+    real_t* C = (real_t*) mempool_alloc_64B_aligned(&pool, C_elems * sizeof(real_t));
+    real_t* A = (real_t*) mempool_alloc_64B_aligned(&pool, A_elems * sizeof(real_t));
+    real_t* B = (real_t*) mempool_alloc_64B_aligned(&pool, B_elems * sizeof(real_t));
+    real_t* cmp = (real_t*) mempool_alloc_64B_aligned(&pool, C_elems * sizeof(real_t));
+    for (u64 i=0; i<C_elems; ++i) C[i] = (real_t) rand() / (C_elems ? C_elems : 1);
+    for (u64 i=0; i<A_elems; ++i) A[i] = (real_t) rand() / (A_elems ? A_elems : 1);
+    for (u64 i=0; i<B_elems; ++i) B[i] = (real_t) rand() / (B_elems ? B_elems : 1);
+    memset(dst, 0, C_elems*sizeof(real_t));
+    memset(cmp, 0, C_elems*sizeof(real_t));
 
     if (check_correctness) {
-        std::cout << "Checking correctness ... ";
-        
         kernel(dst, C, A, B, n, m, k);
         baseline(cmp, C, A, B, n, m, k, TH);
 
         i32 mismatch_idx;
-        if ((mismatch_idx = equal_within_tol<real_t>(cmp, dst, n * m)) >= 0) {
+        if ((mismatch_idx = equal_tiled_logical<real_t>(cmp, dst, n, m, TH)) >= 0) {
             std::cerr << "\nCorrectness check failed for " << fma_mm_names[fma_mm_id] << "\n";
             std::cerr << "First mismatch at index " << mismatch_idx << "\n";
             std::cerr << "got " << dst[mismatch_idx] << " expected " << cmp[mismatch_idx] << "\n";
             exit(1);
-        } else std::cout << "OK!\n";
+        }
 
-    } else std::cout << "Skipping correctness check.\n";
+    }
 
     auto start = chrono::high_resolution_clock::now();
     for (u64 r = 0; r < nreps; r++) kernel(dst, C, A, B, n, m, k);
@@ -72,7 +88,7 @@ void run_benchmark_and_test(u64 n, u64 m, u64 k, u32 TH, u32 nreps, u32 fma_mm_i
 
     f64 avg_time_us = chrono::duration<f64, std::micro>(end - start).count() / nreps;
     u64 nfmas = 1ULL * n * m * k;
-    std::cout << "Average time: " << avg_time_us << " us\n";
+    std::cout << "Average time: " << avg_time_us << " us,   ";
     std::cout << "Estimated Gfma/s: " << (nfmas / 1e3) / avg_time_us << "\n";
 
     mempool_free(&pool);
@@ -159,15 +175,14 @@ i32 main(i32 argc, char** argv) {
             break;
     }
 
+    std::cout << "Running benchmark on " << fma_mm_names[fma_mm_id] << "\n";
     for (u32 run = 0; run < n_values.size(); ++run) {
         u64 n = n_values[run];
         u64 m = m_values[run];
         u64 k = k_values[run];
         u64 nreps = nreps_values[run];
 
-        std::cout << "Running benchmark on " << fma_mm_names[fma_mm_id] << "\n";
         std::cout << "n = " << n << ", m = " << m << ", k = " << k << ", nreps = " << nreps <<"\n";
-
         runner(n, m, k, TH, nreps, fma_mm_id, check_correctness, kernel, baseline);
     }
 

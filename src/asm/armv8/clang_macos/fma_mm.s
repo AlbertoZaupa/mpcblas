@@ -19,6 +19,107 @@
 // ============================================================================
     .p2align 2
 _s_fma_mm_nt_16x4_th16:
+    cbz x4, L_s16_public_ret
+    cbz x5, L_s16_public_ret
+    cbz x6, L_s16_hybrid
+    tst x4, #15
+    b.ne L_s16_hybrid
+    tst x5, #15
+    b.ne L_s16_hybrid
+    b _s_fma_mm_nt_16x4_th16_core
+
+L_s16_public_ret:
+    ret
+
+L_s16_hybrid:
+    stp x19, x20, [sp, #-96]!
+    stp x21, x22, [sp, #16]
+    stp x23, x24, [sp, #32]
+    stp x25, x26, [sp, #48]
+    stp x27, x28, [sp, #64]
+    stp x29, x30, [sp, #80]
+
+    mov x19, x0              // dst row-tile pointer
+    mov x20, x1              // C row-tile pointer
+    mov x21, x2              // A row-tile pointer
+    mov x22, x3              // B base pointer
+    mov x23, x4              // rows remaining
+    mov x24, x5              // m
+    mov x25, x6              // k
+    and x26, x5, #0xfffffffffffffff0  // full_m = floor(m / 16) * 16
+    lsl x27, x5, #6          // C/dst row-tile stride = m * 16 * sizeof(f32)
+    lsl x28, x6, #6          // A/B row-tile stride = k * 16 * sizeof(f32)
+
+L_s16_h_row:
+    cmp x23, #16
+    b.lo L_s16_h_tail_row
+
+    cbz x25, L_s16_h_full_row_edge_all
+    cbz x26, L_s16_h_full_row_edge_all
+
+    mov x0, x19
+    mov x1, x20
+    mov x2, x21
+    mov x3, x22
+    mov x4, #16
+    mov x5, x26
+    mov x6, x25
+    bl _s_fma_mm_nt_16x4_th16_core
+
+    cmp x26, x24
+    b.eq L_s16_h_row_done
+
+    lsl x7, x26, #6
+    add x0, x19, x7
+    add x1, x20, x7
+    mul x7, x26, x25
+    lsl x7, x7, #2
+    add x3, x22, x7
+    mov x2, x21
+    mov x4, #16
+    sub x5, x24, x26
+    mov x6, x25
+    bl L_s_fma_mm_nt_edge_th16
+    b L_s16_h_row_done
+
+L_s16_h_full_row_edge_all:
+    mov x0, x19
+    mov x1, x20
+    mov x2, x21
+    mov x3, x22
+    mov x4, #16
+    mov x5, x24
+    mov x6, x25
+    bl L_s_fma_mm_nt_edge_th16
+
+L_s16_h_row_done:
+    add x19, x19, x27
+    add x20, x20, x27
+    add x21, x21, x28
+    subs x23, x23, #16
+    b.hi L_s16_h_row
+    b L_s16_h_done
+
+L_s16_h_tail_row:
+    mov x0, x19
+    mov x1, x20
+    mov x2, x21
+    mov x3, x22
+    mov x4, x23
+    mov x5, x24
+    mov x6, x25
+    bl L_s_fma_mm_nt_edge_th16
+
+L_s16_h_done:
+    ldp x29, x30, [sp, #80]
+    ldp x27, x28, [sp, #64]
+    ldp x25, x26, [sp, #48]
+    ldp x23, x24, [sp, #32]
+    ldp x21, x22, [sp, #16]
+    ldp x19, x20, [sp], #96
+    ret
+
+_s_fma_mm_nt_16x4_th16_core:
     stp x19, x20, [sp, #-16]!
     mov x19, x1
     mov x1, x2
@@ -279,6 +380,397 @@ L_Kloop_s3:
 
     ldp x19, x20, [sp], #16
     ret
+
+
+// Vector cleanup for one TH=8 f64 row tile.  Computes the physical tile height
+// and relies on the padded row storage for partial row tiles.
+// x0=dst row tile, x1=C row tile, x2=A row tile, x3=B row tile base,
+// x4=valid rows in A/C/dst tile, x5=logical B/C columns, x6=k.
+L_d_fma_mm_nt_edge_th8:
+    cbz x4, L_d_edge8_ret
+    cbz x5, L_d_edge8_ret
+
+    mov x7, x5               // columns remaining
+    mov x8, x3               // current B tile
+    mov x9, x0               // current dst column-tile
+    mov x10, x1              // current C column-tile
+
+L_d_edge8_coltile:
+    mov x11, #8
+    cmp x7, #8
+    csel x11, x7, x11, lo    // columns in this B tile
+    mov x12, xzr             // column within current tile
+
+L_d_edge8_col:
+    cmp x12, x11
+    b.hs L_d_edge8_next_coltile
+
+    lsl x13, x12, #6         // column stride = 8 * sizeof(f64)
+    add x14, x10, x13        // C column pointer
+    add x15, x9, x13         // dst column pointer
+    add x16, x8, x12, lsl #3 // B row pointer at k=0
+
+    ldp q0, q1, [x14]
+    ldp q2, q3, [x14, #32]
+    cbz x6, L_d_edge8_store
+
+    mov x0, x2               // A column pointer at k=0
+    mov x1, x16              // B row pointer at k=0
+    mov x3, x6               // k counter
+
+L_d_edge8_k:
+    ldp q4, q5, [x0]
+    ldp q6, q7, [x0, #32]
+    ldr d16, [x1]
+    fmla v0.2d, v4.2d, v16.d[0]
+    fmla v1.2d, v5.2d, v16.d[0]
+    fmla v2.2d, v6.2d, v16.d[0]
+    fmla v3.2d, v7.2d, v16.d[0]
+    add x0, x0, #64
+    add x1, x1, #64
+    subs x3, x3, #1
+    b.ne L_d_edge8_k
+
+L_d_edge8_store:
+    stp q0, q1, [x15]
+    stp q2, q3, [x15, #32]
+    add x12, x12, #1
+    b L_d_edge8_col
+
+L_d_edge8_next_coltile:
+    sub x7, x7, x11
+    cbz x7, L_d_edge8_ret
+    add x9, x9, #512
+    add x10, x10, #512
+    lsl x12, x6, #6
+    add x8, x8, x12
+    b L_d_edge8_coltile
+
+L_d_edge8_ret:
+    ret
+
+
+// Vector cleanup for one TH=16 f32 row tile.  Computes the physical tile height
+// and relies on the padded row storage for partial row tiles.
+// x0=dst row tile, x1=C row tile, x2=A row tile, x3=B row tile base,
+// x4=valid rows in A/C/dst tile, x5=logical B/C columns, x6=k.
+L_s_fma_mm_nt_edge_th16:
+    cbz x4, L_s_edge16_ret
+    cbz x5, L_s_edge16_ret
+    cmp x4, #4
+    b.ls L_s_edge16_rows4
+    cmp x4, #8
+    b.ls L_s_edge16_rows8
+
+    mov x7, x5               // columns remaining
+    mov x8, x3               // current B tile
+    mov x9, x0               // current dst column-tile
+    mov x10, x1              // current C column-tile
+
+L_s_edge16_coltile:
+    mov x11, #16
+    cmp x7, #16
+    csel x11, x7, x11, lo    // columns in this B tile
+    mov x17, x11             // preserve tile column count
+    mov x12, xzr             // column within current tile
+
+L_s_edge16_4col:
+    cmp x11, #4
+    b.lo L_s_edge16_1col
+
+    lsl x13, x12, #6         // column stride = 16 * sizeof(f32)
+    add x14, x10, x13        // C column pointer
+    add x15, x9, x13         // dst column pointer
+    add x16, x8, x12, lsl #2 // B row pointer at k=0
+
+    ldp q0, q1, [x14]
+    ldp q2, q3, [x14, #32]
+    ldp q4, q5, [x14, #64]
+    ldp q6, q7, [x14, #96]
+    ldp q16, q17, [x14, #128]
+    ldp q18, q19, [x14, #160]
+    ldp q20, q21, [x14, #192]
+    ldp q22, q23, [x14, #224]
+    cbz x6, L_s_edge16_store4
+
+    mov x0, x2               // A column pointer at k=0
+    mov x1, x16              // B row pointer at k=0
+    mov x3, x6               // k counter
+
+L_s_edge16_k4:
+    ldp q24, q25, [x0]
+    ldp q26, q27, [x0, #32]
+    ldr q28, [x1]
+    fmla v0.4s, v24.4s, v28.s[0]
+    fmla v1.4s, v25.4s, v28.s[0]
+    fmla v2.4s, v26.4s, v28.s[0]
+    fmla v3.4s, v27.4s, v28.s[0]
+    fmla v4.4s, v24.4s, v28.s[1]
+    fmla v5.4s, v25.4s, v28.s[1]
+    fmla v6.4s, v26.4s, v28.s[1]
+    fmla v7.4s, v27.4s, v28.s[1]
+    fmla v16.4s, v24.4s, v28.s[2]
+    fmla v17.4s, v25.4s, v28.s[2]
+    fmla v18.4s, v26.4s, v28.s[2]
+    fmla v19.4s, v27.4s, v28.s[2]
+    fmla v20.4s, v24.4s, v28.s[3]
+    fmla v21.4s, v25.4s, v28.s[3]
+    fmla v22.4s, v26.4s, v28.s[3]
+    fmla v23.4s, v27.4s, v28.s[3]
+    add x0, x0, #64
+    add x1, x1, #64
+    subs x3, x3, #1
+    b.ne L_s_edge16_k4
+
+L_s_edge16_store4:
+    stp q0, q1, [x15]
+    stp q2, q3, [x15, #32]
+    stp q4, q5, [x15, #64]
+    stp q6, q7, [x15, #96]
+    stp q16, q17, [x15, #128]
+    stp q18, q19, [x15, #160]
+    stp q20, q21, [x15, #192]
+    stp q22, q23, [x15, #224]
+    add x12, x12, #4
+    sub x11, x11, #4
+    b L_s_edge16_4col
+
+L_s_edge16_1col:
+    cbz x11, L_s_edge16_next_coltile
+
+    lsl x13, x12, #6
+    add x14, x10, x13
+    add x15, x9, x13
+    add x16, x8, x12, lsl #2
+
+    ldp q0, q1, [x14]
+    ldp q2, q3, [x14, #32]
+    cbz x6, L_s_edge16_store1
+
+    mov x0, x2
+    mov x1, x16
+    mov x3, x6
+
+L_s_edge16_k1:
+    ldp q4, q5, [x0]
+    ldp q6, q7, [x0, #32]
+    ldr s16, [x1]
+    fmla v0.4s, v4.4s, v16.s[0]
+    fmla v1.4s, v5.4s, v16.s[0]
+    fmla v2.4s, v6.4s, v16.s[0]
+    fmla v3.4s, v7.4s, v16.s[0]
+    add x0, x0, #64
+    add x1, x1, #64
+    subs x3, x3, #1
+    b.ne L_s_edge16_k1
+
+L_s_edge16_store1:
+    stp q0, q1, [x15]
+    stp q2, q3, [x15, #32]
+    add x12, x12, #1
+    subs x11, x11, #1
+    b.ne L_s_edge16_1col
+
+L_s_edge16_next_coltile:
+    sub x7, x7, x17
+    cbz x7, L_s_edge16_ret
+    add x9, x9, #1024
+    add x10, x10, #1024
+    lsl x12, x6, #6
+    add x8, x8, x12
+    b L_s_edge16_coltile
+
+L_s_edge16_ret:
+    ret
+
+L_s_edge16_rows4:
+    mov x7, x5
+    mov x8, x3
+    mov x9, x0
+    mov x10, x1
+
+L_s_edge16_r4_coltile:
+    mov x11, #16
+    cmp x7, #16
+    csel x11, x7, x11, lo
+    mov x17, x11
+    mov x12, xzr
+
+L_s_edge16_r4_4col:
+    cmp x11, #4
+    b.lo L_s_edge16_r4_1col
+
+    lsl x13, x12, #6
+    add x14, x10, x13
+    add x15, x9, x13
+    add x16, x8, x12, lsl #2
+
+    ldr q0, [x14]
+    ldr q1, [x14, #64]
+    ldr q2, [x14, #128]
+    ldr q3, [x14, #192]
+    cbz x6, L_s_edge16_r4_store4
+
+    mov x0, x2
+    mov x1, x16
+    mov x3, x6
+
+L_s_edge16_r4_k4:
+    ldr q24, [x0]
+    ldr q28, [x1]
+    fmla v0.4s, v24.4s, v28.s[0]
+    fmla v1.4s, v24.4s, v28.s[1]
+    fmla v2.4s, v24.4s, v28.s[2]
+    fmla v3.4s, v24.4s, v28.s[3]
+    add x0, x0, #64
+    add x1, x1, #64
+    subs x3, x3, #1
+    b.ne L_s_edge16_r4_k4
+
+L_s_edge16_r4_store4:
+    str q0, [x15]
+    str q1, [x15, #64]
+    str q2, [x15, #128]
+    str q3, [x15, #192]
+    add x12, x12, #4
+    sub x11, x11, #4
+    b L_s_edge16_r4_4col
+
+L_s_edge16_r4_1col:
+    cbz x11, L_s_edge16_r4_next_coltile
+
+    lsl x13, x12, #6
+    add x14, x10, x13
+    add x15, x9, x13
+    add x16, x8, x12, lsl #2
+
+    ldr q0, [x14]
+    cbz x6, L_s_edge16_r4_store1
+
+    mov x0, x2
+    mov x1, x16
+    mov x3, x6
+
+L_s_edge16_r4_k1:
+    ldr q24, [x0]
+    ldr s16, [x1]
+    fmla v0.4s, v24.4s, v16.s[0]
+    add x0, x0, #64
+    add x1, x1, #64
+    subs x3, x3, #1
+    b.ne L_s_edge16_r4_k1
+
+L_s_edge16_r4_store1:
+    str q0, [x15]
+    add x12, x12, #1
+    subs x11, x11, #1
+    b.ne L_s_edge16_r4_1col
+
+L_s_edge16_r4_next_coltile:
+    sub x7, x7, x17
+    cbz x7, L_s_edge16_ret
+    add x9, x9, #1024
+    add x10, x10, #1024
+    lsl x12, x6, #6
+    add x8, x8, x12
+    b L_s_edge16_r4_coltile
+
+L_s_edge16_rows8:
+    mov x7, x5
+    mov x8, x3
+    mov x9, x0
+    mov x10, x1
+
+L_s_edge16_r8_coltile:
+    mov x11, #16
+    cmp x7, #16
+    csel x11, x7, x11, lo
+    mov x17, x11
+    mov x12, xzr
+
+L_s_edge16_r8_4col:
+    cmp x11, #4
+    b.lo L_s_edge16_r8_1col
+
+    lsl x13, x12, #6
+    add x14, x10, x13
+    add x15, x9, x13
+    add x16, x8, x12, lsl #2
+
+    ldp q0, q1, [x14]
+    ldp q2, q3, [x14, #64]
+    ldp q4, q5, [x14, #128]
+    ldp q6, q7, [x14, #192]
+    cbz x6, L_s_edge16_r8_store4
+
+    mov x0, x2
+    mov x1, x16
+    mov x3, x6
+
+L_s_edge16_r8_k4:
+    ldp q24, q25, [x0]
+    ldr q28, [x1]
+    fmla v0.4s, v24.4s, v28.s[0]
+    fmla v1.4s, v25.4s, v28.s[0]
+    fmla v2.4s, v24.4s, v28.s[1]
+    fmla v3.4s, v25.4s, v28.s[1]
+    fmla v4.4s, v24.4s, v28.s[2]
+    fmla v5.4s, v25.4s, v28.s[2]
+    fmla v6.4s, v24.4s, v28.s[3]
+    fmla v7.4s, v25.4s, v28.s[3]
+    add x0, x0, #64
+    add x1, x1, #64
+    subs x3, x3, #1
+    b.ne L_s_edge16_r8_k4
+
+L_s_edge16_r8_store4:
+    stp q0, q1, [x15]
+    stp q2, q3, [x15, #64]
+    stp q4, q5, [x15, #128]
+    stp q6, q7, [x15, #192]
+    add x12, x12, #4
+    sub x11, x11, #4
+    b L_s_edge16_r8_4col
+
+L_s_edge16_r8_1col:
+    cbz x11, L_s_edge16_r8_next_coltile
+
+    lsl x13, x12, #6
+    add x14, x10, x13
+    add x15, x9, x13
+    add x16, x8, x12, lsl #2
+
+    ldp q0, q1, [x14]
+    cbz x6, L_s_edge16_r8_store1
+
+    mov x0, x2
+    mov x1, x16
+    mov x3, x6
+
+L_s_edge16_r8_k1:
+    ldp q24, q25, [x0]
+    ldr s16, [x1]
+    fmla v0.4s, v24.4s, v16.s[0]
+    fmla v1.4s, v25.4s, v16.s[0]
+    add x0, x0, #64
+    add x1, x1, #64
+    subs x3, x3, #1
+    b.ne L_s_edge16_r8_k1
+
+L_s_edge16_r8_store1:
+    stp q0, q1, [x15]
+    add x12, x12, #1
+    subs x11, x11, #1
+    b.ne L_s_edge16_r8_1col
+
+L_s_edge16_r8_next_coltile:
+    sub x7, x7, x17
+    cbz x7, L_s_edge16_ret
+    add x9, x9, #1024
+    add x10, x10, #1024
+    lsl x12, x6, #6
+    add x8, x8, x12
+    b L_s_edge16_r8_coltile
 
 
 // ============================================================================
@@ -744,6 +1236,136 @@ L_rank16_end:
 // x0=C, x1=A, x2=B, x3=n, x4=m, x5=k
 // ============================================================================
 _s_fma_mm_nt_8x8_th8:
+    cbz x4, L_s8_public_ret
+    cbz x5, L_s8_public_ret
+    cbz x6, L_s8_hybrid
+    tst x4, #7
+    b.ne L_s8_hybrid
+    tst x5, #7
+    b.ne L_s8_hybrid
+    b _s_fma_mm_nt_8x8_th8_core
+
+L_s8_public_ret:
+    ret
+
+L_s8_hybrid:
+    stp x19, x20, [sp, #-96]!
+    stp x21, x22, [sp, #16]
+    stp x23, x24, [sp, #32]
+    stp x25, x26, [sp, #48]
+    stp x27, x28, [sp, #64]
+    stp x29, x30, [sp, #80]
+
+    mov x19, x0              // dst row-tile pointer
+    mov x20, x1              // C row-tile pointer
+    mov x21, x2              // A row-tile pointer
+    mov x22, x3              // B base pointer
+    mov x23, x4              // rows remaining
+    mov x24, x5              // m
+    mov x25, x6              // k
+    and x26, x5, #0xfffffffffffffff8  // full_m = floor(m / 8) * 8
+    lsl x27, x5, #5          // C/dst row-tile stride = m * 8 * sizeof(f32)
+    lsl x28, x6, #5          // A/B row-tile stride = k * 8 * sizeof(f32)
+
+L_s8_h_row:
+    cmp x23, #8
+    b.lo L_s8_h_tail_row
+
+    cbz x25, L_s8_h_full_row_edge_all
+    cbz x26, L_s8_h_full_row_edge_all
+
+    mov x0, x19
+    mov x1, x20
+    mov x2, x21
+    mov x3, x22
+    mov x4, #8
+    mov x5, x26
+    mov x6, x25
+    bl _s_fma_mm_nt_8x8_th8_core
+
+    cmp x26, x24
+    b.eq L_s8_h_row_done
+
+    lsl x7, x26, #5
+    add x0, x19, x7
+    add x1, x20, x7
+    mul x7, x26, x25
+    lsl x7, x7, #2
+    add x3, x22, x7
+    mov x2, x21
+    mov x4, #8
+    sub x5, x24, x26
+    mov x6, x25
+    bl L_s_fma_mm_nt_edge_th8
+    b L_s8_h_row_done
+
+L_s8_h_full_row_edge_all:
+    mov x0, x19
+    mov x1, x20
+    mov x2, x21
+    mov x3, x22
+    mov x4, #8
+    mov x5, x24
+    mov x6, x25
+    bl L_s_fma_mm_nt_edge_th8
+
+L_s8_h_row_done:
+    add x19, x19, x27
+    add x20, x20, x27
+    add x21, x21, x28
+    subs x23, x23, #8
+    b.hi L_s8_h_row
+    b L_s8_h_done
+
+L_s8_h_tail_row:
+    cbz x25, L_s8_h_tail_row_edge_all
+    cbz x26, L_s8_h_tail_row_edge_all
+
+    mov x0, x19
+    mov x1, x20
+    mov x2, x21
+    mov x3, x22
+    mov x4, #8
+    mov x5, x26
+    mov x6, x25
+    bl _s_fma_mm_nt_8x8_th8_core
+
+    cmp x26, x24
+    b.eq L_s8_h_done
+
+    lsl x7, x26, #5
+    add x0, x19, x7
+    add x1, x20, x7
+    mul x7, x26, x25
+    lsl x7, x7, #2
+    add x3, x22, x7
+    mov x2, x21
+    mov x4, x23
+    sub x5, x24, x26
+    mov x6, x25
+    bl L_s_fma_mm_nt_edge_th8
+    b L_s8_h_done
+
+L_s8_h_tail_row_edge_all:
+    mov x0, x19
+    mov x1, x20
+    mov x2, x21
+    mov x3, x22
+    mov x4, x23
+    mov x5, x24
+    mov x6, x25
+    bl L_s_fma_mm_nt_edge_th8
+
+L_s8_h_done:
+    ldp x29, x30, [sp, #80]
+    ldp x27, x28, [sp, #64]
+    ldp x25, x26, [sp, #48]
+    ldp x23, x24, [sp, #32]
+    ldp x21, x22, [sp, #16]
+    ldp x19, x20, [sp], #96
+    ret
+
+_s_fma_mm_nt_8x8_th8_core:
     stp x19, x20, [sp, #-16]!
     mov x19, x1
     mov x1, x2
@@ -751,6 +1373,8 @@ _s_fma_mm_nt_8x8_th8:
     mov x3, x4
     mov x4, x5
     mov x5, x6
+    and x15, x5, #3          // k tail after the 4-way unrolled loop
+    and x13, x5, #0xfffffffffffffffc
     mul x6, x3, x4      
     lsl x6, x6, #2      
     add x6, x0, x6           // x6 = C_end
@@ -760,6 +1384,7 @@ _s_fma_mm_nt_8x8_th8:
     add x7, x2, x7           // x7 = B_end
 
     lsl x5, x5, #2           // x5 = k * 4 
+    lsl x13, x13, #2         // x13 = floor(k / 4) * 4 * sizeof(f32)
     lsl x9, x5, #3           // x9 = k * 32 
 
 L_RowloopA:
@@ -777,6 +1402,7 @@ L_RowloopB:
 
     mov x11, x1
     mov x12, xzr
+    cbz x13, L_Ktail_start
 
 L_Kloop_unrolled_4:
     ldp q24, q25, [x11]
@@ -862,8 +1488,40 @@ L_Kloop_unrolled_4:
     add x10, x10, #128  
     add x11, x11, #128  
     add x12, x12, #16   
-    cmp x12, x5         
+    cmp x12, x13
     b.ne L_Kloop_unrolled_4
+
+L_Ktail_start:
+    mov x14, x15
+    cbz x14, L_Kloop_done
+
+L_Ktail:
+    ldp q24, q25, [x11]
+    ldp q26, q27, [x10]
+
+    fmla v0.4s, v24.4s, v26.s[0]
+    fmla v1.4s, v25.4s, v26.s[0]
+    fmla v2.4s, v24.4s, v26.s[1]
+    fmla v3.4s, v25.4s, v26.s[1]
+    fmla v4.4s, v24.4s, v26.s[2]
+    fmla v5.4s, v25.4s, v26.s[2]
+    fmla v6.4s, v24.4s, v26.s[3]
+    fmla v7.4s, v25.4s, v26.s[3]
+    fmla v16.4s, v24.4s, v27.s[0]
+    fmla v17.4s, v25.4s, v27.s[0]
+    fmla v18.4s, v24.4s, v27.s[1]
+    fmla v19.4s, v25.4s, v27.s[1]
+    fmla v20.4s, v24.4s, v27.s[2]
+    fmla v21.4s, v25.4s, v27.s[2]
+    fmla v22.4s, v24.4s, v27.s[3]
+    fmla v23.4s, v25.4s, v27.s[3]
+
+    add x10, x10, #32
+    add x11, x11, #32
+    subs x14, x14, #1
+    b.ne L_Ktail
+
+L_Kloop_done:
 
     stp q0, q1, [x0]
     stp q2, q3, [x0, #32]
@@ -887,6 +1545,69 @@ L_Kloop_unrolled_4:
     ret
 
 
+// Vector cleanup for one TH=8 f32 row tile.  Computes the physical tile height
+// and relies on the padded row storage for partial row tiles.
+// x0=dst row tile, x1=C row tile, x2=A row tile, x3=B row tile base,
+// x4=valid rows in A/C/dst tile, x5=logical B/C columns, x6=k.
+L_s_fma_mm_nt_edge_th8:
+    cbz x4, L_s_edge8_ret
+    cbz x5, L_s_edge8_ret
+
+    mov x7, x5               // columns remaining
+    mov x8, x3               // current B tile
+    mov x9, x0               // current dst column-tile
+    mov x10, x1              // current C column-tile
+
+L_s_edge8_coltile:
+    mov x11, #8
+    cmp x7, #8
+    csel x11, x7, x11, lo    // columns in this B tile
+    mov x12, xzr             // column within current tile
+
+L_s_edge8_col:
+    cmp x12, x11
+    b.hs L_s_edge8_next_coltile
+
+    lsl x13, x12, #5         // column stride = 8 * sizeof(f32)
+    add x14, x10, x13        // C column pointer
+    add x15, x9, x13         // dst column pointer
+    add x16, x8, x12, lsl #2 // B row pointer at k=0
+
+    ldp q0, q1, [x14]
+    cbz x6, L_s_edge8_store
+
+    mov x0, x2               // A column pointer at k=0
+    mov x1, x16              // B row pointer at k=0
+    mov x3, x6               // k counter
+
+L_s_edge8_k:
+    ldp q4, q5, [x0]
+    ldr s16, [x1]
+    fmla v0.4s, v4.4s, v16.s[0]
+    fmla v1.4s, v5.4s, v16.s[0]
+    add x0, x0, #32
+    add x1, x1, #32
+    subs x3, x3, #1
+    b.ne L_s_edge8_k
+
+L_s_edge8_store:
+    stp q0, q1, [x15]
+    add x12, x12, #1
+    b L_s_edge8_col
+
+L_s_edge8_next_coltile:
+    sub x7, x7, x11
+    cbz x7, L_s_edge8_ret
+    add x9, x9, #256
+    add x10, x10, #256
+    lsl x12, x6, #5
+    add x8, x8, x12
+    b L_s_edge8_coltile
+
+L_s_edge8_ret:
+    ret
+
+
 // ============================================================================
 // _d_fma_mm_nt_8x4_th8
 // dst = C + A * B'   (TH=8, f64)
@@ -894,6 +1615,136 @@ L_Kloop_unrolled_4:
 // ============================================================================
     .p2align 2
 _d_fma_mm_nt_8x4_th8:
+    cbz x4, L_d8_public_ret
+    cbz x5, L_d8_public_ret
+    cbz x6, L_d8_hybrid
+    tst x4, #7
+    b.ne L_d8_hybrid
+    tst x5, #7
+    b.ne L_d8_hybrid
+    b _d_fma_mm_nt_8x4_th8_core
+
+L_d8_public_ret:
+    ret
+
+L_d8_hybrid:
+    stp x19, x20, [sp, #-96]!
+    stp x21, x22, [sp, #16]
+    stp x23, x24, [sp, #32]
+    stp x25, x26, [sp, #48]
+    stp x27, x28, [sp, #64]
+    stp x29, x30, [sp, #80]
+
+    mov x19, x0              // dst row-tile pointer
+    mov x20, x1              // C row-tile pointer
+    mov x21, x2              // A row-tile pointer
+    mov x22, x3              // B base pointer
+    mov x23, x4              // rows remaining
+    mov x24, x5              // m
+    mov x25, x6              // k
+    and x26, x5, #0xfffffffffffffff8  // full_m = floor(m / 8) * 8
+    lsl x27, x5, #6          // C/dst row-tile stride = m * 8 * sizeof(f64)
+    lsl x28, x6, #6          // A/B row-tile stride = k * 8 * sizeof(f64)
+
+L_d8_h_row:
+    cmp x23, #8
+    b.lo L_d8_h_tail_row
+
+    cbz x25, L_d8_h_full_row_edge_all
+    cbz x26, L_d8_h_full_row_edge_all
+
+    mov x0, x19
+    mov x1, x20
+    mov x2, x21
+    mov x3, x22
+    mov x4, #8
+    mov x5, x26
+    mov x6, x25
+    bl _d_fma_mm_nt_8x4_th8_core
+
+    cmp x26, x24
+    b.eq L_d8_h_row_done
+
+    lsl x7, x26, #6
+    add x0, x19, x7
+    add x1, x20, x7
+    mul x7, x26, x25
+    lsl x7, x7, #3
+    add x3, x22, x7
+    mov x2, x21
+    mov x4, #8
+    sub x5, x24, x26
+    mov x6, x25
+    bl L_d_fma_mm_nt_edge_th8
+    b L_d8_h_row_done
+
+L_d8_h_full_row_edge_all:
+    mov x0, x19
+    mov x1, x20
+    mov x2, x21
+    mov x3, x22
+    mov x4, #8
+    mov x5, x24
+    mov x6, x25
+    bl L_d_fma_mm_nt_edge_th8
+
+L_d8_h_row_done:
+    add x19, x19, x27
+    add x20, x20, x27
+    add x21, x21, x28
+    subs x23, x23, #8
+    b.hi L_d8_h_row
+    b L_d8_h_done
+
+L_d8_h_tail_row:
+    cbz x25, L_d8_h_tail_row_edge_all
+    cbz x26, L_d8_h_tail_row_edge_all
+
+    mov x0, x19
+    mov x1, x20
+    mov x2, x21
+    mov x3, x22
+    mov x4, #8
+    mov x5, x26
+    mov x6, x25
+    bl _d_fma_mm_nt_8x4_th8_core
+
+    cmp x26, x24
+    b.eq L_d8_h_done
+
+    lsl x7, x26, #6
+    add x0, x19, x7
+    add x1, x20, x7
+    mul x7, x26, x25
+    lsl x7, x7, #3
+    add x3, x22, x7
+    mov x2, x21
+    mov x4, x23
+    sub x5, x24, x26
+    mov x6, x25
+    bl L_d_fma_mm_nt_edge_th8
+    b L_d8_h_done
+
+L_d8_h_tail_row_edge_all:
+    mov x0, x19
+    mov x1, x20
+    mov x2, x21
+    mov x3, x22
+    mov x4, x23
+    mov x5, x24
+    mov x6, x25
+    bl L_d_fma_mm_nt_edge_th8
+
+L_d8_h_done:
+    ldp x29, x30, [sp, #80]
+    ldp x27, x28, [sp, #64]
+    ldp x25, x26, [sp, #48]
+    ldp x23, x24, [sp, #32]
+    ldp x21, x22, [sp, #16]
+    ldp x19, x20, [sp], #96
+    ret
+
+_d_fma_mm_nt_8x4_th8_core:
     stp x19, x20, [sp, #-16]!
     mov x19, x1
     mov x1, x2

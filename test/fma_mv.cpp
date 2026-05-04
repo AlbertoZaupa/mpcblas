@@ -76,7 +76,6 @@ void run_benchmark_and_test(u32 n, u32 m, u32 nreps, bool transpose, u32 fma_mv_
         memcpy(y_cmp, y, max_dim * sizeof(real_t));
         memset(dst_cmp, 0, max_dim * sizeof(real_t));
 
-        std::cout << "Checking correctness ... ";
         ((kernel_t) kernel)(dst, y, A, x, n, m);
         ((baseline_t) baseline)(dst_cmp, y_cmp, A, x, n, m, TH);
 
@@ -88,9 +87,6 @@ void run_benchmark_and_test(u32 n, u32 m, u32 nreps, bool transpose, u32 fma_mv_
                         << " expected " << dst_cmp[mismatch_idx] << "\n";
             exit(1);
         }
-        std::cout << "OK!\n";
-    } else {
-        std::cout << "Skipping correctness check.\n";
     }
 
     auto start = chrono::high_resolution_clock::now();
@@ -99,7 +95,7 @@ void run_benchmark_and_test(u32 n, u32 m, u32 nreps, bool transpose, u32 fma_mv_
 
     f64 avg_time_ns = chrono::duration<f64, std::nano>(end - start).count() / nreps;
     u64 nfmas = n * m;
-    std::cout << "Average time: " << avg_time_ns / 1e3 << " us\n";
+    std::cout << "Average time: " << avg_time_ns / 1e3 << " us,     ";
     std::cout << "Estimated Gfma/s of " << fma_mv_names[fma_mv_id] << ": " << nfmas / avg_time_ns << "\n";
 
     mempool_free(&pool);
@@ -168,14 +164,13 @@ int main(int argc, char** argv) {
             break;
     }
 
+    std::cout << "Running benchmark on " << fma_mv_names[fma_mv_id] << "\n";
     for (u64 run = 0; run < n_values.size(); ++run) {
         u64 n = n_values[run];
         u64 m = m_values[run];
         u64 nreps = nreps_values[run];
 
-        std::cout << "Running benchmark on " << fma_mv_names[fma_mv_id] << "\n";
         std::cout << "n = " << n << ", m = " << m << ", nreps = " << nreps << "\n";
-
         runner(n, m, nreps, transpose, fma_mv_id, TH, check_correctness, kernel, baseline);
     }
     
