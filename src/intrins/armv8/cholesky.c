@@ -2,6 +2,8 @@
 #include <arm_neon.h>
 #include <math.h>
 
+extern void s_trsm_right_lower_t_16x16_th16(f32* L_diag, f32* P_panel, f32* L_panel, u64 nb, u64 TS);
+
 static inline void masked_store4_f32(f32* dst, float32x4_t src, uint32x4_t mask) {
     float32x4_t prev = vld1q_f32(dst);
     vst1q_f32(dst, vbslq_f32(mask, src, prev));
@@ -637,5 +639,383 @@ void d_cholesky_blocked_8x8(f64* L, f64* P) {
         L[base + 5] = (1 >= c) ? a22[1][c] : 0.0;
         L[base + 6] = (2 >= c) ? a22[2][c] : 0.0;
         L[base + 7] = (3 >= c) ? a22[3][c] : 0.0;
+    }
+}
+
+static inline float32x4_t fmsq_n_f32(float32x4_t acc, float32x4_t x, f32 a) {
+    return vfmsq_f32(acc, x, vdupq_n_f32(a));
+}
+
+static inline float64x2_t fmsq_n_f64(float64x2_t acc, float64x2_t x, f64 a) {
+    return vfmsq_f64(acc, x, vdupq_n_f64(a));
+}
+
+static void s_solve_edge_panel_th16_r4(f32* L_diag, f32* P_edge, f32* L_edge) {
+    float32x4_t x[16];
+
+    for (u64 j = 0; j < 16; ++j) {
+        float32x4_t acc = vld1q_f32(P_edge + j * 16);
+        for (u64 k = 0; k < j; ++k) {
+            acc = fmsq_n_f32(acc, x[k], L_diag[k * 16 + j]);
+        }
+        x[j] = vmulq_n_f32(acc, L_diag[j * 16 + j]);
+        vst1q_f32(L_edge + j * 16, x[j]);
+    }
+}
+
+static void s_solve_edge_panel_th16_r8(f32* L_diag, f32* P_edge, f32* L_edge) {
+    float32x4_t x0[16];
+    float32x4_t x1[16];
+
+    for (u64 j = 0; j < 16; ++j) {
+        float32x4_t acc0 = vld1q_f32(P_edge + j * 16);
+        float32x4_t acc1 = vld1q_f32(P_edge + j * 16 + 4);
+        for (u64 k = 0; k < j; ++k) {
+            f32 diag = L_diag[k * 16 + j];
+            acc0 = fmsq_n_f32(acc0, x0[k], diag);
+            acc1 = fmsq_n_f32(acc1, x1[k], diag);
+        }
+        f32 inv_diag = L_diag[j * 16 + j];
+        x0[j] = vmulq_n_f32(acc0, inv_diag);
+        x1[j] = vmulq_n_f32(acc1, inv_diag);
+        vst1q_f32(L_edge + j * 16, x0[j]);
+        vst1q_f32(L_edge + j * 16 + 4, x1[j]);
+    }
+}
+
+static void s_solve_edge_panel_th16_r12(f32* L_diag, f32* P_edge, f32* L_edge) {
+    float32x4_t x0[16];
+    float32x4_t x1[16];
+    float32x4_t x2[16];
+
+    for (u64 j = 0; j < 16; ++j) {
+        float32x4_t acc0 = vld1q_f32(P_edge + j * 16);
+        float32x4_t acc1 = vld1q_f32(P_edge + j * 16 + 4);
+        float32x4_t acc2 = vld1q_f32(P_edge + j * 16 + 8);
+        for (u64 k = 0; k < j; ++k) {
+            f32 diag = L_diag[k * 16 + j];
+            acc0 = fmsq_n_f32(acc0, x0[k], diag);
+            acc1 = fmsq_n_f32(acc1, x1[k], diag);
+            acc2 = fmsq_n_f32(acc2, x2[k], diag);
+        }
+        f32 inv_diag = L_diag[j * 16 + j];
+        x0[j] = vmulq_n_f32(acc0, inv_diag);
+        x1[j] = vmulq_n_f32(acc1, inv_diag);
+        x2[j] = vmulq_n_f32(acc2, inv_diag);
+        vst1q_f32(L_edge + j * 16, x0[j]);
+        vst1q_f32(L_edge + j * 16 + 4, x1[j]);
+        vst1q_f32(L_edge + j * 16 + 8, x2[j]);
+    }
+}
+
+void s_cholesky_solve_edge_panel_th16(f32* L_diag, f32* P_edge, f32* L_edge, u64 edge_rows, u64 TS) {
+    if (edge_rows <= 4) {
+        s_solve_edge_panel_th16_r4(L_diag, P_edge, L_edge);
+    } else if (edge_rows <= 8) {
+        s_solve_edge_panel_th16_r8(L_diag, P_edge, L_edge);
+    } else if (edge_rows <= 12) {
+        s_solve_edge_panel_th16_r12(L_diag, P_edge, L_edge);
+    } else {
+        for (u64 c = 0; c < 16; ++c) {
+            for (u64 r = edge_rows; r < 16; ++r) {
+                P_edge[c * 16 + r] = 0.0f;
+            }
+        }
+        s_trsm_right_lower_t_16x16_th16(L_diag, P_edge, L_edge, 1, TS);
+    }
+}
+
+void s_cholesky_update_edge_trailing_th16(f32* L, f32* P, u64 n, u64 panel0, u64 trailing0, u64 edge0, u64 edge_rows) {
+    u64 tile_stride = 16 * n;
+    u64 edge_base = (edge0 >> 4) * tile_stride;
+    u64 col = trailing0;
+    u64 col_end = edge0 + edge_rows;
+
+    for (; col + 4 <= col_end; col += 4) {
+        u64 col_tile_base = (col >> 4) * tile_stride;
+        u64 col_rem = col & 15;
+        for (u64 r = 0; r < edge_rows; r += 4) {
+            float32x4_t acc0 = vld1q_f32(P + edge_base + (col + 0) * 16 + r);
+            float32x4_t acc1 = vld1q_f32(P + edge_base + (col + 1) * 16 + r);
+            float32x4_t acc2 = vld1q_f32(P + edge_base + (col + 2) * 16 + r);
+            float32x4_t acc3 = vld1q_f32(P + edge_base + (col + 3) * 16 + r);
+
+            for (u64 k = 0; k < 16; ++k) {
+                float32x4_t l_rows = vld1q_f32(L + edge_base + (panel0 + k) * 16 + r);
+                float32x4_t l_cols = vld1q_f32(L + col_tile_base + (panel0 + k) * 16 + col_rem);
+                acc0 = fmsq_n_f32(acc0, l_rows, vgetq_lane_f32(l_cols, 0));
+                acc1 = fmsq_n_f32(acc1, l_rows, vgetq_lane_f32(l_cols, 1));
+                acc2 = fmsq_n_f32(acc2, l_rows, vgetq_lane_f32(l_cols, 2));
+                acc3 = fmsq_n_f32(acc3, l_rows, vgetq_lane_f32(l_cols, 3));
+            }
+
+            vst1q_f32(P + edge_base + (col + 0) * 16 + r, acc0);
+            vst1q_f32(P + edge_base + (col + 1) * 16 + r, acc1);
+            vst1q_f32(P + edge_base + (col + 2) * 16 + r, acc2);
+            vst1q_f32(P + edge_base + (col + 3) * 16 + r, acc3);
+        }
+    }
+
+    for (; col < col_end; ++col) {
+        u64 col_panel_base = (col >> 4) * tile_stride + panel0 * 16 + (col & 15);
+        for (u64 r = 0; r < edge_rows; r += 4) {
+            float32x4_t acc = vld1q_f32(P + edge_base + col * 16 + r);
+            u64 row_panel_base = edge_base + panel0 * 16 + r;
+            for (u64 k = 0; k < 16; ++k) {
+                acc = fmsq_n_f32(acc, vld1q_f32(L + row_panel_base + k * 16), L[col_panel_base + k * 16]);
+            }
+            vst1q_f32(P + edge_base + col * 16 + r, acc);
+        }
+    }
+}
+
+static void s_solve_edge_panel_th8_r4(f32* L_diag, f32* P_edge, f32* L_edge) {
+    float32x4_t x[8];
+
+    for (u64 j = 0; j < 8; ++j) {
+        float32x4_t acc = vld1q_f32(P_edge + j * 8);
+        for (u64 k = 0; k < j; ++k) {
+            acc = fmsq_n_f32(acc, x[k], L_diag[k * 8 + j]);
+        }
+        x[j] = vmulq_n_f32(acc, L_diag[j * 8 + j]);
+        vst1q_f32(L_edge + j * 8, x[j]);
+    }
+}
+
+static void s_solve_edge_panel_th8_r8(f32* L_diag, f32* P_edge, f32* L_edge) {
+    float32x4_t x0[8];
+    float32x4_t x1[8];
+
+    for (u64 j = 0; j < 8; ++j) {
+        float32x4_t acc0 = vld1q_f32(P_edge + j * 8);
+        float32x4_t acc1 = vld1q_f32(P_edge + j * 8 + 4);
+        for (u64 k = 0; k < j; ++k) {
+            f32 diag = L_diag[k * 8 + j];
+            acc0 = fmsq_n_f32(acc0, x0[k], diag);
+            acc1 = fmsq_n_f32(acc1, x1[k], diag);
+        }
+        f32 inv_diag = L_diag[j * 8 + j];
+        x0[j] = vmulq_n_f32(acc0, inv_diag);
+        x1[j] = vmulq_n_f32(acc1, inv_diag);
+        vst1q_f32(L_edge + j * 8, x0[j]);
+        vst1q_f32(L_edge + j * 8 + 4, x1[j]);
+    }
+}
+
+void s_cholesky_solve_edge_panel_th8(f32* L_diag, f32* P_edge, f32* L_edge, u64 edge_rows) {
+    if (edge_rows <= 4) {
+        s_solve_edge_panel_th8_r4(L_diag, P_edge, L_edge);
+    } else {
+        s_solve_edge_panel_th8_r8(L_diag, P_edge, L_edge);
+    }
+}
+
+void s_cholesky_update_edge_trailing_th8(f32* L, f32* P, u64 n, u64 panel0, u64 trailing0, u64 edge0, u64 edge_rows) {
+    u64 tile_stride = 8 * n;
+    u64 edge_base = (edge0 >> 3) * tile_stride;
+    u64 col = trailing0;
+    u64 col_end = edge0 + edge_rows;
+    u64 row_end = (edge_rows + 3) & ~3ULL;
+
+    for (; col + 4 <= col_end; col += 4) {
+        u64 col_tile_base = (col >> 3) * tile_stride;
+        u64 col_rem = col & 7;
+        for (u64 r = 0; r < row_end; r += 4) {
+            float32x4_t acc0 = vld1q_f32(P + edge_base + (col + 0) * 8 + r);
+            float32x4_t acc1 = vld1q_f32(P + edge_base + (col + 1) * 8 + r);
+            float32x4_t acc2 = vld1q_f32(P + edge_base + (col + 2) * 8 + r);
+            float32x4_t acc3 = vld1q_f32(P + edge_base + (col + 3) * 8 + r);
+
+            for (u64 k = 0; k < 8; ++k) {
+                float32x4_t l_rows = vld1q_f32(L + edge_base + (panel0 + k) * 8 + r);
+                float32x4_t l_cols = vld1q_f32(L + col_tile_base + (panel0 + k) * 8 + col_rem);
+                acc0 = fmsq_n_f32(acc0, l_rows, vgetq_lane_f32(l_cols, 0));
+                acc1 = fmsq_n_f32(acc1, l_rows, vgetq_lane_f32(l_cols, 1));
+                acc2 = fmsq_n_f32(acc2, l_rows, vgetq_lane_f32(l_cols, 2));
+                acc3 = fmsq_n_f32(acc3, l_rows, vgetq_lane_f32(l_cols, 3));
+            }
+
+            vst1q_f32(P + edge_base + (col + 0) * 8 + r, acc0);
+            vst1q_f32(P + edge_base + (col + 1) * 8 + r, acc1);
+            vst1q_f32(P + edge_base + (col + 2) * 8 + r, acc2);
+            vst1q_f32(P + edge_base + (col + 3) * 8 + r, acc3);
+        }
+    }
+
+    for (; col < col_end; ++col) {
+        u64 col_panel_base = (col >> 3) * tile_stride + panel0 * 8 + (col & 7);
+        for (u64 r = 0; r < row_end; r += 4) {
+            float32x4_t acc = vld1q_f32(P + edge_base + col * 8 + r);
+            u64 row_panel_base = edge_base + panel0 * 8 + r;
+            for (u64 k = 0; k < 8; ++k) {
+                acc = fmsq_n_f32(acc, vld1q_f32(L + row_panel_base + k * 8), L[col_panel_base + k * 8]);
+            }
+            vst1q_f32(P + edge_base + col * 8 + r, acc);
+        }
+    }
+}
+
+static void d_solve_edge_panel_th8_r2(f64* L_diag, f64* P_edge, f64* L_edge) {
+    float64x2_t x[8];
+
+    for (u64 j = 0; j < 8; ++j) {
+        float64x2_t acc = vld1q_f64(P_edge + j * 8);
+        for (u64 k = 0; k < j; ++k) {
+            acc = fmsq_n_f64(acc, x[k], L_diag[k * 8 + j]);
+        }
+        x[j] = vmulq_n_f64(acc, L_diag[j * 8 + j]);
+        vst1q_f64(L_edge + j * 8, x[j]);
+    }
+}
+
+static void d_solve_edge_panel_th8_r4(f64* L_diag, f64* P_edge, f64* L_edge) {
+    float64x2_t x0[8];
+    float64x2_t x1[8];
+
+    for (u64 j = 0; j < 8; ++j) {
+        float64x2_t acc0 = vld1q_f64(P_edge + j * 8);
+        float64x2_t acc1 = vld1q_f64(P_edge + j * 8 + 2);
+        for (u64 k = 0; k < j; ++k) {
+            f64 diag = L_diag[k * 8 + j];
+            acc0 = fmsq_n_f64(acc0, x0[k], diag);
+            acc1 = fmsq_n_f64(acc1, x1[k], diag);
+        }
+        f64 inv_diag = L_diag[j * 8 + j];
+        x0[j] = vmulq_n_f64(acc0, inv_diag);
+        x1[j] = vmulq_n_f64(acc1, inv_diag);
+        vst1q_f64(L_edge + j * 8, x0[j]);
+        vst1q_f64(L_edge + j * 8 + 2, x1[j]);
+    }
+}
+
+static void d_solve_edge_panel_th8_r6(f64* L_diag, f64* P_edge, f64* L_edge) {
+    float64x2_t x0[8];
+    float64x2_t x1[8];
+    float64x2_t x2[8];
+
+    for (u64 j = 0; j < 8; ++j) {
+        float64x2_t acc0 = vld1q_f64(P_edge + j * 8);
+        float64x2_t acc1 = vld1q_f64(P_edge + j * 8 + 2);
+        float64x2_t acc2 = vld1q_f64(P_edge + j * 8 + 4);
+        for (u64 k = 0; k < j; ++k) {
+            f64 diag = L_diag[k * 8 + j];
+            acc0 = fmsq_n_f64(acc0, x0[k], diag);
+            acc1 = fmsq_n_f64(acc1, x1[k], diag);
+            acc2 = fmsq_n_f64(acc2, x2[k], diag);
+        }
+        f64 inv_diag = L_diag[j * 8 + j];
+        x0[j] = vmulq_n_f64(acc0, inv_diag);
+        x1[j] = vmulq_n_f64(acc1, inv_diag);
+        x2[j] = vmulq_n_f64(acc2, inv_diag);
+        vst1q_f64(L_edge + j * 8, x0[j]);
+        vst1q_f64(L_edge + j * 8 + 2, x1[j]);
+        vst1q_f64(L_edge + j * 8 + 4, x2[j]);
+    }
+}
+
+static void d_solve_edge_panel_th8_r8(f64* L_diag, f64* P_edge, f64* L_edge) {
+    float64x2_t x0[8];
+    float64x2_t x1[8];
+    float64x2_t x2[8];
+    float64x2_t x3[8];
+
+    for (u64 j = 0; j < 8; ++j) {
+        float64x2_t acc0 = vld1q_f64(P_edge + j * 8);
+        float64x2_t acc1 = vld1q_f64(P_edge + j * 8 + 2);
+        float64x2_t acc2 = vld1q_f64(P_edge + j * 8 + 4);
+        float64x2_t acc3 = vld1q_f64(P_edge + j * 8 + 6);
+        for (u64 k = 0; k < j; ++k) {
+            f64 diag = L_diag[k * 8 + j];
+            acc0 = fmsq_n_f64(acc0, x0[k], diag);
+            acc1 = fmsq_n_f64(acc1, x1[k], diag);
+            acc2 = fmsq_n_f64(acc2, x2[k], diag);
+            acc3 = fmsq_n_f64(acc3, x3[k], diag);
+        }
+        f64 inv_diag = L_diag[j * 8 + j];
+        x0[j] = vmulq_n_f64(acc0, inv_diag);
+        x1[j] = vmulq_n_f64(acc1, inv_diag);
+        x2[j] = vmulq_n_f64(acc2, inv_diag);
+        x3[j] = vmulq_n_f64(acc3, inv_diag);
+        vst1q_f64(L_edge + j * 8, x0[j]);
+        vst1q_f64(L_edge + j * 8 + 2, x1[j]);
+        vst1q_f64(L_edge + j * 8 + 4, x2[j]);
+        vst1q_f64(L_edge + j * 8 + 6, x3[j]);
+    }
+}
+
+void d_cholesky_solve_edge_panel_th8(f64* L_diag, f64* P_edge, f64* L_edge, u64 edge_rows) {
+    if (edge_rows <= 2) {
+        d_solve_edge_panel_th8_r2(L_diag, P_edge, L_edge);
+    } else if (edge_rows <= 4) {
+        d_solve_edge_panel_th8_r4(L_diag, P_edge, L_edge);
+    } else if (edge_rows <= 6) {
+        d_solve_edge_panel_th8_r6(L_diag, P_edge, L_edge);
+    } else {
+        d_solve_edge_panel_th8_r8(L_diag, P_edge, L_edge);
+    }
+}
+
+void d_cholesky_update_edge_trailing_th8(f64* L, f64* P, u64 n, u64 panel0, u64 trailing0, u64 edge0, u64 edge_rows) {
+    u64 tile_stride = 8 * n;
+    u64 edge_base = (edge0 >> 3) * tile_stride;
+    u64 col = trailing0;
+    u64 col_end = edge0 + edge_rows;
+    u64 row_end = (edge_rows + 1) & ~1ULL;
+
+    for (; col + 4 <= col_end; col += 4) {
+        u64 col_tile_base = (col >> 3) * tile_stride;
+        u64 col_rem = col & 7;
+        for (u64 r = 0; r < row_end; r += 2) {
+            float64x2_t acc0 = vld1q_f64(P + edge_base + (col + 0) * 8 + r);
+            float64x2_t acc1 = vld1q_f64(P + edge_base + (col + 1) * 8 + r);
+            float64x2_t acc2 = vld1q_f64(P + edge_base + (col + 2) * 8 + r);
+            float64x2_t acc3 = vld1q_f64(P + edge_base + (col + 3) * 8 + r);
+
+            for (u64 k = 0; k < 8; ++k) {
+                float64x2_t l_rows = vld1q_f64(L + edge_base + (panel0 + k) * 8 + r);
+                float64x2_t l_cols01 = vld1q_f64(L + col_tile_base + (panel0 + k) * 8 + col_rem);
+                float64x2_t l_cols23 = vld1q_f64(L + col_tile_base + (panel0 + k) * 8 + col_rem + 2);
+                acc0 = fmsq_n_f64(acc0, l_rows, vgetq_lane_f64(l_cols01, 0));
+                acc1 = fmsq_n_f64(acc1, l_rows, vgetq_lane_f64(l_cols01, 1));
+                acc2 = fmsq_n_f64(acc2, l_rows, vgetq_lane_f64(l_cols23, 0));
+                acc3 = fmsq_n_f64(acc3, l_rows, vgetq_lane_f64(l_cols23, 1));
+            }
+
+            vst1q_f64(P + edge_base + (col + 0) * 8 + r, acc0);
+            vst1q_f64(P + edge_base + (col + 1) * 8 + r, acc1);
+            vst1q_f64(P + edge_base + (col + 2) * 8 + r, acc2);
+            vst1q_f64(P + edge_base + (col + 3) * 8 + r, acc3);
+        }
+    }
+
+    for (; col + 2 <= col_end; col += 2) {
+        u64 col_tile_base = (col >> 3) * tile_stride;
+        u64 col_rem = col & 7;
+        for (u64 r = 0; r < row_end; r += 2) {
+            float64x2_t acc0 = vld1q_f64(P + edge_base + (col + 0) * 8 + r);
+            float64x2_t acc1 = vld1q_f64(P + edge_base + (col + 1) * 8 + r);
+
+            for (u64 k = 0; k < 8; ++k) {
+                float64x2_t l_rows = vld1q_f64(L + edge_base + (panel0 + k) * 8 + r);
+                float64x2_t l_cols = vld1q_f64(L + col_tile_base + (panel0 + k) * 8 + col_rem);
+                acc0 = fmsq_n_f64(acc0, l_rows, vgetq_lane_f64(l_cols, 0));
+                acc1 = fmsq_n_f64(acc1, l_rows, vgetq_lane_f64(l_cols, 1));
+            }
+
+            vst1q_f64(P + edge_base + (col + 0) * 8 + r, acc0);
+            vst1q_f64(P + edge_base + (col + 1) * 8 + r, acc1);
+        }
+    }
+
+    for (; col < col_end; ++col) {
+        u64 col_panel_base = (col >> 3) * tile_stride + panel0 * 8 + (col & 7);
+        for (u64 r = 0; r < row_end; r += 2) {
+            float64x2_t acc = vld1q_f64(P + edge_base + col * 8 + r);
+            u64 row_panel_base = edge_base + panel0 * 8 + r;
+            for (u64 k = 0; k < 8; ++k) {
+                acc = fmsq_n_f64(acc, vld1q_f64(L + row_panel_base + k * 8), L[col_panel_base + k * 8]);
+            }
+            vst1q_f64(P + edge_base + col * 8 + r, acc);
+        }
     }
 }
