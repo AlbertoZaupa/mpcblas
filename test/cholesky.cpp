@@ -45,44 +45,81 @@ const std::string valid_options[] = {
 };
 const u32 n_valid_options = sizeof(valid_options) / sizeof(valid_options[0]);
 
+static u64 tiled_storage_elems(u64 n, u64 th) {
+    u64 padded_rows = ((n + th - 1) / th) * th;
+    return padded_rows * n;
+}
+
+template<typename real_t>
+static void build_spd_input(real_t* P, real_t* H, u64 n, u64 th) {
+    for (u64 i = 0; i < n; ++i) {
+        for (u64 j = 0; j < n; ++j) {
+            H[to_tiled_idx(th, n, i, j)] = (real_t)rand() / RAND_MAX;
+        }
+    }
+
+    for (u64 i = 0; i < n; ++i) {
+        for (u64 j = 0; j <= i; ++j) {
+            real_t acc = (i == j) ? (real_t)1 : (real_t)0;
+            for (u64 k = 0; k < n; ++k) {
+                acc += H[to_tiled_idx(th, n, i, k)] * H[to_tiled_idx(th, n, j, k)];
+            }
+            P[to_tiled_idx(th, n, i, j)] = acc;
+            P[to_tiled_idx(th, n, j, i)] = acc;
+        }
+    }
+}
+
+template<typename real_t>
+static i32 first_cholesky_mismatch(real_t* ref, real_t* got, u64 n, u64 th, u64* row, u64* col) {
+    for (u64 i = 0; i < n; ++i) {
+        for (u64 j = 0; j <= i; ++j) {
+            u64 idx = to_tiled_idx(th, n, i, j);
+            if (myabs<real_t>(ref[idx] - got[idx]) > TOL) {
+                *row = i;
+                *col = j;
+                return (i32)idx;
+            }
+        }
+    }
+    return -1;
+}
+
 template<typename real_t>
 void run_benchmark_and_test(u64 n, u32 nreps, u32 id, u32 TH, bool check_correctness, void* kernel_ptr,
                             void* baseline_ptr, void* mat_I_ptr, void* fma_mm_nt_ptr) {
     using kernel_t = void (*)(real_t*, real_t*, u64);
     using baseline_t = void (*)(real_t*, real_t*, u64, u64);
-    using materialize_I_t = void (*)(real_t*, u64);
-    using fma_mm_nt_t = void (*)(real_t*, real_t*, real_t*, real_t*, u64, u64, u64);
     kernel_t kernel = (kernel_t) kernel_ptr;
     baseline_t baseline = (baseline_t) baseline_ptr;
-    materialize_I_t mat_I = (materialize_I_t) mat_I_ptr;
-    fma_mm_nt_t fma_mm_nt = (fma_mm_nt_t) fma_mm_nt_ptr;
+    (void)mat_I_ptr;
+    (void)fma_mm_nt_ptr;
 
     mempool pool;
-    mempool_init(&pool, (n*n*5) * sizeof(real_t) + 5 * 64, 1);
+    u64 storage_elems = tiled_storage_elems(n, TH);
+    mempool_init(&pool, (storage_elems * 5) * sizeof(real_t) + 5 * 64, 1);
 
-    real_t* H = (real_t*)mempool_alloc_64B_aligned(&pool, n * n * sizeof(real_t));
-    real_t* P = (real_t*)mempool_alloc_64B_aligned(&pool, n * n * sizeof(real_t));
-    real_t* L = (real_t*)mempool_alloc_64B_aligned(&pool, n * n * sizeof(real_t));
-    real_t* P_copy = (real_t*)mempool_alloc_64B_aligned(&pool, n * n * sizeof(real_t));
-    real_t* L_ref = (real_t*)mempool_alloc_64B_aligned(&pool, n * n * sizeof(real_t));
+    real_t* H = (real_t*)mempool_alloc_64B_aligned(&pool, storage_elems * sizeof(real_t));
+    real_t* P = (real_t*)mempool_alloc_64B_aligned(&pool, storage_elems * sizeof(real_t));
+    real_t* L = (real_t*)mempool_alloc_64B_aligned(&pool, storage_elems * sizeof(real_t));
+    real_t* P_copy = (real_t*)mempool_alloc_64B_aligned(&pool, storage_elems * sizeof(real_t));
+    real_t* L_ref = (real_t*)mempool_alloc_64B_aligned(&pool, storage_elems * sizeof(real_t));
 
-    for (u64 i = 0; i < n * n; ++i) H[i] = (real_t)rand() / RAND_MAX;
-    mat_I(P, n);
-    memset(L, 0, n * n * sizeof(real_t));
-    memset(L_ref, 0, n * n * sizeof(real_t));
-    fma_mm_nt(P, P, H, H, n, n, n);
-    memcpy(P_copy, P, n * n * sizeof(real_t));
+    memset(H, 0, storage_elems * sizeof(real_t));
+    memset(P, 0, storage_elems * sizeof(real_t));
+    memset(L, 0, storage_elems * sizeof(real_t));
+    memset(L_ref, 0, storage_elems * sizeof(real_t));
+    build_spd_input(P, H, n, TH);
+    memcpy(P_copy, P, storage_elems * sizeof(real_t));
 
     if (check_correctness) {
         kernel(L, P, n);
         baseline(L_ref, P_copy, n, TH);
-        mask_out_upper_triangular_part<real_t>(L, n, TH);
 
+        u64 row = 0, col = 0;
         i32 mismatch_idx;
-        if ((mismatch_idx = equal_within_tol<real_t>(L_ref, L, n * n)) >= 0) {
+        if ((mismatch_idx = first_cholesky_mismatch<real_t>(L_ref, L, n, TH, &row, &col)) >= 0) {
             std::cerr << "Correctness check failed!\n";
-            u64 row, col;
-            linear_tiled_idx_to_row_major(TH, n, (u64)mismatch_idx, &row, &col);
             std::cerr << "First mismatch at row = " << row << " col = " << col << "\n";
             std::cerr << "got " << L[mismatch_idx] << " expected " << L_ref[mismatch_idx] << "\n";
             exit(1);
