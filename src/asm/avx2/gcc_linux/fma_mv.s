@@ -24,6 +24,17 @@ s_fma_mv_n_th16_c4:
     movq %r8, %r11
     shl $6, %r11
 
+    testq %rcx, %rcx
+    je .L_s_n_th16_c4_Done
+    testq %r8, %r8
+    je .L_s_n_th16_c4_Edge
+    movq %rcx, %rax
+    andq $15, %rax
+    jne .L_s_n_th16_c4_Edge
+    movq %r8, %rax
+    andq $3, %rax
+    jne .L_s_n_th16_c4_Edge
+
     # y end pointer
     leaq (%rdi, %rcx, 4), %rax
 
@@ -85,9 +96,43 @@ s_fma_mv_n_th16_c4:
     cmpq %rax, %rdi
     jl .L_n_th16_c4_Rloop
 
+.L_s_n_th16_c4_Done:
     popq %rbp
     vzeroupper
     ret
+
+.L_s_n_th16_c4_Edge:
+    xorq %r9, %r9
+    .p2align 4
+.L_s_n_th16_c4_EdgeRowLoop:
+    cmpq %rcx, %r9
+    jae .L_s_n_th16_c4_Done
+
+    vmovss (%r10, %r9, 4), %xmm0
+    movq %r9, %rax
+    andq $15, %rax
+    movq %r9, %rbp
+    shrq $4, %rbp
+    imulq %r11, %rbp
+    addq %rsi, %rbp
+    leaq (%rbp, %rax, 4), %rbp
+    xorq %rax, %rax
+
+    .p2align 4
+.L_s_n_th16_c4_EdgeColLoop:
+    cmpq %r8, %rax
+    jae .L_s_n_th16_c4_EdgeStore
+    vmovss (%rbp), %xmm1
+    vmulss (%rdx, %rax, 4), %xmm1, %xmm1
+    vaddss %xmm1, %xmm0, %xmm0
+    addq $64, %rbp
+    incq %rax
+    jmp .L_s_n_th16_c4_EdgeColLoop
+
+.L_s_n_th16_c4_EdgeStore:
+    vmovss %xmm0, (%rdi, %r9, 4)
+    incq %r9
+    jmp .L_s_n_th16_c4_EdgeRowLoop
 
 s_fma_mv_t_th16:
     # dst = y + A^T * x.  A is rows x cols, TH=16.
@@ -98,6 +143,7 @@ s_fma_mv_t_th16:
 
     pushq %r12
     pushq %r13
+    pushq %rbp
 
     # Remap arguments and keep y source pointer in r13
     movq %rsi, %r13
@@ -109,6 +155,17 @@ s_fma_mv_t_th16:
     # Stride = cols * 64
     movq %r8, %r12
     shl $6, %r12
+
+    testq %r8, %r8
+    je .L_s_t_th16_Done
+    testq %rcx, %rcx
+    je .L_s_t_th16_Edge
+    movq %rcx, %rax
+    andq $15, %rax
+    jne .L_s_t_th16_Edge
+    movq %r8, %rax
+    andq $7, %rax
+    jne .L_s_t_th16_Edge
 
     # Y end pointer
     leaq (%rdi, %r8, 4), %rax
@@ -229,10 +286,47 @@ s_fma_mv_t_th16:
     cmpq %rax, %rdi
     jl .L_t_th16_Rloop
 
+.L_s_t_th16_Done:
+    popq %rbp
     popq %r13
     popq %r12
     vzeroupper
     ret
+
+.L_s_t_th16_Edge:
+    xorq %r9, %r9
+    .p2align 4
+.L_s_t_th16_EdgeColLoop:
+    cmpq %r8, %r9
+    jae .L_s_t_th16_Done
+
+    vmovss (%r13, %r9, 4), %xmm0
+    movq %r9, %r11
+    shlq $6, %r11
+    xorq %r10, %r10
+
+    .p2align 4
+.L_s_t_th16_EdgeRowLoop:
+    cmpq %rcx, %r10
+    jae .L_s_t_th16_EdgeStore
+
+    movq %r10, %rax
+    andq $15, %rax
+    movq %r10, %rbp
+    shrq $4, %rbp
+    imulq %r12, %rbp
+    addq %rsi, %rbp
+    addq %r11, %rbp
+    vmovss (%rbp, %rax, 4), %xmm1
+    vmulss (%rdx, %r10, 4), %xmm1, %xmm1
+    vaddss %xmm1, %xmm0, %xmm0
+    incq %r10
+    jmp .L_s_t_th16_EdgeRowLoop
+
+.L_s_t_th16_EdgeStore:
+    vmovss %xmm0, (%rdi, %r9, 4)
+    incq %r9
+    jmp .L_s_t_th16_EdgeColLoop
 
 d_fma_mv_t_th8:
     # dst = y + A^T * x. A is rows x cols, TH=8, f64.
@@ -241,6 +335,7 @@ d_fma_mv_t_th8:
 
     pushq %r12
     pushq %r13
+    pushq %rbp
 
     movq %rsi, %r13
     movq %rdx, %rsi
@@ -251,6 +346,17 @@ d_fma_mv_t_th8:
     # Stride between vertical tiles = cols * TH * sizeof(f64).
     movq %r8, %r12
     shlq $6, %r12
+
+    testq %r8, %r8
+    je .L_d_t_th8_Done
+    testq %rcx, %rcx
+    je .L_d_t_th8_Edge
+    movq %rcx, %rax
+    andq $7, %rax
+    jne .L_d_t_th8_Edge
+    movq %r8, %rax
+    andq $7, %rax
+    jne .L_d_t_th8_Edge
 
     leaq (%rdi, %r8, 8), %rax
 
@@ -361,10 +467,47 @@ d_fma_mv_t_th8:
     cmpq %rax, %rdi
     jl .L_d_t_th8_Rloop
 
+.L_d_t_th8_Done:
+    popq %rbp
     popq %r13
     popq %r12
     vzeroupper
     ret
+
+.L_d_t_th8_Edge:
+    xorq %r9, %r9
+    .p2align 4
+.L_d_t_th8_EdgeColLoop:
+    cmpq %r8, %r9
+    jae .L_d_t_th8_Done
+
+    vmovsd (%r13, %r9, 8), %xmm0
+    movq %r9, %r11
+    shlq $6, %r11
+    xorq %r10, %r10
+
+    .p2align 4
+.L_d_t_th8_EdgeRowLoop:
+    cmpq %rcx, %r10
+    jae .L_d_t_th8_EdgeStore
+
+    movq %r10, %rax
+    andq $7, %rax
+    movq %r10, %rbp
+    shrq $3, %rbp
+    imulq %r12, %rbp
+    addq %rsi, %rbp
+    addq %r11, %rbp
+    vmovsd (%rbp, %rax, 8), %xmm1
+    vmulsd (%rdx, %r10, 8), %xmm1, %xmm1
+    vaddsd %xmm1, %xmm0, %xmm0
+    incq %r10
+    jmp .L_d_t_th8_EdgeRowLoop
+
+.L_d_t_th8_EdgeStore:
+    vmovsd %xmm0, (%rdi, %r9, 8)
+    incq %r9
+    jmp .L_d_t_th8_EdgeColLoop
 
 d_fma_mv_n_th8_c4:
     # dst = y + A * x. A is rows x cols, TH=8, f64.
@@ -384,6 +527,17 @@ d_fma_mv_n_th8_c4:
     # Stride between row tiles = cols * TH * sizeof(f64).
     movq %r8, %r11
     shlq $6, %r11
+
+    testq %r12, %r12
+    je .L_d_n_th8_c4_Done
+    testq %r8, %r8
+    je .L_d_n_th8_c4_Edge
+    movq %r12, %rax
+    andq $7, %rax
+    jne .L_d_n_th8_c4_Edge
+    movq %r8, %rax
+    andq $3, %rax
+    jne .L_d_n_th8_c4_Edge
 
     .p2align 4
 .L_d_n_th8_c4_Rloop32_check:
@@ -592,6 +746,40 @@ d_fma_mv_n_th8_c4:
 
     vmovapd %ymm0,   (%rdi)
     vmovapd %ymm4, 32(%rdi)
+    jmp .L_d_n_th8_c4_Done
+
+.L_d_n_th8_c4_Edge:
+    xorq %r9, %r9
+    .p2align 4
+.L_d_n_th8_c4_EdgeRowLoop:
+    cmpq %r12, %r9
+    jae .L_d_n_th8_c4_Done
+
+    vmovsd (%r10, %r9, 8), %xmm0
+    movq %r9, %rax
+    andq $7, %rax
+    movq %r9, %rbp
+    shrq $3, %rbp
+    imulq %r11, %rbp
+    addq %rsi, %rbp
+    leaq (%rbp, %rax, 8), %rbp
+    xorq %rax, %rax
+
+    .p2align 4
+.L_d_n_th8_c4_EdgeColLoop:
+    cmpq %r8, %rax
+    jae .L_d_n_th8_c4_EdgeStore
+    vmovsd (%rbp), %xmm1
+    vmulsd (%rdx, %rax, 8), %xmm1, %xmm1
+    vaddsd %xmm1, %xmm0, %xmm0
+    addq $64, %rbp
+    incq %rax
+    jmp .L_d_n_th8_c4_EdgeColLoop
+
+.L_d_n_th8_c4_EdgeStore:
+    vmovsd %xmm0, (%rdi, %r9, 8)
+    incq %r9
+    jmp .L_d_n_th8_c4_EdgeRowLoop
 
 .L_d_n_th8_c4_Done:
 

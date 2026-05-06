@@ -29,6 +29,10 @@ static u32 TH_id(u32 id) {
     return (id <= 1) ? 16 : 8;
 }
 
+static u64 tiled_numel(u64 rows, u64 cols, u64 TH) {
+    return ((rows + TH - 1) / TH) * TH * cols;
+}
+
 void printUsage(const char* progName) {
     std::cout << "Usage: " << progName << " [options]\n"
               << "Options:\n"
@@ -54,18 +58,19 @@ void run_benchmark_and_test(u32 n, u32 m, u32 nreps, bool transpose, u32 fma_mv_
     using baseline_t = void (*)(real_t*, real_t*, real_t*, real_t*, u64, u64, u64);
 
     u32 max_dim = n > m ? n : m;
-    u32 nelems = n * m + 8 * max_dim;
+    u64 A_elems = tiled_numel(n, m, TH);
+    u64 nelems = A_elems + 5ULL * max_dim;
     mempool pool;
     mempool_init(&pool, nelems * sizeof(real_t) + 8*64, 1);
 
     real_t* dst = (real_t*) mempool_alloc_64B_aligned(&pool, max_dim * sizeof(real_t));
     real_t* y = (real_t*) mempool_alloc_64B_aligned(&pool, max_dim * sizeof(real_t));
     real_t* x = (real_t*) mempool_alloc_64B_aligned(&pool, max_dim * sizeof(real_t));
-    real_t* A = (real_t*) mempool_alloc_64B_aligned(&pool, n * m * sizeof(real_t));
+    real_t* A = (real_t*) mempool_alloc_64B_aligned(&pool, A_elems * sizeof(real_t));
     real_t* y_cmp = (real_t*) mempool_alloc_64B_aligned(&pool, max_dim * sizeof(real_t));
     real_t* dst_cmp = (real_t*) mempool_alloc_64B_aligned(&pool, max_dim * sizeof(real_t));
 
-    for (u64 i = 0; i < n*m; i++) A[i] = (real_t) i / (real_t) (n * m + 1);
+    for (u64 i = 0; i < A_elems; i++) A[i] = (real_t) i / (real_t) (A_elems + 1);
     for (u64 i = 0; i < max_dim; i++) {
         y[i] = 1.0;
         x[i] = (real_t) (i + 1) / (real_t) (max_dim + 1);
@@ -79,7 +84,7 @@ void run_benchmark_and_test(u32 n, u32 m, u32 nreps, bool transpose, u32 fma_mv_
         ((kernel_t) kernel)(dst, y, A, x, n, m);
         ((baseline_t) baseline)(dst_cmp, y_cmp, A, x, n, m, TH);
 
-        u64 res_dim = transpose ? n : m;
+        u64 res_dim = transpose ? m : n;
         i32 mismatch_idx = equal_within_tol<real_t>(dst_cmp, dst, res_dim);
         if (mismatch_idx >= 0) {
             std::cerr << "\nCorrectness check failed for " << fma_mv_names[fma_mv_id] << "\n";
