@@ -4,7 +4,7 @@
 #include <cmath>
 #include <cstring>
 #include <linalg.h>
-#include <utils.h>
+#include <mempool.h>
 #include <parser.hpp>
 #include <test_utils.hpp>
 
@@ -46,76 +46,35 @@ const std::string valid_options[] = {
 const u32 n_valid_options = sizeof(valid_options) / sizeof(valid_options[0]);
 
 template<typename real_t>
-static void build_spd_input(real_t* P, real_t* H, u64 n, u64 th) {
-    for (u64 i = 0; i < n; ++i) {
-        for (u64 j = 0; j < n; ++j) {
-            H[to_tiled_idx(th, n, i, j)] = (real_t)rand() / RAND_MAX;
-        }
-    }
-
-    for (u64 i = 0; i < n; ++i) {
-        for (u64 j = 0; j <= i; ++j) {
-            real_t acc = (i == j) ? (real_t)1 : (real_t)0;
-            for (u64 k = 0; k < n; ++k) {
-                acc += H[to_tiled_idx(th, n, i, k)] * H[to_tiled_idx(th, n, j, k)];
-            }
-            P[to_tiled_idx(th, n, i, j)] = acc;
-            P[to_tiled_idx(th, n, j, i)] = acc;
-        }
-    }
-}
-
-template<typename real_t>
-static i32 first_cholesky_mismatch(real_t* ref, real_t* got, u64 n, u64 th, u64* row, u64* col) {
-    for (u64 i = 0; i < n; ++i) {
-        for (u64 j = 0; j <= i; ++j) {
-            u64 idx = to_tiled_idx(th, n, i, j);
-            if (myabs<real_t>(ref[idx] - got[idx]) > TOL) {
-                *row = i;
-                *col = j;
-                return (i32)idx;
-            }
-        }
-    }
-    return -1;
-}
-
-template<typename real_t>
-void run_benchmark_and_test(u64 n, u32 nreps, u32 id, u32 TH, bool check_correctness, void* kernel_ptr,
-                            void* baseline_ptr, void* mat_I_ptr, void* fma_mm_nt_ptr) {
+void run_benchmark_and_test(u64 n, u32 nreps, u32 id, u32 TH, bool check_correctness, void* kernel_ptr) {
     using kernel_t = void (*)(real_t*, real_t*, u64);
-    using baseline_t = void (*)(real_t*, real_t*, u64, u64);
     kernel_t kernel = (kernel_t) kernel_ptr;
-    baseline_t baseline = (baseline_t) baseline_ptr;
-    (void)mat_I_ptr;
-    (void)fma_mm_nt_ptr;
 
     mempool pool;
     u32 storage_elems = get_mat_numel(n, n, TH);
     mempool_init(&pool, (storage_elems * 5) * sizeof(real_t) + 5 * 64, 1);
 
-    real_t* H = (real_t*)mempool_alloc_64B_aligned(&pool, storage_elems * sizeof(real_t));
     real_t* P = (real_t*)mempool_alloc_64B_aligned(&pool, storage_elems * sizeof(real_t));
     real_t* L = (real_t*)mempool_alloc_64B_aligned(&pool, storage_elems * sizeof(real_t));
     real_t* P_copy = (real_t*)mempool_alloc_64B_aligned(&pool, storage_elems * sizeof(real_t));
     real_t* L_ref = (real_t*)mempool_alloc_64B_aligned(&pool, storage_elems * sizeof(real_t));
 
-    memset(H, 0, storage_elems * sizeof(real_t));
-    memset(P, 0, storage_elems * sizeof(real_t));
+    build_spd_mat(P, n, TH);
     memset(L, 0, storage_elems * sizeof(real_t));
     memset(L_ref, 0, storage_elems * sizeof(real_t));
-    build_spd_input(P, H, n, TH);
     memcpy(P_copy, P, storage_elems * sizeof(real_t));
 
     if (check_correctness) {
         kernel(L, P, n);
-        baseline(L_ref, P_copy, n, TH);
+        cholesky_ref<real_t>(L_ref, P_copy, n, TH);
 
-        u64 row = 0, col = 0;
-        i32 mismatch_idx;
-        if ((mismatch_idx = first_cholesky_mismatch<real_t>(L_ref, L, n, TH, &row, &col)) >= 0) {
+        i32 mismatch_row;
+        i32 mismatch_col;
+        equal_within_tol<real_t>(L_ref, L, n, n, TH, mismatch_row, mismatch_col);
+        if (mismatch_col >= 0 && mismatch_row >= 0) {
             std::cerr << "Correctness check failed!\n";
-            std::cerr << "First mismatch at row = " << row << " col = " << col << "\n";
+            std::cerr << "First mismatch at row = " << mismatch_row << ", col = " << mismatch_col << "\n";
+            u32 mismatch_idx = to_tiled_idx(TH, n, mismatch_row, mismatch_col);
             std::cerr << "got " << L[mismatch_idx] << " expected " << L_ref[mismatch_idx] << "\n";
             exit(1);
         }
@@ -176,24 +135,15 @@ int main(int argc, char** argv) {
     switch (id) {
         case 0:
             kernel = (void*) s_cholesky_th16;
-            baseline = (void*) s_cholesky_reference;
-            mat_I = (void*) s_materialize_identity_th16;
-            fma_mm_nt = (void*) s_fma_mm_nt_16x4_th16;
             break;
         case 1:
             kernel = (void*) s_cholesky_th8;
-            baseline = (void*) s_cholesky_reference;
-            mat_I = (void*) s_materialize_identity_th8;
-            fma_mm_nt = (void*) s_fma_mm_nt_8x8_th8;
             break;
         case 2:
             kernel = (void*) d_cholesky_th8;
-            baseline = (void*) d_cholesky_reference;
-            mat_I = (void*) d_materialize_identity_th8;
-            fma_mm_nt = (void*) d_fma_mm_nt_8x4_th8;
             break;
     }
-    void (*runner)(u64, u32, u32, u32, bool, void*, void*, void*, void*) = is_f64 ?
+    void (*runner)(u64, u32, u32, u32, bool, void*) = is_f64 ?
         run_benchmark_and_test<f64> : run_benchmark_and_test<f32>;
 
     std::cout << "Running benchmark on " << cholesky_names[id] << "\n";
@@ -202,7 +152,7 @@ int main(int argc, char** argv) {
         u32 nreps = nreps_values[run];
         
         std::cout << "n = " << n << ", nreps = " << nreps << "\n";
-        runner(n, nreps, id, TH, check_correctness, kernel, baseline, mat_I, fma_mm_nt);
+        runner(n, nreps, id, TH, check_correctness, kernel);
     }
 
     return 0;

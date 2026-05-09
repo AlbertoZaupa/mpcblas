@@ -3,9 +3,9 @@
 #include <iostream>
 #include <linalg.h>
 #include <cstring>
-#include <utils.h>
 #include <parser.hpp>
 #include <test_utils.hpp>
+#include <mempool.h>
 
 using namespace std;
 
@@ -26,24 +26,11 @@ bool is_f64_id(u32 kernel_id) {
 }
 
 template <typename real_t>
-i32 equal_tiled_logical(real_t* expected, real_t* got, u64 n, u64 m, u64 TH) {
-    for (u64 i = 0; i < n; ++i) {
-        for (u64 j = 0; j < m; ++j) {
-            u64 idx = to_tiled_idx(TH, m, i, j);
-            if (myabs<real_t>(expected[idx] - got[idx]) > TOL) return (i32) idx;
-        }
-    }
-    return -1;
-}
-
-template <typename real_t>
 void run_benchmark_and_test(u64 n, u64 m, u64 k, u32 TH, u32 nreps, u32 fma_mm_id,
-                            bool check_correctness, void* kernel_ptr, void* baseline_ptr)
+                            bool check_correctness, void* kernel_ptr)
 {
     using kernel_t = void (*)(real_t*, real_t*, real_t*, real_t*, u64, u64, u64);
-    using baseline_t = void (*)(real_t*, real_t*, real_t*, real_t*, u64, u64, u64, u64);
     kernel_t kernel = (kernel_t) kernel_ptr;
-    baseline_t baseline = (baseline_t) baseline_ptr;
 
     u32 C_elems = get_mat_numel(n, m, TH);
     u32 A_elems = get_mat_numel(n, k, TH);
@@ -66,12 +53,15 @@ void run_benchmark_and_test(u64 n, u64 m, u64 k, u32 TH, u32 nreps, u32 fma_mm_i
 
     if (check_correctness) {
         kernel(dst, C, A, B, n, m, k);
-        baseline(cmp, C, A, B, n, m, k, TH);
+        fma_mm_nt_ref<real_t>(cmp, C, A, B, n, m, k, TH);
 
-        i32 mismatch_idx;
-        if ((mismatch_idx = equal_tiled_logical<real_t>(cmp, dst, n, m, TH)) >= 0) {
+        i32 mismatch_row;
+        i32 mismatch_col;
+        equal_within_tol<real_t>(cmp, dst, n, m, TH, mismatch_row, mismatch_col);
+        if (mismatch_row >= 0 && mismatch_col >= 0) {
             std::cerr << "\nCorrectness check failed for " << fma_mm_names[fma_mm_id] << "\n";
-            std::cerr << "First mismatch at index " << mismatch_idx << "\n";
+            std::cerr << "First mismatch at row = " << mismatch_row << ", col = " << mismatch_col << "\n";
+            u32 mismatch_idx = to_tiled_idx(TH, m, mismatch_row, mismatch_col);
             std::cerr << "got " << dst[mismatch_idx] << " expected " << cmp[mismatch_idx] << "\n";
             exit(1);
         }
@@ -154,20 +144,17 @@ i32 main(i32 argc, char** argv) {
     u32 TH = TH_id(fma_mm_id);
     void* kernel = nullptr;
     void* baseline = nullptr;
-    void (*runner)(u64, u64, u64, u32, u32, u32, bool, void*, void*) = is_f64 ? 
+    void (*runner)(u64, u64, u64, u32, u32, u32, bool, void*) = is_f64 ? 
         run_benchmark_and_test<f64> : run_benchmark_and_test<f32>;
     switch (fma_mm_id) {
         case 0:
             kernel = (void*) s_fma_mm_nt_16x4_th16;
-            baseline = (void*) s_fma_mm_nt_baseline;
             break;
         case 1:
             kernel = (void*) s_fma_mm_nt_8x8_th8;
-            baseline = (void*) s_fma_mm_nt_baseline;
             break;
         case 2:
             kernel = (void*) d_fma_mm_nt_8x4_th8;
-            baseline = (void*) d_fma_mm_nt_baseline;
             break;
     }
 
@@ -179,7 +166,7 @@ i32 main(i32 argc, char** argv) {
         u64 nreps = nreps_values[run];
 
         std::cout << "n = " << n << ", m = " << m << ", k = " << k << ", nreps = " << nreps <<"\n";
-        runner(n, m, k, TH, nreps, fma_mm_id, check_correctness, kernel, baseline);
+        runner(n, m, k, TH, nreps, fma_mm_id, check_correctness, kernel);
     }
 
     return 0;

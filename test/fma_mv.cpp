@@ -3,7 +3,6 @@
 #include <iostream>
 #include <linalg.h>
 #include <mempool.h>
-#include <utils.h>
 #include <vector>
 #include <parser.hpp>
 #include <test_utils.hpp>
@@ -49,15 +48,13 @@ const u32 n_valid_options = sizeof(valid_options) / sizeof(valid_options[0]);
 
 template<typename real_t>
 void run_benchmark_and_test(u32 n, u32 m, u32 nreps, bool transpose, u32 fma_mv_id, u32 TH, 
-                            bool check_correctness, void* kernel, void* baseline) {
+                            bool check_correctness, void* kernel) {
     using kernel_t = void (*)(real_t*, real_t*, real_t*, real_t*, u64, u64);
-    using baseline_t = void (*)(real_t*, real_t*, real_t*, real_t*, u64, u64, u64);
-
     u32 max_dim = n > m ? n : m;
     u32 A_elems = get_mat_numel(n, m, TH);
     u64 nelems = A_elems + 5ULL * max_dim;
     mempool pool;
-    mempool_init(&pool, nelems * sizeof(real_t) + 8*64, 1);
+    mempool_init(&pool, nelems * sizeof(real_t) + 6*64, 1);
 
     real_t* dst = (real_t*) mempool_alloc_64B_aligned(&pool, max_dim * sizeof(real_t));
     real_t* y = (real_t*) mempool_alloc_64B_aligned(&pool, max_dim * sizeof(real_t));
@@ -78,14 +75,18 @@ void run_benchmark_and_test(u32 n, u32 m, u32 nreps, bool transpose, u32 fma_mv_
         memset(dst_cmp, 0, max_dim * sizeof(real_t));
 
         ((kernel_t) kernel)(dst, y, A, x, n, m);
-        ((baseline_t) baseline)(dst_cmp, y_cmp, A, x, n, m, TH);
+        if (transpose)
+            fma_mv_t_ref<real_t>(dst_cmp, y_cmp, A, x, n, m, TH);
+        else fma_mv_n_ref<real_t>(dst_cmp, y_cmp, A, x, n, m, TH);
 
         u64 res_dim = transpose ? m : n;
-        i32 mismatch_idx = equal_within_tol<real_t>(dst_cmp, dst, res_dim);
-        if (mismatch_idx >= 0) {
+        i32 mismatch_row;
+        i32 mismatch_col;
+        equal_within_tol<real_t>(dst_cmp, dst, res_dim, 1, TH, mismatch_row, mismatch_col);
+        if (mismatch_row >= 0) {
             std::cerr << "\nCorrectness check failed for " << fma_mv_names[fma_mv_id] << "\n";
-            std::cerr << "Index " << mismatch_idx << " got " << dst[mismatch_idx]
-                        << " expected " << dst_cmp[mismatch_idx] << "\n";
+            std::cerr << "Index " << mismatch_row << " got " << dst[mismatch_row]
+                        << " expected " << dst_cmp[mismatch_row] << "\n";
             exit(1);
         }
     }
@@ -142,26 +143,22 @@ int main(int argc, char** argv) {
     bool transpose = is_transpose_id(fma_mv_id);
     u32 TH = TH_id(fma_mv_id);
     bool fp64 = is_fp64_id(fma_mv_id);
-    void (*runner)(u32, u32, u32, bool, u32, u32, bool, void*, void*) = fp64 ?
+    void (*runner)(u32, u32, u32, bool, u32, u32, bool, void*) = fp64 ?
         run_benchmark_and_test<f64> : run_benchmark_and_test<f32>;
     void* kernel = nullptr;
     void* baseline = nullptr;
     switch (fma_mv_id) {
         case 0:
             kernel = (void*) s_fma_mv_n_th16_c4;
-            baseline = (void*) s_fma_mv_n_baseline;
             break;
         case 1:
             kernel = (void*) s_fma_mv_t_th16;
-            baseline = (void*) s_fma_mv_t_baseline;
             break;
         case 2:
             kernel = (void*) d_fma_mv_n_th8_c4;
-            baseline = (void*) d_fma_mv_n_baseline;
             break;
         case 3:
             kernel = (void*) d_fma_mv_t_th8;
-            baseline = (void*) d_fma_mv_t_baseline;
             break;
     }
 
@@ -172,7 +169,7 @@ int main(int argc, char** argv) {
         u64 nreps = nreps_values[run];
 
         std::cout << "n = " << n << ", m = " << m << ", nreps = " << nreps << "\n";
-        runner(n, m, nreps, transpose, fma_mv_id, TH, check_correctness, kernel, baseline);
+        runner(n, m, nreps, transpose, fma_mv_id, TH, check_correctness, kernel);
     }
     
     return 0;
