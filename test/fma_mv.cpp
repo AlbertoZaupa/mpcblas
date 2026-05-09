@@ -29,10 +29,6 @@ static u32 TH_id(u32 id) {
     return (id <= 1) ? 16 : 8;
 }
 
-static u64 tiled_numel(u64 rows, u64 cols, u64 TH) {
-    return ((rows + TH - 1) / TH) * TH * cols;
-}
-
 void printUsage(const char* progName) {
     std::cout << "Usage: " << progName << " [options]\n"
               << "Options:\n"
@@ -58,7 +54,7 @@ void run_benchmark_and_test(u32 n, u32 m, u32 nreps, bool transpose, u32 fma_mv_
     using baseline_t = void (*)(real_t*, real_t*, real_t*, real_t*, u64, u64, u64);
 
     u32 max_dim = n > m ? n : m;
-    u64 A_elems = tiled_numel(n, m, TH);
+    u32 A_elems = get_mat_numel(n, m, TH);
     u64 nelems = A_elems + 5ULL * max_dim;
     mempool pool;
     mempool_init(&pool, nelems * sizeof(real_t) + 8*64, 1);
@@ -101,7 +97,7 @@ void run_benchmark_and_test(u32 n, u32 m, u32 nreps, bool transpose, u32 fma_mv_
     f64 avg_time_ns = chrono::duration<f64, std::nano>(end - start).count() / nreps;
     u64 nfmas = n * m;
     std::cout << "Average time: " << avg_time_ns / 1e3 << " us,     ";
-    std::cout << "Estimated Gfma/s of " << fma_mv_names[fma_mv_id] << ": " << nfmas / avg_time_ns << "\n";
+    std::cout << "Estimated Gfma/s: " << nfmas / avg_time_ns << "\n";
 
     mempool_free(&pool);
     std::cout << "\n";

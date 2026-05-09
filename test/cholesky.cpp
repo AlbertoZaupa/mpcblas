@@ -45,11 +45,6 @@ const std::string valid_options[] = {
 };
 const u32 n_valid_options = sizeof(valid_options) / sizeof(valid_options[0]);
 
-static u64 tiled_storage_elems(u64 n, u64 th) {
-    u64 padded_rows = ((n + th - 1) / th) * th;
-    return padded_rows * n;
-}
-
 template<typename real_t>
 static void build_spd_input(real_t* P, real_t* H, u64 n, u64 th) {
     for (u64 i = 0; i < n; ++i) {
@@ -96,7 +91,7 @@ void run_benchmark_and_test(u64 n, u32 nreps, u32 id, u32 TH, bool check_correct
     (void)fma_mm_nt_ptr;
 
     mempool pool;
-    u64 storage_elems = tiled_storage_elems(n, TH);
+    u32 storage_elems = get_mat_numel(n, n, TH);
     mempool_init(&pool, (storage_elems * 5) * sizeof(real_t) + 5 * 64, 1);
 
     real_t* H = (real_t*)mempool_alloc_64B_aligned(&pool, storage_elems * sizeof(real_t));

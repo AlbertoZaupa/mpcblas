@@ -25,10 +25,6 @@ bool is_f64_id(u32 kernel_id) {
     return kernel_id == 2;
 }
 
-static u64 tiled_numel(u64 rows, u64 cols, u64 TH) {
-    return ((rows + TH - 1) / TH) * TH * cols;
-}
-
 template <typename real_t>
 i32 equal_tiled_logical(real_t* expected, real_t* got, u64 n, u64 m, u64 TH) {
     for (u64 i = 0; i < n; ++i) {
@@ -49,9 +45,9 @@ void run_benchmark_and_test(u64 n, u64 m, u64 k, u32 TH, u32 nreps, u32 fma_mm_i
     kernel_t kernel = (kernel_t) kernel_ptr;
     baseline_t baseline = (baseline_t) baseline_ptr;
 
-    u64 C_elems = tiled_numel(n, m, TH);
-    u64 A_elems = tiled_numel(n, k, TH);
-    u64 B_elems = tiled_numel(m, k, TH);
+    u32 C_elems = get_mat_numel(n, m, TH);
+    u32 A_elems = get_mat_numel(n, k, TH);
+    u32 B_elems = get_mat_numel(m, k, TH);
     u64 nelems = 3*C_elems + A_elems + B_elems;
     u32 elem_size = sizeof(real_t);
     mempool pool;

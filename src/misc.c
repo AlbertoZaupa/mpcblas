@@ -1,5 +1,9 @@
 #include <defs.h>
 
+u32 get_mat_numel(u32 rows, u32 cols, u32 TH) {
+    return cols * ((rows + TH - 1 ) / TH) * TH;
+}
+
 /*
 Routines taking care of conversion between row-major format and 
 the tiled format, where a matrix A nxm is stored as a set of contiguous
