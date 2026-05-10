@@ -1,12 +1,12 @@
 #include <linalg.h>
 
-extern void s_trsm_right_lower_t_16x16_th16(f32* L_diag, f32* P_slice, f32* L_slice, u64 nb, u64 TS);
+extern void s_trsm_rlt_16x16_th16(f32* L_diag, f32* P_slice, f32* L_slice, u64 nb, u64 TS);
 extern void s_rank16_update(f32* B_slice, f32* X_slice, f32* L_slice, u64 nbx, u64 nbl, u64 Ts);
-extern void d_trsm_right_lower_t_8x8_th8(f64* L_diag, f64* P_slice, f64* L_slice, u64 nb, u64 TS);
+extern void d_trsm_rlt_8x8_th8(f64* L_diag, f64* P_slice, f64* L_slice, u64 nb, u64 TS);
 extern void d_rank8_update(f64* B_slice, f64* X_slice, f64* L_slice, u64 nbx, u64 nbl, u64 Ts);
 
 // Solves the linear system X L' = B
-void s_trsm_right_lower_t_th16(f32* B, f32* X, f32* L, u64 n, u64 m) {
+void s_trsm_rlt_th16(f32* B, f32* X, f32* L, u64 n, u64 m) {
     u64 m_bar = m >> 4; // m_bar = m / 16
     u64 n_bar = n >> 4; // Number of tiles in X, B
     u64 TS = m << 4; // Size of tile is 16 * m
@@ -14,7 +14,7 @@ void s_trsm_right_lower_t_th16(f32* B, f32* X, f32* L, u64 n, u64 m) {
     for (u64 i = 0; i < m_bar - 1; i++) {
         // Solve for the current column
         // Below, (i << 8) skips on 16x16 block
-        s_trsm_right_lower_t_16x16_th16(L, B, X, n_bar, TS); 
+        s_trsm_rlt_16x16_th16(L, B, X, n_bar, TS); 
 
         // Update the right hand size
         L += TS; // Move L to the block beneath the diagonal
@@ -26,7 +26,7 @@ void s_trsm_right_lower_t_th16(f32* B, f32* X, f32* L, u64 n, u64 m) {
     }
 
     // Solve for the last column
-    s_trsm_right_lower_t_16x16_th16(L, B, X, n_bar, TS); 
+    s_trsm_rlt_16x16_th16(L, B, X, n_bar, TS); 
 }
 
 // Solves the linear system X L' = B (TH=8, f64)
@@ -42,13 +42,13 @@ void s_trsm_right_lower_t_th16(f32* B, f32* X, f32* L, u64 n, u64 m) {
 // arithmetic intensity, again, equal to TH, which is in general lower
 // than the inner dimension of a matmul.
 // TODO: on armv8 the gap is too significant to be explained by the above.
-void d_trsm_right_lower_t_th8(f64* B, f64* X, f64* L, u64 n, u64 m) {
+void d_trsm_rlt_th8(f64* B, f64* X, f64* L, u64 n, u64 m) {
     u64 m_bar = m >> 3; // m / 8
     u64 n_bar = n >> 3; // number of tiles in X,B
     u64 TS = m << 3;    // tile stride in elements (8 * m)
 
     for (u64 i = 0; i < m_bar - 1; i++) {
-        d_trsm_right_lower_t_8x8_th8(L, B, X, n_bar, TS);
+        d_trsm_rlt_8x8_th8(L, B, X, n_bar, TS);
 
         L += TS;     // move below current diagonal block
         B += 8 * 8;  // move to next block-column of RHS
@@ -58,5 +58,5 @@ void d_trsm_right_lower_t_th8(f64* B, f64* X, f64* L, u64 n, u64 m) {
         X += 8 * 8;  // move to next solved block-column
     }
 
-    d_trsm_right_lower_t_8x8_th8(L, B, X, n_bar, TS);
+    d_trsm_rlt_8x8_th8(L, B, X, n_bar, TS);
 }

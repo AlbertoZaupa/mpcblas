@@ -412,7 +412,7 @@ L_Walk_down_cols:
     .cfi_endproc
 
 // ============================================================================
-// trsm_right_16x16_th16(L_diag, P_panel, L_panel, nb, TS)
+// s_trsm_rlt_16x16_th16(L_diag, P_panel, L_panel, nb, TS)
 // TRSM for TH=16 blocks 
 // x0 = L_diag (diagonal block with inverse diagonals)
 // x1 = P_panel (input panel)
@@ -420,12 +420,11 @@ L_Walk_down_cols:
 // x3 = nb (number of blocks)
 // x4 = TS (tile stride in floats)
 // ============================================================================
-    .globl _s_trsm_right_16x16_th16
-    .globl _s_trsm_right_lower_t_16x16_th16
+    .globl _s_trsm_rlt_16x16_th16
+    .globl _s_trsm_rlt_16x16_th16
     .p2align 2
 
-_s_trsm_right_lower_t_16x16_th16:
-_s_trsm_right_16x16_th16:
+_s_trsm_rlt_16x16_th16:
     .cfi_startproc
     // Convert TS to bytes
     lsl x4, x4, #2
@@ -1358,13 +1357,13 @@ L_blocks_loop_16:
 
 
 // ============================================================================
-// d_trsm_right_8x8_th8 / d_trsm_right_lower_t_8x8_th8
+// d_trsm_right_lower_t_8x8_th8
 // Solves X L' = B for one 8x8 diagonal block and nb vertical RHS blocks.
 // x0 = L_diag, x1 = B_panel, x2 = X_panel, x3 = nb, x4 = TS (in f64 elements)
 // ============================================================================
-    .globl _d_trsm_right_lower_t_8x8_th8
+    .globl _d_trsm_rlt_8x8_th8
     .p2align 2
-_d_trsm_right_lower_t_8x8_th8:
+_d_trsm_rlt_8x8_th8:
     .cfi_startproc
     // x0 = L, x1 = B, x2 = X, x3 = nb, x4 = TS
 

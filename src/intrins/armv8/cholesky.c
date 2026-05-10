@@ -2,7 +2,7 @@
 #include <arm_neon.h>
 #include <math.h>
 
-extern void s_trsm_right_lower_t_16x16_th16(f32* L_diag, f32* P_panel, f32* L_panel, u64 nb, u64 TS);
+extern void s_trsm_rlt_16x16_th16(f32* L_diag, f32* P_panel, f32* L_panel, u64 nb, u64 TS);
 
 static inline void masked_store4_f32(f32* dst, float32x4_t src, uint32x4_t mask) {
     float32x4_t prev = vld1q_f32(dst);
@@ -721,7 +721,7 @@ void s_cholesky_solve_edge_panel_th16(f32* L_diag, f32* P_edge, f32* L_edge, u64
                 P_edge[c * 16 + r] = 0.0f;
             }
         }
-        s_trsm_right_lower_t_16x16_th16(L_diag, P_edge, L_edge, 1, TS);
+        s_trsm_rlt_16x16_th16(L_diag, P_edge, L_edge, 1, TS);
     }
 }
 

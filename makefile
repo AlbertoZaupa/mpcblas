@@ -105,7 +105,7 @@ testrunner: test/testrunner.cpp $(LINALG_OBJS)
 # Rule 9: trsm (X L' = B benchmark)
 trsm: test/trsm.cpp $(BUILD_DIR)/trsm.o $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/intrins_cholesky.o $(BUILD_DIR)/misc.o $(BUILD_DIR)/asm_misc.o
 	@mkdir -p $(BUILD_DIR)
-	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
+	$(CXX) $(CXXFLAGS) -I test $^ -o $(BUILD_DIR)/$@.out
 
 # Rule 9b: trsv (L' x = y benchmark)
 trsv: test/trsv.cpp $(BUILD_DIR)/asm_trsv.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/misc.o

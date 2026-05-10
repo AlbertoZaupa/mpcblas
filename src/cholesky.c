@@ -6,11 +6,11 @@ extern void s_cholesky_rank8_update(f32* Li, f32* Pi, u64 nb, u64 TS);
 extern void s_cholesky_asm_8x8(f32* L, f32* P);
 extern void d_cholesky_asm_8x8(f64* L, f64* P);
 extern void d_cholesky_blocked_8x8(f64* L, f64* P);
-extern void d_trsm_right_lower_t_8x8_th8(f64* L_diag, f64* P_panel, f64* L_panel, u64 nb, u64 TS);
+extern void d_trsm_rlt_8x8_th8(f64* L_diag, f64* P_panel, f64* L_panel, u64 nb, u64 TS);
 extern void d_cholesky_rank8_update(f64* Li, f64* Pi, u64 nb, u64 TS);
 
 extern void s_cholesky_blocked_16x16(f32* L, f32* P);
-extern void s_trsm_right_lower_t_16x16_th16(f32* L_diag, f32* P_panel, f32* L_panel, u64 nb, u64 TS);
+extern void s_trsm_rlt_16x16_th16(f32* L_diag, f32* P_panel, f32* L_panel, u64 nb, u64 TS);
 extern void s_cholesky_rank16_update(f32* L, f32* P, u64 nb, u64 TS);
 
 extern void s_cholesky_solve_edge_panel_th8(f32* L_diag, f32* P_edge, f32* L_edge, u64 edge_rows);
@@ -247,7 +247,7 @@ void s_cholesky_th16(f32* L, f32* P, u64 n) {
 
             u64 nb = n_full - i - 1;
             if (nb) {
-                s_trsm_right_lower_t_16x16_th16(L_diag, P_diag + TS, L_diag + TS, nb, TS);
+                s_trsm_rlt_16x16_th16(L_diag, P_diag + TS, L_diag + TS, nb, TS);
                 s_cholesky_rank16_update(L_diag + TS, P_diag + TS + TH * TH, nb, TS);
             }
 
@@ -273,7 +273,7 @@ void s_cholesky_th16(f32* L, f32* P, u64 n) {
         f32* L_diag = L;
         f32* L_panel = L + TS;
         u64 nb = n_bar - i - 1;
-        s_trsm_right_lower_t_16x16_th16(L_diag, P, L_panel, nb, TS);
+        s_trsm_rlt_16x16_th16(L_diag, P, L_panel, nb, TS);
 
         P += 16 * 16;
         L += TS;
@@ -304,7 +304,7 @@ void d_cholesky_th8(f64* L, f64* P, u64 n) {
 
             u64 nb = n_full - i - 1;
             if (nb) {
-                d_trsm_right_lower_t_8x8_th8(L_diag, P_diag + TS, L_diag + TS, nb, TS);
+                d_trsm_rlt_8x8_th8(L_diag, P_diag + TS, L_diag + TS, nb, TS);
                 d_cholesky_rank8_update(L_diag + TS, P_diag + TS + TH * TH, nb, TS);
             }
 
@@ -328,7 +328,7 @@ void d_cholesky_th8(f64* L, f64* P, u64 n) {
 
         P += TS;
         u64 nb = n_bar - i - 1;
-        d_trsm_right_lower_t_8x8_th8(L, P, L + TS, nb, TS);
+        d_trsm_rlt_8x8_th8(L, P, L + TS, nb, TS);
 
         P += 8 * 8;
         L += TS;
