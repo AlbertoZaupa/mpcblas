@@ -76,19 +76,9 @@ void run_benchmark_and_test(u64 n, u64 m, u32 nreps, u32 TH, u32 id, bool check,
     if (check) {
         kernel(B, X, L, n, m);
         trsm_rlt_ref<real_t>(B_ref, X_ref, L, n, m, TH);
-        i32 mismatch_row;
-        i32 mismatch_col;
-        equal_within_tol<real_t>(X, X_ref, n, m, TH, mismatch_row, mismatch_col);
-
-        if (mismatch_row >= 0 && mismatch_col >= 0) {
-            std::cerr << "\nCorrectness check failed for " << trsm_names[id] << "\n";
-            std::cerr << "First mismatch at row = " << mismatch_row << ", col = " << mismatch_col << "\n";
-            u32 mismatch_idx = to_tiled_idx(TH, m, mismatch_row, mismatch_col);
-            std::cerr << "got " << X[mismatch_idx] << " expected " << X_ref[mismatch_idx] << "\n";
-            exit(1);
-        }
+        check_equal_within_tol(X, X_ref, n, m, TH, trsm_names[id]);
     }
-
+    
     auto start = std::chrono::high_resolution_clock::now();
     for (u32 r=0; r<nreps; ++r) kernel(B, X, L, n, m);
     auto end = std::chrono::high_resolution_clock::now();
@@ -107,6 +97,7 @@ void run_benchmark_and_test(u64 n, u64 m, u32 nreps, u32 TH, u32 id, bool check,
 }
 
 int main(int argc, char** argv) {
+    enable_ftz_daz();
     vector<u64> n = {64};
     vector<u64> m = {64};
     vector<u64> nreps = {1 << 20};

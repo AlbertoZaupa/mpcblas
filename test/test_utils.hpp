@@ -26,6 +26,20 @@ void equal_within_tol(real_t* x, real_t* y, u32 n, u32 m, u32 TH, i32 &row, i32 
     col = -1;
 }
 
+template<typename real_t>
+void check_equal_within_tol(real_t* A, real_t* ref, u32 n, u32 m, u32 TH, const char* name) {
+    i32 mismatch_row;
+    i32 mismatch_col;
+    equal_within_tol<real_t>(A, ref, n, m, TH, mismatch_row, mismatch_col);
+    if (mismatch_row >= 0 && mismatch_col >= 0) {
+        std::cerr << "\nCorrectness check failed for " << name << "\n";
+        std::cerr << "First mismatch at row = " << mismatch_row << ", col = " << mismatch_col << "\n";
+        u32 mismatch_idx = to_tiled_idx(TH, m, mismatch_row, mismatch_col);
+        std::cerr << "got " << A[mismatch_idx] << " expected " << ref[mismatch_idx] << "\n";
+        exit(1);
+    }
+}
+
 bool not_in(const std::string& str, const std::string *array, u32 length) {
     for (u32 i=0; i<length; ++i) 
         if (array[i] == str) return false;

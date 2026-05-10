@@ -72,17 +72,7 @@ void run_benchmark_and_test(u64 n, u32 nreps, u32 id, u32 TH, bool check_correct
     if (check_correctness) {
         kernel(L, P, n);
         cholesky_ref<real_t>(L_ref, P_copy, n, TH);
-
-        i32 mismatch_row;
-        i32 mismatch_col;
-        equal_within_tol<real_t>(L_ref, L, n, n, TH, mismatch_row, mismatch_col);
-        if (mismatch_col >= 0 && mismatch_row >= 0) {
-            std::cerr << "Correctness check failed!\n";
-            std::cerr << "First mismatch at row = " << mismatch_row << ", col = " << mismatch_col << "\n";
-            u32 mismatch_idx = to_tiled_idx(TH, n, mismatch_row, mismatch_col);
-            std::cerr << "got " << L[mismatch_idx] << " expected " << L_ref[mismatch_idx] << "\n";
-            exit(1);
-        }
+        check_equal_within_tol(L, L_ref, n, n, TH, cholesky_names[id]);
     }
 
     auto start = chrono::high_resolution_clock::now();

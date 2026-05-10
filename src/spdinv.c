@@ -17,7 +17,7 @@ void s_spdinv_th16(f32* dst, f32* P, u64 n) {
 
     // We compute (L⁻1)' by solving X L' = I
     s_materialize_identity_th16(P, n); // Materialize the identiy matrix.
-    s_trsm_right_lower_t_th16(P, P, dst, n, n);
+    s_trsm_rlt_th16(P, P, dst, n, n);
 
     // Compute the matmul P = (L⁻1)' L⁻1
     s_spdinv_UUt_kernel_th16(dst, P, n);
@@ -34,7 +34,7 @@ void d_spdinv_th8(f64* dst, f64* P, u64 n) {
 
     // Compute (L^-1)' by solving X L' = I
     d_materialize_identity_th8(P, n);
-    d_trsm_right_lower_t_th8(P, P, dst, n, n);
+    d_trsm_rlt_th8(P, P, dst, n, n);
 
     // Compute P^-1 = (L')^-1 L'
     d_spdinv_UUt_kernel_th8(dst, P, n);

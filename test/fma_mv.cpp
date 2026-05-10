@@ -87,15 +87,7 @@ void run_benchmark_and_test(u32 n, u32 m, u32 nreps, bool transpose, u32 fma_mv_
         else fma_mv_n_ref<real_t>(dst_cmp, y_cmp, A, x, n, m, TH);
 
         u64 res_dim = transpose ? m : n;
-        i32 mismatch_row;
-        i32 mismatch_col;
-        equal_within_tol<real_t>(dst_cmp, dst, res_dim, 1, TH, mismatch_row, mismatch_col);
-        if (mismatch_row >= 0) {
-            std::cerr << "\nCorrectness check failed for " << fma_mv_names[fma_mv_id] << "\n";
-            std::cerr << "Index " << mismatch_row << " got " << dst[mismatch_row]
-                        << " expected " << dst_cmp[mismatch_row] << "\n";
-            exit(1);
-        }
+        check_equal_within_tol(dst, dst_cmp, res_dim, 1, TH, fma_mv_names[fma_mv_id]);
     }
 
     auto start = chrono::high_resolution_clock::now();

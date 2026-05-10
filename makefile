@@ -43,6 +43,7 @@ LINALG_OBJS := \
 	$(BUILD_DIR)/asm_trsm.o \
 	$(BUILD_DIR)/trsm.o \
 	$(BUILD_DIR)/intrins_cholesky.o \
+	$(BUILD_DIR)/intrins_trsm.o \
 	$(BUILD_DIR)/misc.o \
 	$(BUILD_DIR)/asm_misc.o
 
@@ -103,7 +104,7 @@ testrunner: test/testrunner.cpp $(LINALG_OBJS)
 	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
 
 # Rule 9: trsm (X L' = B benchmark)
-trsm: test/trsm.cpp $(BUILD_DIR)/trsm.o $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/intrins_cholesky.o $(BUILD_DIR)/misc.o $(BUILD_DIR)/asm_misc.o
+trsm: test/trsm.cpp $(BUILD_DIR)/trsm.o $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/intrins_cholesky.o $(BUILD_DIR)/intrins_trsm.o $(BUILD_DIR)/misc.o $(BUILD_DIR)/asm_misc.o
 	@mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) -I test $^ -o $(BUILD_DIR)/$@.out
 
@@ -113,12 +114,12 @@ trsv: test/trsv.cpp $(BUILD_DIR)/asm_trsv.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/mi
 	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
 
 # Rule 10: spdinv_UUt (U*U' benchmark)
-spdinv_UUt: test/spdinv_UUt.cpp $(BUILD_DIR)/spdinv.o $(BUILD_DIR)/asm_spdinv.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/trsm.o $(BUILD_DIR)/intrins_cholesky.o $(BUILD_DIR)/misc.o $(BUILD_DIR)/asm_misc.o
+spdinv_UUt: test/spdinv_UUt.cpp $(BUILD_DIR)/spdinv.o $(BUILD_DIR)/asm_spdinv.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/trsm.o $(BUILD_DIR)/intrins_cholesky.o $(BUILD_DIR)/intrins_trsm.o $(BUILD_DIR)/misc.o $(BUILD_DIR)/asm_misc.o
 	@mkdir -p $(BUILD_DIR)
-	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
+	$(CXX) $(CXXFLAGS) -I test $^ -o $(BUILD_DIR)/$@.out
 
 # Rule 11: spdinv (full matrix inverse benchmark)
-spdinv: test/spdinv.cpp $(BUILD_DIR)/spdinv.o $(BUILD_DIR)/asm_spdinv.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/trsm.o $(BUILD_DIR)/intrins_cholesky.o $(BUILD_DIR)/misc.o $(BUILD_DIR)/asm_misc.o
+spdinv: test/spdinv.cpp $(BUILD_DIR)/spdinv.o $(BUILD_DIR)/asm_spdinv.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/trsm.o $(BUILD_DIR)/intrins_cholesky.o $(BUILD_DIR)/intrins_trsm.o $(BUILD_DIR)/misc.o $(BUILD_DIR)/asm_misc.o
 	@mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
 
@@ -128,12 +129,12 @@ transpose: test/transpose.cpp $(BUILD_DIR)/asm_misc.o $(BUILD_DIR)/utils.o $(BUI
 	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
 
 # Rule 13: time_riccati (OCP Riccati recursion benchmark)
-time_riccati: test/ocp/time_riccati.cpp $(BUILD_DIR)/ocp/riccati.o $(BUILD_DIR)/spdinv.o $(BUILD_DIR)/asm_spdinv.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/trsm.o $(BUILD_DIR)/intrins_cholesky.o $(BUILD_DIR)/misc.o $(BUILD_DIR)/asm_misc.o $(BUILD_DIR)/asm_syrk.o $(BUILD_DIR)/asm_fma_mv.o $(BUILD_DIR)/asm_trsv.o $(BUILD_DIR)/asm_trmm.o
+time_riccati: test/ocp/time_riccati.cpp $(BUILD_DIR)/ocp/riccati.o $(BUILD_DIR)/spdinv.o $(BUILD_DIR)/asm_spdinv.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/trsm.o $(BUILD_DIR)/intrins_cholesky.o $(BUILD_DIR)/intrins_trsm.o $(BUILD_DIR)/misc.o $(BUILD_DIR)/asm_misc.o $(BUILD_DIR)/asm_syrk.o $(BUILD_DIR)/asm_fma_mv.o $(BUILD_DIR)/asm_trsv.o $(BUILD_DIR)/asm_trmm.o
 	@mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
 
 # Rule 14: time_lqr (OCP LQR solve benchmark)
-time_lqr: test/ocp/time_lqr.cpp $(BUILD_DIR)/ocp/lqr.o $(BUILD_DIR)/ocp/riccati.o $(BUILD_DIR)/spdinv.o $(BUILD_DIR)/asm_spdinv.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/asm_fma_mv.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/trsm.o $(BUILD_DIR)/intrins_cholesky.o $(BUILD_DIR)/misc.o $(BUILD_DIR)/asm_misc.o $(BUILD_DIR)/asm_syrk.o $(BUILD_DIR)/asm_trsv.o $(BUILD_DIR)/asm_trmm.o
+time_lqr: test/ocp/time_lqr.cpp $(BUILD_DIR)/ocp/lqr.o $(BUILD_DIR)/ocp/riccati.o $(BUILD_DIR)/spdinv.o $(BUILD_DIR)/asm_spdinv.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/asm_fma_mv.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/trsm.o $(BUILD_DIR)/intrins_cholesky.o $(BUILD_DIR)/intrins_trsm.o $(BUILD_DIR)/misc.o $(BUILD_DIR)/asm_misc.o $(BUILD_DIR)/asm_syrk.o $(BUILD_DIR)/asm_trsv.o $(BUILD_DIR)/asm_trmm.o
 	@mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
 

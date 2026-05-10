@@ -76,17 +76,7 @@ void run_benchmark_and_test(u64 n, u64 k, u32 nreps, u32 TH, u32 id, bool check_
     if (check_correctness) {
         kernel(dst, A, L, n, k);
         trmm_rl_ref<real_t>(ref, A, L, n, k, TH);
-
-        i32 mismatch_row;
-        i32 mismatch_col;
-        equal_within_tol<real_t>(dst, ref, n, k, TH, mismatch_row, mismatch_col);
-        if (mismatch_row >= 0 && mismatch_col >= 0) {
-            std::cerr << "\nCorrectness check failed for " << trmm_names[id] << "\n";
-            u32 mismatch_idx = to_tiled_idx(TH, k, mismatch_row, mismatch_col); 
-            std::cerr << "Index " << mismatch_idx << " got " << dst[mismatch_idx]
-                        << " expected " << ref[mismatch_idx] << "\n";
-            exit(1);
-        }
+        check_equal_within_tol(dst, ref, n, k, TH, trmm_names[id]);
     }
 
     auto start = std::chrono::high_resolution_clock::now();

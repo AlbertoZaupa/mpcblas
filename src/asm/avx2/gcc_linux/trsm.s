@@ -420,10 +420,10 @@ s_trsm_cholesky_th8:
 # rcx = nb (number of blocks)
 # r8 = TS (tile stride in floats)
 # ============================================================================
-    .global s_trsm_right_lower_t_16x16_th16
-    .type s_trsm_right_lower_t_16x16_th16, @function
+    .global s_trsm_rlt_16x16_th16
+    .type s_trsm_rlt_16x16_th16, @function
 
-s_trsm_right_lower_t_16x16_th16:
+s_trsm_rlt_16x16_th16:
     # r9 = TS in bytes
     movq %r8, %r9
     shl $2, %r9    
@@ -1144,18 +1144,15 @@ s_trsm_right_lower_t_16x16_th16:
     vzeroupper
     ret
 
-    .size s_trsm_right_lower_t_16x16_th16, .-s_trsm_right_lower_t_16x16_th16
+    .size s_trsm_rlt_16x16_th16, .-s_trsm_rlt_16x16_th16
 
-# d_trsm_right_lower_t_8x8_th8(L_diag, B_panel, X_panel, nb, TS)
+# d_trsm_rlt_8x8_th8(L_diag, B_panel, X_panel, nb, TS)
 # Solves X L' = B for one TH=8 f64 diagonal block and nb RHS tiles.
 # rdi = L_diag, rsi = B_panel, rdx = X_panel, rcx = nb, r8 = TS elements
-    .global d_trsm_right_8x8_th8
-    .global d_trsm_right_lower_t_8x8_th8
-    .type d_trsm_right_8x8_th8, @function
-    .type d_trsm_right_lower_t_8x8_th8, @function
+    .global d_trsm_rlt_8x8_th8
+    .type d_trsm_rlt_8x8_th8, @function
 
-d_trsm_right_lower_t_8x8_th8:
-d_trsm_right_8x8_th8:
+d_trsm_rlt_8x8_th8:
     testq %rcx, %rcx
     jz .Ldtrsm8_end
 
@@ -1329,8 +1326,7 @@ d_trsm_right_8x8_th8:
 
 .Ldtrsm8_end:
     ret
-    .size d_trsm_right_8x8_th8, .-d_trsm_right_8x8_th8
-    .size d_trsm_right_lower_t_8x8_th8, .-d_trsm_right_lower_t_8x8_th8
+    .size d_trsm_rlt_8x8_th8, .-d_trsm_rlt_8x8_th8
 
 .macro DRANK8_LOAD_4COLS coff
     vmovapd \coff(%rdi), %ymm0

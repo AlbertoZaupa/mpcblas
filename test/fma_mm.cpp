@@ -58,18 +58,7 @@ void run_benchmark_and_test(u64 n, u64 m, u64 k, u32 TH, u32 nreps, u32 fma_mm_i
     if (check_correctness) {
         kernel(dst, C, A, B, n, m, k);
         fma_mm_nt_ref<real_t>(cmp, C, A, B, n, m, k, TH);
-
-        i32 mismatch_row;
-        i32 mismatch_col;
-        equal_within_tol<real_t>(cmp, dst, n, m, TH, mismatch_row, mismatch_col);
-        if (mismatch_row >= 0 && mismatch_col >= 0) {
-            std::cerr << "\nCorrectness check failed for " << fma_mm_names[fma_mm_id] << "\n";
-            std::cerr << "First mismatch at row = " << mismatch_row << ", col = " << mismatch_col << "\n";
-            u32 mismatch_idx = to_tiled_idx(TH, m, mismatch_row, mismatch_col);
-            std::cerr << "got " << dst[mismatch_idx] << " expected " << cmp[mismatch_idx] << "\n";
-            exit(1);
-        }
-
+        check_equal_within_tol(dst, cmp, n, m, TH, fma_mm_names[fma_mm_id]);
     }
 
     auto start = chrono::high_resolution_clock::now();
