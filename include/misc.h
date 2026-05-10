@@ -31,6 +31,25 @@ void d_memcpy(f64* dst, f64* src, u64 n);
 void s_scalar_multiply(f32* dst, f32 a, u64 n);
 void d_scalar_multiply(f64* dst, f64 a, u64 n);
 
+#if defined(__x86_64__) || defined(__i386__)
+#include <immintrin.h>
+static inline void enable_ftz_daz(void) {
+    _MM_SET_FLUSH_ZERO_MODE(_MM_FLUSH_ZERO_ON);
+    _MM_SET_DENORMALS_ZERO_MODE(_MM_DENORMALS_ZERO_ON);
+}
+#elif defined(__aarch64__)
+static inline void enable_ftz_daz(void) {
+    uint64_t fpcr;
+    __asm__ volatile("mrs %0, fpcr" : "=r"(fpcr));
+    fpcr |= (1ULL << 24); // FZ: flush single/double-precision subnormals to s_zero
+    fpcr |= (1ULL << 19); // FZ16: flush half-precision subnormals to s_zero
+    __asm__ volatile("msr fpcr, %0" :: "r"(fpcr));
+    __asm__ volatile("isb");
+}
+#else
+static inline void enable_ftz_daz(void) {}
+#endif
+
 #ifdef __cplusplus
 }
 #endif

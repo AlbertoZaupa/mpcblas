@@ -112,6 +112,7 @@ void run_benchmark_and_test(u32 n, u32 m, u32 nreps, bool transpose, u32 fma_mv_
 }
 
 int main(int argc, char** argv) {
+    enable_ftz_daz();
     u32 fma_mv_id = 0;
     bool check_correctness = true;
     vector<u64> n_values = {64};

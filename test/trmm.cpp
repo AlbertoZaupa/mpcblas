@@ -28,12 +28,13 @@ static u32 TH_id(u32 kernel_id) {
 }
 
 static bool is_f64_id(u32 kernel_id) {
-    return kernel_id == 0;
+    return kernel_id == 1;
 }
 
 static void printUsage(const char* progName) {
     cout << "Usage: " << progName << " [options]\n"
          << "Options:\n"
+         << "  --id <uint>     kernel id\n"
          << "  --n <uint>      number of rows of A\n"
          << "  --k <uint>      number of rows of L\n"
          << "  --nreps <uint>  (log2 of) repetitions for timing\n"
@@ -42,7 +43,7 @@ static void printUsage(const char* progName) {
 }
 
 const std::string valid_options[] = {
-    "--n", "--k", "--nreps", "--check", "--help"
+    "--id", "--n", "--k", "--nreps", "--check", "--help"
 };
 
 const u32 n_valid_options = sizeof(valid_options) / sizeof(valid_options[0]);
@@ -60,13 +61,13 @@ void run_benchmark_and_test(u64 n, u64 k, u32 nreps, u32 TH, u32 id, bool check_
     u32 numel_L = get_mat_numel(n, k, TH);
     mempool pool;
 
-    u32 nbytes = numel_A * 4 + numel_L;
+    u32 nbytes = (numel_A * 4 + numel_L) * sizeof(real_t);
     mempool_init(&pool, nbytes + 5*64, 1);
-    real_t* A = mempool_alloc(&pool, numel_A*sizeof(real_t));
-    real_t* dst = mempool_alloc(&pool, numel_A*sizeof(real_t));
-    real_t* ref = mempool_alloc(&pool, numel_A*sizeof(real_t));
-    real_t* zeros = mempool_addloc(&pool, numel_A*sizeof(real_t));
-    real_t* L = mempool_alloc(&pool, numel_L*sizeof(real_t));
+    real_t* A = (real_t*) mempool_alloc_64B_aligned(&pool, numel_A*sizeof(real_t));
+    real_t* dst = (real_t*) mempool_alloc_64B_aligned(&pool, numel_A*sizeof(real_t));
+    real_t* ref = (real_t*) mempool_alloc_64B_aligned(&pool, numel_A*sizeof(real_t));
+    real_t* zeros = (real_t*) mempool_alloc_64B_aligned(&pool, numel_A*sizeof(real_t));
+    real_t* L = (real_t*) mempool_alloc_64B_aligned(&pool, numel_L*sizeof(real_t));
 
     build_spd_mat<real_t>(L, n, TH);
     cholesky_ref<real_t>(L, L, n, TH);
@@ -79,7 +80,7 @@ void run_benchmark_and_test(u64 n, u64 k, u32 nreps, u32 TH, u32 id, bool check_
         i32 mismatch_col;
         equal_within_tol<real_t>(dst, ref, n, k, TH, mismatch_row, mismatch_col);
         if (mismatch_row >= 0 && mismatch_col >= 0) {
-            std::cerr << "\nCorrectness check failed for " << trmm_names[fma_mv_id] << "\n";
+            std::cerr << "\nCorrectness check failed for " << trmm_names[id] << "\n";
             u32 mismatch_idx = to_tiled_idx(TH, k, mismatch_row, mismatch_col); 
             std::cerr << "Index " << mismatch_idx << " got " << dst[mismatch_idx]
                         << " expected " << ref[mismatch_idx] << "\n";
@@ -106,6 +107,7 @@ void run_benchmark_and_test(u64 n, u64 k, u32 nreps, u32 TH, u32 id, bool check_
 }
 
 int main(int argc, char** argv) {
+    enable_ftz_daz();
     u64 trmm_id = 0;
     vector<u64> n_values = {32};
     vector<u64> k_values = {32};

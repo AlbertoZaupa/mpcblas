@@ -101,6 +101,7 @@ void run_benchmark_and_test(u64 n, u32 nreps, u32 id, u32 TH, bool check_correct
 }
 
 int main(int argc, char** argv) {
+    enable_ftz_daz();
     u32 id = 0;
     vector<u64> n_values = {32};
     vector<u64> nreps_values = {1 << 21};

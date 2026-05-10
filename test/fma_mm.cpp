@@ -108,6 +108,7 @@ const std::string valid_options[] = {
 const u32 n_valid_options = sizeof(valid_options) / sizeof(valid_options[0]);
 
 i32 main(i32 argc, char** argv) {
+    enable_ftz_daz();
     vector<u64> n_values = {32};
     vector<u64> m_values = {32};
     vector<u64> k_values = {32};

@@ -275,7 +275,7 @@ void transpose_ref(real_t* dst, real_t* src, u64 nrows, u64 ncols, u64 th) {
 // Computes dst = A @ L, where L is lower triangular
 template<typename real_t>
 void trmm_rl_ref(real_t* dst, real_t* A, real_t* L, u64 n, u64 k, u64 TH) {
-    u32 numel = get_mat_numel(dst, n, k, TH);
+    u32 numel = get_mat_numel(n, k, TH);
     for (u32 i=0; i<numel; ++i) dst[i] = 0.0f;
 
     for (u32 i=0; i<n; ++i)
