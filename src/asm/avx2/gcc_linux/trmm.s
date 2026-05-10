@@ -6,7 +6,7 @@
 # - A is n x k (dense)
 # - L is k x k (lower triangular)
 # - TH=16 tiled storage for all matrices
-# - n and k are multiples of 16
+# - n and k may be arbitrary positive dimensions
 #
 # Microkernel: 16x4 block of dst.
 # For each block-column j (in 4-column units), we accumulate:
@@ -27,8 +27,9 @@
 #   rbx = stride_minus48 = stride_bytes - 48
 #
 # Stack locals:
-#   [rsp+0] = k_bar = k / 4
-#   [rsp+8] = n_bar = n / 16
+#   [rsp+0]  = k_bar = floor(k / 4)
+#   [rsp+8]  = n_bar = ceil(n / 16)
+#   [rsp+16] = k_tail = k % 4
 
     .global s_trmm_rl_16x4_th16
     .type s_trmm_rl_16x4_th16, @function
@@ -41,7 +42,7 @@ s_trmm_rl_16x4_th16:
     pushq %r15
     pushq %rbx
     pushq %rbp
-    subq $16, %rsp
+    subq $32, %rsp
 
     movq %rsi, %r12                  # A base
     movq %rdx, %r13                  # L base
@@ -57,9 +58,18 @@ s_trmm_rl_16x4_th16:
     shrq $2, %rax
     movq %rax, (%rsp)                # k_bar
 
+    movq %r8, %rax
+    andq $3, %rax
+    movq %rax, 16(%rsp)              # k_tail
+
     movq %rcx, %rax
+    addq $15, %rax
     shrq $4, %rax
     movq %rax, 8(%rsp)               # n_bar
+
+    movq (%rsp), %rax
+    orq 16(%rsp), %rax
+    jz .Ltrmm_done
 
     xorq %rbp, %rbp                  # bi = 0
 
@@ -79,7 +89,7 @@ s_trmm_rl_16x4_th16:
 
 .Ltrmm_j_loop:
     cmpq (%rsp), %rcx
-    jge .Ltrmm_next_bi
+    jge .Ltrmm_after_full_j
 
     # dst_ptr = dst_row_base + j * 256
     movq %rcx, %rax
@@ -168,7 +178,7 @@ s_trmm_rl_16x4_th16:
     movq (%rsp), %r8
     subq %rcx, %r8
     decq %r8
-    jle .Ltrmm_store_block
+    jle .Ltrmm_after_dense_full
 
     # Advance A ptr to l = j+1
     addq $256, %rsi
@@ -486,7 +496,7 @@ s_trmm_rl_16x4_th16:
 
 .Ltrmm_tail_loop:
     andq $3, %r8
-    jz .Ltrmm_store_block
+    jz .Ltrmm_after_dense_full
 
 .Ltrmm_tail_iter:
     # one dense block
@@ -564,6 +574,80 @@ s_trmm_rl_16x4_th16:
     decq %r8
     jne .Ltrmm_tail_iter
 
+.Ltrmm_after_dense_full:
+    cmpq $0, 16(%rsp)
+    je .Ltrmm_store_block
+
+    # Add dense contribution from l = 4*k_bar .. k-1.
+    movq (%rsp), %rax
+    shlq $8, %rax
+    leaq (%r10, %rax), %rsi          # A tail block
+
+    movq (%rsp), %rax
+    shrq $2, %rax
+    imulq %r15, %rax
+    leaq (%r13, %rax), %rdx
+
+    movq %rcx, %rax
+    shlq $8, %rax
+    addq %rax, %rdx
+
+    movq (%rsp), %rax
+    andq $3, %rax
+    shlq $4, %rax
+    addq %rax, %rdx                  # L tail block, column block j
+
+    movq 16(%rsp), %r9
+
+    vmovaps   0(%rsi), %ymm8
+    vmovaps  32(%rsi), %ymm9
+    vbroadcastss   0(%rdx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm0
+    vfmadd231ps %ymm9, %ymm10, %ymm1
+    vbroadcastss  64(%rdx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm2
+    vfmadd231ps %ymm9, %ymm10, %ymm3
+    vbroadcastss 128(%rdx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm4
+    vfmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 192(%rdx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm6
+    vfmadd231ps %ymm9, %ymm10, %ymm7
+    cmpq $1, %r9
+    je .Ltrmm_store_block
+
+    vmovaps  64(%rsi), %ymm8
+    vmovaps  96(%rsi), %ymm9
+    vbroadcastss   4(%rdx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm0
+    vfmadd231ps %ymm9, %ymm10, %ymm1
+    vbroadcastss  68(%rdx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm2
+    vfmadd231ps %ymm9, %ymm10, %ymm3
+    vbroadcastss 132(%rdx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm4
+    vfmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 196(%rdx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm6
+    vfmadd231ps %ymm9, %ymm10, %ymm7
+    cmpq $2, %r9
+    je .Ltrmm_store_block
+
+    vmovaps 128(%rsi), %ymm8
+    vmovaps 160(%rsi), %ymm9
+    vbroadcastss   8(%rdx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm0
+    vfmadd231ps %ymm9, %ymm10, %ymm1
+    vbroadcastss  72(%rdx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm2
+    vfmadd231ps %ymm9, %ymm10, %ymm3
+    vbroadcastss 136(%rdx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm4
+    vfmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 200(%rdx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm6
+    vfmadd231ps %ymm9, %ymm10, %ymm7
+
 .Ltrmm_store_block:
     vmovaps %ymm0,   0(%rdi)
     vmovaps %ymm1,  32(%rdi)
@@ -577,12 +661,86 @@ s_trmm_rl_16x4_th16:
     incq %rcx
     jmp .Ltrmm_j_loop
 
+.Ltrmm_after_full_j:
+    cmpq $0, 16(%rsp)
+    je .Ltrmm_next_bi
+
+    # Final partial output block starts at column 4*k_bar.
+    movq (%rsp), %rax
+    shlq $8, %rax
+    leaq (%r11, %rax), %rdi
+    leaq (%r10, %rax), %rsi
+
+    vxorps %ymm0, %ymm0, %ymm0
+    vxorps %ymm1, %ymm1, %ymm1
+    vxorps %ymm2, %ymm2, %ymm2
+    vxorps %ymm3, %ymm3, %ymm3
+    vxorps %ymm4, %ymm4, %ymm4
+    vxorps %ymm5, %ymm5, %ymm5
+
+    movq (%rsp), %rax
+    shrq $2, %rax
+    imulq %r15, %rax
+    leaq (%r13, %rax), %rdx
+
+    movq (%rsp), %rax
+    shlq $8, %rax
+    addq %rax, %rdx
+
+    movq (%rsp), %rax
+    andq $3, %rax
+    shlq $4, %rax
+    addq %rax, %rdx                  # L diagonal block for final tail
+
+    movq 16(%rsp), %r9
+
+    vmovaps   0(%rsi), %ymm8
+    vmovaps  32(%rsi), %ymm9
+    vbroadcastss   0(%rdx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm0
+    vfmadd231ps %ymm9, %ymm10, %ymm1
+    cmpq $1, %r9
+    je .Ltrmm_store_final_tail1
+
+    vmovaps  64(%rsi), %ymm8
+    vmovaps  96(%rsi), %ymm9
+    vbroadcastss   4(%rdx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm0
+    vfmadd231ps %ymm9, %ymm10, %ymm1
+    vbroadcastss  68(%rdx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm2
+    vfmadd231ps %ymm9, %ymm10, %ymm3
+    cmpq $2, %r9
+    je .Ltrmm_store_final_tail2
+
+    vmovaps 128(%rsi), %ymm8
+    vmovaps 160(%rsi), %ymm9
+    vbroadcastss   8(%rdx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm0
+    vfmadd231ps %ymm9, %ymm10, %ymm1
+    vbroadcastss  72(%rdx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm2
+    vfmadd231ps %ymm9, %ymm10, %ymm3
+    vbroadcastss 136(%rdx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm4
+    vfmadd231ps %ymm9, %ymm10, %ymm5
+
+.Ltrmm_store_final_tail3:
+    vmovaps %ymm4, 128(%rdi)
+    vmovaps %ymm5, 160(%rdi)
+.Ltrmm_store_final_tail2:
+    vmovaps %ymm2,  64(%rdi)
+    vmovaps %ymm3,  96(%rdi)
+.Ltrmm_store_final_tail1:
+    vmovaps %ymm0,   0(%rdi)
+    vmovaps %ymm1,  32(%rdi)
+
 .Ltrmm_next_bi:
     incq %rbp
     jmp .Ltrmm_bi_loop
 
 .Ltrmm_done:
-    addq $16, %rsp
+    addq $32, %rsp
     popq %rbp
     popq %rbx
     popq %r15
@@ -600,7 +758,7 @@ s_trmm_rl_16x4_th16:
 # - A is n x k (dense)
 # - L is k x k (lower triangular)
 # - TH=8 tiled storage for all matrices
-# - n and k are multiples of 8
+# - n and k may be arbitrary positive dimensions
 #
 # Microkernel: 8x4 block of dst.
 # Accumulator register map:
@@ -627,8 +785,9 @@ s_trmm_rl_16x4_th16:
 #   rbx = stride_minus32 = stride_bytes - 32
 #
 # Stack locals:
-#   [rsp+0] = k_bar = k / 4
-#   [rsp+8] = n_bar = n / 8
+#   [rsp+0]  = k_bar = floor(k / 4)
+#   [rsp+8]  = n_bar = ceil(n / 8)
+#   [rsp+16] = k_tail = k % 4
 
     .macro DTRMM_8X4_DENSE_BODY
     vmovapd   0(%rsi), %ymm8
@@ -717,7 +876,7 @@ d_trmm_rl_8x4_th8:
     pushq %r15
     pushq %rbx
     pushq %rbp
-    subq $16, %rsp
+    subq $32, %rsp
 
     movq %rsi, %r12                  # A base
     movq %rdx, %r13                  # L base
@@ -733,9 +892,18 @@ d_trmm_rl_8x4_th8:
     shrq $2, %rax
     movq %rax, (%rsp)                # k_bar
 
+    movq %r8, %rax
+    andq $3, %rax
+    movq %rax, 16(%rsp)              # k_tail
+
     movq %rcx, %rax
+    addq $7, %rax
     shrq $3, %rax
     movq %rax, 8(%rsp)               # n_bar
+
+    movq (%rsp), %rax
+    orq 16(%rsp), %rax
+    jz .Ldtrmm_done
 
     xorq %rbp, %rbp                  # bi = 0
 
@@ -755,7 +923,7 @@ d_trmm_rl_8x4_th8:
 
 .Ldtrmm_j_loop:
     cmpq (%rsp), %rcx
-    jge .Ldtrmm_next_bi
+    jge .Ldtrmm_after_full_j
 
     # dst_ptr = dst_row_base + j * 256
     movq %rcx, %rax
@@ -844,7 +1012,7 @@ d_trmm_rl_8x4_th8:
     movq (%rsp), %r8
     subq %rcx, %r8
     decq %r8
-    jle .Ldtrmm_store_block
+    jle .Ldtrmm_after_dense_full
 
     # Advance A ptr to l = j+1
     addq $256, %rsi
@@ -915,13 +1083,87 @@ d_trmm_rl_8x4_th8:
 
 .Ldtrmm_tail_loop:
     andq $3, %r8
-    jz .Ldtrmm_store_block
+    jz .Ldtrmm_after_dense_full
 
 .Ldtrmm_tail_iter:
     DTRMM_8X4_DENSE_STEP
 
     decq %r8
     jne .Ldtrmm_tail_iter
+
+.Ldtrmm_after_dense_full:
+    cmpq $0, 16(%rsp)
+    je .Ldtrmm_store_block
+
+    # Add dense contribution from l = 4*k_bar .. k-1.
+    movq (%rsp), %rax
+    shlq $8, %rax
+    leaq (%r10, %rax), %rsi          # A tail block
+
+    movq (%rsp), %rax
+    shrq $1, %rax
+    imulq %r15, %rax
+    leaq (%r13, %rax), %rdx
+
+    movq %rcx, %rax
+    shlq $8, %rax
+    addq %rax, %rdx
+
+    movq (%rsp), %rax
+    andq $1, %rax
+    shlq $5, %rax
+    addq %rax, %rdx                  # L tail block, column block j
+
+    movq 16(%rsp), %r9
+
+    vmovapd   0(%rsi), %ymm8
+    vmovapd  32(%rsi), %ymm9
+    vbroadcastsd   0(%rdx), %ymm10
+    vbroadcastsd  64(%rdx), %ymm11
+    vbroadcastsd 128(%rdx), %ymm12
+    vbroadcastsd 192(%rdx), %ymm13
+    vfmadd231pd %ymm8, %ymm10, %ymm0
+    vfmadd231pd %ymm9, %ymm10, %ymm1
+    vfmadd231pd %ymm8, %ymm11, %ymm2
+    vfmadd231pd %ymm9, %ymm11, %ymm3
+    vfmadd231pd %ymm8, %ymm12, %ymm4
+    vfmadd231pd %ymm9, %ymm12, %ymm5
+    vfmadd231pd %ymm8, %ymm13, %ymm6
+    vfmadd231pd %ymm9, %ymm13, %ymm7
+    cmpq $1, %r9
+    je .Ldtrmm_store_block
+
+    vmovapd  64(%rsi), %ymm8
+    vmovapd  96(%rsi), %ymm9
+    vbroadcastsd   8(%rdx), %ymm10
+    vbroadcastsd  72(%rdx), %ymm11
+    vbroadcastsd 136(%rdx), %ymm12
+    vbroadcastsd 200(%rdx), %ymm13
+    vfmadd231pd %ymm8, %ymm10, %ymm0
+    vfmadd231pd %ymm9, %ymm10, %ymm1
+    vfmadd231pd %ymm8, %ymm11, %ymm2
+    vfmadd231pd %ymm9, %ymm11, %ymm3
+    vfmadd231pd %ymm8, %ymm12, %ymm4
+    vfmadd231pd %ymm9, %ymm12, %ymm5
+    vfmadd231pd %ymm8, %ymm13, %ymm6
+    vfmadd231pd %ymm9, %ymm13, %ymm7
+    cmpq $2, %r9
+    je .Ldtrmm_store_block
+
+    vmovapd 128(%rsi), %ymm8
+    vmovapd 160(%rsi), %ymm9
+    vbroadcastsd  16(%rdx), %ymm10
+    vbroadcastsd  80(%rdx), %ymm11
+    vbroadcastsd 144(%rdx), %ymm12
+    vbroadcastsd 208(%rdx), %ymm13
+    vfmadd231pd %ymm8, %ymm10, %ymm0
+    vfmadd231pd %ymm9, %ymm10, %ymm1
+    vfmadd231pd %ymm8, %ymm11, %ymm2
+    vfmadd231pd %ymm9, %ymm11, %ymm3
+    vfmadd231pd %ymm8, %ymm12, %ymm4
+    vfmadd231pd %ymm9, %ymm12, %ymm5
+    vfmadd231pd %ymm8, %ymm13, %ymm6
+    vfmadd231pd %ymm9, %ymm13, %ymm7
 
 .Ldtrmm_store_block:
     vmovapd %ymm0,   0(%rdi)
@@ -936,12 +1178,86 @@ d_trmm_rl_8x4_th8:
     incq %rcx
     jmp .Ldtrmm_j_loop
 
+.Ldtrmm_after_full_j:
+    cmpq $0, 16(%rsp)
+    je .Ldtrmm_next_bi
+
+    # Final partial output block starts at column 4*k_bar.
+    movq (%rsp), %rax
+    shlq $8, %rax
+    leaq (%r11, %rax), %rdi
+    leaq (%r10, %rax), %rsi
+
+    vxorpd %ymm0, %ymm0, %ymm0
+    vxorpd %ymm1, %ymm1, %ymm1
+    vxorpd %ymm2, %ymm2, %ymm2
+    vxorpd %ymm3, %ymm3, %ymm3
+    vxorpd %ymm4, %ymm4, %ymm4
+    vxorpd %ymm5, %ymm5, %ymm5
+
+    movq (%rsp), %rax
+    shrq $1, %rax
+    imulq %r15, %rax
+    leaq (%r13, %rax), %rdx
+
+    movq (%rsp), %rax
+    shlq $8, %rax
+    addq %rax, %rdx
+
+    movq (%rsp), %rax
+    andq $1, %rax
+    shlq $5, %rax
+    addq %rax, %rdx                  # L diagonal block for final tail
+
+    movq 16(%rsp), %r9
+
+    vmovapd   0(%rsi), %ymm8
+    vmovapd  32(%rsi), %ymm9
+    vbroadcastsd   0(%rdx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm0
+    vfmadd231pd %ymm9, %ymm10, %ymm1
+    cmpq $1, %r9
+    je .Ldtrmm_store_final_tail1
+
+    vmovapd  64(%rsi), %ymm8
+    vmovapd  96(%rsi), %ymm9
+    vbroadcastsd   8(%rdx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm0
+    vfmadd231pd %ymm9, %ymm10, %ymm1
+    vbroadcastsd  72(%rdx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm2
+    vfmadd231pd %ymm9, %ymm10, %ymm3
+    cmpq $2, %r9
+    je .Ldtrmm_store_final_tail2
+
+    vmovapd 128(%rsi), %ymm8
+    vmovapd 160(%rsi), %ymm9
+    vbroadcastsd  16(%rdx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm0
+    vfmadd231pd %ymm9, %ymm10, %ymm1
+    vbroadcastsd  80(%rdx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm2
+    vfmadd231pd %ymm9, %ymm10, %ymm3
+    vbroadcastsd 144(%rdx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm4
+    vfmadd231pd %ymm9, %ymm10, %ymm5
+
+.Ldtrmm_store_final_tail3:
+    vmovapd %ymm4, 128(%rdi)
+    vmovapd %ymm5, 160(%rdi)
+.Ldtrmm_store_final_tail2:
+    vmovapd %ymm2,  64(%rdi)
+    vmovapd %ymm3,  96(%rdi)
+.Ldtrmm_store_final_tail1:
+    vmovapd %ymm0,   0(%rdi)
+    vmovapd %ymm1,  32(%rdi)
+
 .Ldtrmm_next_bi:
     incq %rbp
     jmp .Ldtrmm_bi_loop
 
 .Ldtrmm_done:
-    addq $16, %rsp
+    addq $32, %rsp
     popq %rbp
     popq %rbx
     popq %r15

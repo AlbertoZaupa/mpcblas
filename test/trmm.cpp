@@ -58,7 +58,7 @@ void run_benchmark_and_test(u64 n, u64 k, u32 nreps, u32 TH, u32 id, bool check_
     fma_mm_t fma_mm = (fma_mm_t) fma_mm_ptr;
 
     u32 numel_A = get_mat_numel(n, k, TH);
-    u32 numel_L = get_mat_numel(n, k, TH);
+    u32 numel_L = get_mat_numel(k, k, TH);
     mempool pool;
 
     u32 nbytes = (numel_A * 4 + numel_L) * sizeof(real_t);
@@ -69,8 +69,9 @@ void run_benchmark_and_test(u64 n, u64 k, u32 nreps, u32 TH, u32 id, bool check_
     real_t* zeros = (real_t*) mempool_alloc_64B_aligned(&pool, numel_A*sizeof(real_t));
     real_t* L = (real_t*) mempool_alloc_64B_aligned(&pool, numel_L*sizeof(real_t));
 
-    build_spd_mat<real_t>(L, n, TH);
-    cholesky_ref<real_t>(L, L, n, TH);
+    for (u64 i=0; i<numel_A; ++i) A[i] = (real_t) rand() / numel_A;
+    build_spd_mat<real_t>(L, k, TH);
+    cholesky_ref<real_t>(L, L, k, TH);
     memset((void*)zeros, 0, numel_A*sizeof(real_t));
     if (check_correctness) {
         kernel(dst, A, L, n, k);
