@@ -32,6 +32,13 @@ bool not_in(const std::string& str, const std::string *array, u32 length) {
     return true;
 }
 
+void check_valid_id(u32 n_kernels, u32 id, const char* kernel_name) {
+    if (id >= n_kernels) {
+        std::cout << "Unknown " << kernel_name << " id: " << id << "\n";
+        exit(1);
+    }
+}
+
 template<typename real_t>
 void mask_out_upper_triangular_part(real_t* L, u64 n, u64 th) {
     for (u64 i=0; i<n; i++) 

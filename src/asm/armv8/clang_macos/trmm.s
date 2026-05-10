@@ -1,10 +1,10 @@
 .text
-    .globl _s_trmm_right_lower_16x4_th16
-    .globl _d_trmm_right_lower_8x4_th8
+    .globl _s_trmm_rl_16x4_th16
+    .globl _d_trmm_rl_8x4_th8
     .p2align 2
 
 // -----------------------------------------------------------------------------
-// _s_trmm_right_lower_16x4_th16(dst, A, L, n, k)
+// _s_trmm_rl_16x4_th16(dst, A, L, n, k)
 //
 // Computes dst = A * L for TH=16 tiled matrices, where:
 // - A is n x k (dense)
@@ -105,7 +105,7 @@
 2:
 .endm
 
-_s_trmm_right_lower_16x4_th16:
+_s_trmm_rl_16x4_th16:
     cbz x3, L_trmm_done
     cbz x4, L_trmm_done
 
@@ -285,7 +285,7 @@ L_trmm_done:
 
 
 // -----------------------------------------------------------------------------
-// _d_trmm_right_lower_8x4_th8(dst, A, L, n, k)
+// _d_trmm_rl_8x4_th8(dst, A, L, n, k)
 //
 // Computes dst = A * L for TH=8 tiled fp64 matrices, where:
 // - A is n x k (dense)
@@ -442,7 +442,7 @@ L_trmm_done:
 .endm
 
     .p2align 2
-_d_trmm_right_lower_8x4_th8:
+_d_trmm_rl_8x4_th8:
     cbz x3, L_dtrmm_done
     cbz x4, L_dtrmm_done
 

@@ -2,246 +2,142 @@
 #include <cstring>
 #include <iostream>
 #include <linalg.h>
-#include <utils.h>
+#include <mempool.h>
+#include <parser.hpp>
+#include <test_utils.hpp>
+#include <vector>
 
 using namespace std;
+
+const char* trmm_names[] = {
+    "s_trmm_rl_16x4_th16",
+    "d_trmm_rl_8x4_th8",
+};
+void* kernels[] = {
+    (void*) s_trmm_rl_16x4_th16,
+    (void*) d_trmm_rl_8x4_th8,
+};
+void* fma_mm_kernels[] = {
+    (void*) s_fma_mm_nt_16x4_th16,
+    (void*) d_fma_mm_nt_8x4_th8,
+};
+const u32 n_kernels = sizeof(trmm_names) / sizeof(trmm_names[0]);
+
+static u32 TH_id(u32 kernel_id) {
+    return kernel_id == 0 ? 16 : 8;
+}
+
+static bool is_f64_id(u32 kernel_id) {
+    return kernel_id == 0;
+}
 
 static void printUsage(const char* progName) {
     cout << "Usage: " << progName << " [options]\n"
          << "Options:\n"
-         << "  --n <uint>      (log2 of) matrix rows n\n"
-         << "  --k <uint>      (log2 of) inner dimension k\n"
-         << "  --N <uint>      Direct n (must be multiple of 16)\n"
-         << "  --K <uint>      Direct k (must be multiple of 16)\n"
+         << "  --n <uint>      number of rows of A\n"
+         << "  --k <uint>      number of rows of L\n"
          << "  --nreps <uint>  (log2 of) repetitions for timing\n"
          << "  --check <0/1>   Enable correctness check (default: 1)\n"
          << "  --help          Show this message\n";
 }
 
-static void trmm_right_lower_baseline_th16(f32* dst, f32* A, f32* L, u64 n, u64 k) {
-    const u64 th = 16;
-    for (u64 i = 0; i < n; ++i) {
-        for (u64 j = 0; j < k; ++j) {
-            f32 acc = 0.0f;
-            for (u64 l = j; l < k; ++l) {
-                acc += A[to_tiled_idx(th, k, i, l)] * L[to_tiled_idx(th, k, l, j)];
-            }
-            dst[to_tiled_idx(th, k, i, j)] = acc;
-        }
-    }
-}
+const std::string valid_options[] = {
+    "--n", "--k", "--nreps", "--check", "--help"
+};
 
-#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
-static void trmm_right_lower_baseline_th8(f64* dst, f64* A, f64* L, u64 n, u64 k) {
-    const u64 th = 8;
-    for (u64 i = 0; i < n; ++i) {
-        for (u64 j = 0; j < k; ++j) {
-            f64 acc = 0.0;
-            for (u64 l = j; l < k; ++l) {
-                acc += A[to_tiled_idx(th, k, i, l)] * L[to_tiled_idx(th, k, l, j)];
-            }
-            dst[to_tiled_idx(th, k, i, j)] = acc;
-        }
-    }
-}
-#endif
+const u32 n_valid_options = sizeof(valid_options) / sizeof(valid_options[0]);
 
-int main(int argc, char** argv) {
-    u64 n = 32;
-    u64 k = 32;
-    u64 nreps = 1 << 20;
-    bool check_correctness = true;
+template<typename real_t>
+void run_benchmark_and_test(u64 n, u64 k, u32 nreps, u32 TH, u32 id, bool check_correctness, 
+                            void* kernel_ptr, void* fma_mm_ptr)
+{
+    using kernel_t = void (*)(real_t*, real_t*, real_t*, u64, u64);
+    using fma_mm_t = void (*)(real_t*, real_t*, real_t*, real_t*, u64, u64, u64);
+    kernel_t kernel = (kernel_t) kernel_ptr;
+    fma_mm_t fma_mm = (fma_mm_t) fma_mm_ptr;
 
-    for (int i = 1; i < argc; ++i) {
-        string arg = argv[i];
-        if (arg == "--help") {
-            printUsage(argv[0]);
-            return 0;
-        } else if (arg == "--n" && i + 1 < argc) {
-            n = 1ULL << stoull(argv[++i]);
-        } else if (arg == "--k" && i + 1 < argc) {
-            k = 1ULL << stoull(argv[++i]);
-        } else if (arg == "--N" && i + 1 < argc) {
-            n = stoull(argv[++i]);
-        } else if (arg == "--K" && i + 1 < argc) {
-            k = stoull(argv[++i]);
-        } else if (arg == "--nreps" && i + 1 < argc) {
-            nreps = 1ULL << stoull(argv[++i]);
-        } else if (arg == "--check" && i + 1 < argc) {
-            check_correctness = stoi(argv[++i]) != 0;
-        } else {
-            cerr << "Unknown argument: " << arg << "\n";
-            printUsage(argv[0]);
-            return 1;
-        }
-    }
-
-    if ((n % 16) != 0) {
-        cerr << "Error: n must be a multiple of 16, got " << n << "\n";
-        return 1;
-    }
-    if ((k % 16) != 0) {
-        cerr << "Error: k must be a multiple of 16, got " << k << "\n";
-        return 1;
-    }
-
-    cout << "=== TRMM right-lower benchmark (TH=16 tiled) ===\n";
-    cout << "Computing dst = A*L with n=" << n << ", k=" << k << ", nreps=" << nreps << "\n\n";
-
-    u64 nk = n * k;
-    u64 kk = k * k;
-
+    u32 numel_A = get_mat_numel(n, k, TH);
+    u32 numel_L = get_mat_numel(n, k, TH);
     mempool pool;
-    mempool_init(&pool, (nk * 6 + kk * 2) * sizeof(f32), 1);
 
-    f32* A      = (f32*)mempool_alloc_64B_aligned(&pool, nk * sizeof(f32));
-    f32* L      = (f32*)mempool_alloc_64B_aligned(&pool, kk * sizeof(f32));
-    f32* dst    = (f32*)mempool_alloc_64B_aligned(&pool, nk * sizeof(f32));
-    f32* ref    = (f32*)mempool_alloc_64B_aligned(&pool, nk * sizeof(f32));
-    f32* mm_dst = (f32*)mempool_alloc_64B_aligned(&pool, nk * sizeof(f32));
-    f32* mm_C   = (f32*)mempool_alloc_64B_aligned(&pool, nk * sizeof(f32));
+    u32 nbytes = numel_A * 4 + numel_L;
+    mempool_init(&pool, nbytes + 5*64, 1);
+    real_t* A = mempool_alloc(&pool, numel_A*sizeof(real_t));
+    real_t* dst = mempool_alloc(&pool, numel_A*sizeof(real_t));
+    real_t* ref = mempool_alloc(&pool, numel_A*sizeof(real_t));
+    real_t* zeros = mempool_addloc(&pool, numel_A*sizeof(real_t));
+    real_t* L = mempool_alloc(&pool, numel_L*sizeof(real_t));
 
-    s_zero(A, nk);
-    s_zero(L, kk);
-    s_zero(mm_C, nk);
-
-    // Deterministic A
-    for (u64 i = 0; i < n; ++i) {
-        for (u64 j = 0; j < k; ++j) {
-            A[to_tiled_idx(16, k, i, j)] = ((f32)((i * 97 + j * 29) & 255) / 255.0f) - 0.5f;
-        }
-    }
-
-    // Deterministic lower-triangular L
-    for (u64 i = 0; i < k; ++i) {
-        for (u64 j = 0; j <= i; ++j) {
-            L[to_tiled_idx(16, k, i, j)] = ((f32)(((i + 5) * 131 + (j + 7) * 43) & 255) / 255.0f) - 0.5f;
-        }
-    }
-
+    build_spd_mat<real_t>(L, n, TH);
+    cholesky_ref<real_t>(L, L, n, TH);
+    memset((void*)zeros, 0, numel_A*sizeof(real_t));
     if (check_correctness) {
-        cout << "Checking correctness ... ";
-        trmm_right_lower_baseline_th16(ref, A, L, n, k);
-        s_trmm_right_lower_16x4_th16(dst, A, L, n, k);
+        kernel(dst, A, L, n, k);
+        trmm_rl_ref<real_t>(ref, A, L, n, k, TH);
 
-        i32 mismatch_idx = equal_within_tol(ref, dst, nk);
-        if (mismatch_idx >= 0) {
-            u64 row = 0, col = 0;
-            linear_tiled_idx_to_row_major(16, k, (u64)mismatch_idx, &row, &col);
-            cerr << "FAILED (trmm kernel)\n";
-            cerr << "  mismatch at row=" << row << " col=" << col
-                 << " got=" << dst[mismatch_idx] << " expected=" << ref[mismatch_idx] << "\n";
-            return 1;
+        i32 mismatch_row;
+        i32 mismatch_col;
+        equal_within_tol<real_t>(dst, ref, n, k, TH, mismatch_row, mismatch_col);
+        if (mismatch_row >= 0 && mismatch_col >= 0) {
+            std::cerr << "\nCorrectness check failed for " << trmm_names[fma_mv_id] << "\n";
+            u32 mismatch_idx = to_tiled_idx(TH, k, mismatch_row, mismatch_col); 
+            std::cerr << "Index " << mismatch_idx << " got " << dst[mismatch_idx]
+                        << " expected " << ref[mismatch_idx] << "\n";
+            exit(1);
         }
-        cout << "OK\n";
-    } else {
-        cout << "Skipping correctness check.\n";
     }
 
-    // Warm-up
-    s_trmm_right_lower_16x4_th16(dst, A, L, n, k);
-    s_fma_mm_nt_16x4_th16(mm_dst, mm_C, A, L, n, k, k);
+    auto start = std::chrono::high_resolution_clock::now();
+    for (u32 r=0; r<nreps; ++r) kernel(dst, A, L, n, k);
+    auto end = std::chrono::high_resolution_clock::now();
+    f64 avg_time_us_trmm = std::chrono::duration<f64, std::micro>(end - start).count() / nreps; 
+    std::cout << "Average time trmm: " << avg_time_us_trmm << " us\n";
 
-    auto t0 = chrono::high_resolution_clock::now();
-    for (u64 r = 0; r < nreps; ++r) s_trmm_right_lower_16x4_th16(dst, A, L, n, k);
-    auto t1 = chrono::high_resolution_clock::now();
+    start = std::chrono::high_resolution_clock::now();
+    for (u32 r=0; r<nreps; ++r) fma_mm(dst, zeros, A, L, n, k, k);
+    end = std::chrono::high_resolution_clock::now();
+    f64 avg_time_us_fma_mm = std::chrono::duration<f64, std::micro>(end - start).count() / nreps; 
 
-    auto t2 = chrono::high_resolution_clock::now();
-    for (u64 r = 0; r < nreps; ++r) s_fma_mm_nt_16x4_th16(mm_dst, mm_C, A, L, n, k, k);
-    auto t3 = chrono::high_resolution_clock::now();
-
-    f64 trmm_ns = chrono::duration<f64, nano>(t1 - t0).count() / nreps;
-    f64 mm_ns = chrono::duration<f64, nano>(t3 - t2).count() / nreps;
-
-    f64 trmm_fmas = 0.5 * (f64)n * (f64)k * ((f64)k + 1.0);
-    f64 mm_fmas = (f64)n * (f64)k * (f64)k;
-
-    cout << "\nResults:\n";
-    cout << "  s_trmm_right_lower_16x4_th16: " << trmm_ns / 1e3 << " us, "
-         << (trmm_fmas / trmm_ns) << " Gfma/s\n";
-    cout << "  s_fma_mm_nt_16x4_th16:        " << mm_ns / 1e3 << " us, "
-         << (mm_fmas / mm_ns) << " Gfma/s\n";
-    cout << "  time ratio (fma_mm / trmm): " << (mm_ns / trmm_ns) << "x\n";
+    std::cout << "Average time fma_mm: " << avg_time_us_fma_mm << " us\n";
+    std::cout << "trmm runtime improvement factor: " << avg_time_us_trmm / avg_time_us_fma_mm << "\n";    
 
     mempool_free(&pool);
+    std::cout << "\n";
+}
 
-#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
-    if ((n % 8) != 0 || (k % 8) != 0) {
-        cerr << "\nSkipping fp64 TRMM: n and k must be multiples of 8.\n";
-        return 0;
+int main(int argc, char** argv) {
+    u64 trmm_id = 0;
+    vector<u64> n_values = {32};
+    vector<u64> k_values = {32};
+    vector<u64> nreps_values = {1 << 20};
+    bool check_correctness = true;
+
+    test_parser::ParsedArgs args = test_parser::parse_and_validate(
+        argc, argv, printUsage, valid_options, n_valid_options,
+        {{"--n"}, {"--k"}, {"--nreps"}}
+    );
+
+    trmm_id = args.u64_value("--id", trmm_id);
+    n_values = args.u64_list("--n", n_values);
+    k_values = args.u64_list("--k", k_values);
+    nreps_values = args.u64_list("--nreps", nreps_values, test_parser::ValueMode::log2);
+    check_correctness = args.bool_value("--check", check_correctness);
+    check_valid_id(sizeof(trmm_names) / sizeof(trmm_names[0]), trmm_id, "trmm");
+    void* kernel = kernels[trmm_id];
+    void* fma_mm = fma_mm_kernels[trmm_id];
+    u32 TH = TH_id(trmm_id);
+    void (*runner)(u64, u64, u32, u32, u32, bool, void*, void*) = is_f64_id(trmm_id) ?
+        run_benchmark_and_test<f64> :
+        run_benchmark_and_test<f32>;
+
+    std::cout << "Running benchmark on " << trmm_names[trmm_id] << "\n";
+    for (u32 run=0; run<n_values.size(); ++run) {
+        u64 n = n_values[run];
+        u64 k = k_values[run];
+        u32 nreps = nreps_values[run];
+
+        std::cout << "n = " << n << ", k = " << k << ", nreps = " << nreps <<"\n";
+        runner(n, k, nreps, TH, trmm_id, check_correctness, kernel, fma_mm);
     }
-
-    cout << "\n=== TRMM right-lower benchmark (TH=8 tiled, fp64) ===\n";
-    cout << "Computing dst = A*L with n=" << n << ", k=" << k << ", nreps=" << nreps << "\n\n";
-
-    mempool pool_d;
-    mempool_init(&pool_d, (nk * 6 + kk * 2) * sizeof(f64), 1);
-
-    f64* A_d      = (f64*)mempool_alloc_64B_aligned(&pool_d, nk * sizeof(f64));
-    f64* L_d      = (f64*)mempool_alloc_64B_aligned(&pool_d, kk * sizeof(f64));
-    f64* dst_d    = (f64*)mempool_alloc_64B_aligned(&pool_d, nk * sizeof(f64));
-    f64* ref_d    = (f64*)mempool_alloc_64B_aligned(&pool_d, nk * sizeof(f64));
-    f64* mm_dst_d = (f64*)mempool_alloc_64B_aligned(&pool_d, nk * sizeof(f64));
-    f64* mm_C_d   = (f64*)mempool_alloc_64B_aligned(&pool_d, nk * sizeof(f64));
-
-    memset(A_d, 0, nk * sizeof(f64));
-    memset(L_d, 0, kk * sizeof(f64));
-    memset(mm_C_d, 0, nk * sizeof(f64));
-
-    for (u64 i = 0; i < n; ++i) {
-        for (u64 j = 0; j < k; ++j) {
-            A_d[to_tiled_idx(8, k, i, j)] = ((f64)((i * 97 + j * 29) & 255) / 255.0) - 0.5;
-        }
-    }
-
-    for (u64 i = 0; i < k; ++i) {
-        for (u64 j = 0; j <= i; ++j) {
-            L_d[to_tiled_idx(8, k, i, j)] = ((f64)(((i + 5) * 131 + (j + 7) * 43) & 255) / 255.0) - 0.5;
-        }
-    }
-
-    if (check_correctness) {
-        cout << "Checking correctness (fp64) ... ";
-        trmm_right_lower_baseline_th8(ref_d, A_d, L_d, n, k);
-        d_trmm_right_lower_8x4_th8(dst_d, A_d, L_d, n, k);
-
-        i32 mismatch_idx = equal_within_tol_d(ref_d, dst_d, nk);
-        if (mismatch_idx >= 0) {
-            u64 row = 0, col = 0;
-            linear_tiled_idx_to_row_major(8, k, (u64)mismatch_idx, &row, &col);
-            cerr << "FAILED (d_trmm kernel)\n";
-            cerr << "  mismatch at row=" << row << " col=" << col
-                 << " got=" << dst_d[mismatch_idx] << " expected=" << ref_d[mismatch_idx] << "\n";
-            return 1;
-        }
-        cout << "OK\n";
-    } else {
-        cout << "Skipping fp64 correctness check.\n";
-    }
-
-    d_trmm_right_lower_8x4_th8(dst_d, A_d, L_d, n, k);
-    d_fma_mm_nt_8x4_th8(mm_dst_d, mm_C_d, A_d, L_d, n, k, k);
-
-    auto td0 = chrono::high_resolution_clock::now();
-    for (u64 r = 0; r < nreps; ++r) d_trmm_right_lower_8x4_th8(dst_d, A_d, L_d, n, k);
-    auto td1 = chrono::high_resolution_clock::now();
-
-    auto td2 = chrono::high_resolution_clock::now();
-    for (u64 r = 0; r < nreps; ++r) d_fma_mm_nt_8x4_th8(mm_dst_d, mm_C_d, A_d, L_d, n, k, k);
-    auto td3 = chrono::high_resolution_clock::now();
-
-    f64 d_trmm_ns = chrono::duration<f64, nano>(td1 - td0).count() / nreps;
-    f64 d_mm_ns = chrono::duration<f64, nano>(td3 - td2).count() / nreps;
-
-    cout << "\nResults:\n";
-    cout << "  d_trmm_right_lower_8x4_th8: " << d_trmm_ns / 1e3 << " us, "
-         << (trmm_fmas / d_trmm_ns) << " Gfma/s\n";
-    cout << "  d_fma_mm_nt_8x4_th8:        " << d_mm_ns / 1e3 << " us, "
-         << (mm_fmas / d_mm_ns) << " Gfma/s\n";
-    cout << "  time ratio (d_fma_mm / d_trmm): " << (d_mm_ns / d_trmm_ns) << "x\n";
-
-    mempool_free(&pool_d);
-#endif
-
     return 0;
 }

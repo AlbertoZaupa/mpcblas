@@ -16,6 +16,13 @@ const char* fma_mv_names[] = {
     "d_fma_mv_t_th8",
 };
 
+void* kernels[] = {
+    (void*) s_fma_mv_n_th16_c4,
+    (void*) s_fma_mv_t_th16,
+    (void*) d_fma_mv_n_th8_c4,
+    (void*) d_fma_mv_t_th8,
+};
+
 static bool is_transpose_id(u32 id) {
     return (id == 1 || id == 3);
 }
@@ -111,22 +118,11 @@ int main(int argc, char** argv) {
     vector<u64> m_values = {64};
     vector<u64> nreps_values = {1ULL << 24};
 
-    test_parser::ParsedArgs args = test_parser::parse(argc, argv);
-    if (args.help_requested()) {
-        printUsage(argv[0]);
-        return 0;
-    }
-    for (const std::string& opt : args.option_order) {
-        if (not_in(opt, valid_options, n_valid_options)) {
-            return test_parser::usage_error(
-                test_parser::ParseError("Unknown argument: " + opt),
-                argv[0], printUsage
-            );
-        }
-    }
-
-    test_parser::validate_equal_list_lengths(args, {{"--n"}, {"--m"}, {"--nreps"}});
-
+    test_parser::ParsedArgs args = test_parser::parse_and_validate(
+        argc, argv, printUsage, valid_options, n_valid_options,
+        {{"--n"}, {"--m"}, {"--nreps"}}
+    );
+    
     fma_mv_id = (u32) args.u64_value("--id", fma_mv_id);
     check_correctness = args.bool_value("--check", check_correctness);
     nreps_values = args.u64_list("--nreps", nreps_values, test_parser::ValueMode::log2);
@@ -134,35 +130,16 @@ int main(int argc, char** argv) {
     n_values = args.u64_list("--n", n_values, test_parser::ValueMode::direct);
     m_values = args.u64_list("--m", m_values, test_parser::ValueMode::direct);
 
-    const u32 max_id = (u32) (sizeof(fma_mv_names) / sizeof(fma_mv_names[0]));
-    if (fma_mv_id >= max_id) {
-        std::cerr << "Unknown fma_mv ID: " << fma_mv_id << "\n";
-        return 1;
-    }
+    check_valid_id(sizeof(fma_mv_names) / sizeof(fma_mv_names[0]), fma_mv_id, "fma_mv");
 
     bool transpose = is_transpose_id(fma_mv_id);
     u32 TH = TH_id(fma_mv_id);
     bool fp64 = is_fp64_id(fma_mv_id);
     void (*runner)(u32, u32, u32, bool, u32, u32, bool, void*) = fp64 ?
         run_benchmark_and_test<f64> : run_benchmark_and_test<f32>;
-    void* kernel = nullptr;
-    void* baseline = nullptr;
-    switch (fma_mv_id) {
-        case 0:
-            kernel = (void*) s_fma_mv_n_th16_c4;
-            break;
-        case 1:
-            kernel = (void*) s_fma_mv_t_th16;
-            break;
-        case 2:
-            kernel = (void*) d_fma_mv_n_th8_c4;
-            break;
-        case 3:
-            kernel = (void*) d_fma_mv_t_th8;
-            break;
-    }
-
-    std::cout << "Running benchmark on " << fma_mv_names[fma_mv_id] << "\n";
+    void* kernel = kernels[fma_mv_id];
+    
+    std::cout << "\nRunning benchmark on " << fma_mv_names[fma_mv_id] << "\n";
     for (u64 run = 0; run < n_values.size(); ++run) {
         u64 n = n_values[run];
         u64 m = m_values[run];

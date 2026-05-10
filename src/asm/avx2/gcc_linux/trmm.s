@@ -1,6 +1,6 @@
 .section .text
 
-# void s_trmm_right_lower_16x4_th16(f32* dst, f32* A, f32* L, u64 n, u64 k)
+# void s_trmm_rl_16x4_th16(f32* dst, f32* A, f32* L, u64 n, u64 k)
 #
 # Computes dst = A * L, where:
 # - A is n x k (dense)
@@ -30,11 +30,11 @@
 #   [rsp+0] = k_bar = k / 4
 #   [rsp+8] = n_bar = n / 16
 
-    .global s_trmm_right_lower_16x4_th16
-    .type s_trmm_right_lower_16x4_th16, @function
+    .global s_trmm_rl_16x4_th16
+    .type s_trmm_rl_16x4_th16, @function
     .p2align 5
 
-s_trmm_right_lower_16x4_th16:
+s_trmm_rl_16x4_th16:
     pushq %r12
     pushq %r13
     pushq %r14
@@ -592,9 +592,9 @@ s_trmm_right_lower_16x4_th16:
     vzeroupper
     ret
 
-    .size s_trmm_right_lower_16x4_th16, .-s_trmm_right_lower_16x4_th16
+    .size s_trmm_rl_16x4_th16, .-s_trmm_rl_16x4_th16
 
-# void d_trmm_right_lower_8x4_th8(f64* dst, f64* A, f64* L, u64 n, u64 k)
+# void d_trmm_rl_8x4_th8(f64* dst, f64* A, f64* L, u64 n, u64 k)
 #
 # Computes dst = A * L, where:
 # - A is n x k (dense)
@@ -706,11 +706,11 @@ s_trmm_right_lower_16x4_th16:
 2:
     .endm
 
-    .global d_trmm_right_lower_8x4_th8
-    .type d_trmm_right_lower_8x4_th8, @function
+    .global d_trmm_rl_8x4_th8
+    .type d_trmm_rl_8x4_th8, @function
     .p2align 5
 
-d_trmm_right_lower_8x4_th8:
+d_trmm_rl_8x4_th8:
     pushq %r12
     pushq %r13
     pushq %r14
@@ -951,7 +951,7 @@ d_trmm_right_lower_8x4_th8:
     vzeroupper
     ret
 
-    .size d_trmm_right_lower_8x4_th8, .-d_trmm_right_lower_8x4_th8
+    .size d_trmm_rl_8x4_th8, .-d_trmm_rl_8x4_th8
     .purgem DTRMM_8X4_DENSE_STEP
     .purgem DTRMM_8X4_DENSE_BODY
 

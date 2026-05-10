@@ -15,6 +15,11 @@ const char* cholesky_names[] = {
     "s_cholesky_th8",
     "d_cholesky_th8"
 };
+void* kernels[] = {
+    (void*) s_cholesky_th16,
+    (void*) s_cholesky_th8,
+    (void*) d_cholesky_th8,
+};
 const u32 NUM_KERNELS = sizeof(cholesky_names) / sizeof(cholesky_names[0]);
 
 u32 TH_id(u32 chol_id) {
@@ -101,48 +106,20 @@ int main(int argc, char** argv) {
     vector<u64> nreps_values = {1 << 21};
     bool check_correctness = true;
 
-    test_parser::ParsedArgs args = test_parser::parse(argc, argv);
-    if (args.help_requested()) {
-        printUsage(argv[0]);
-        return 0;
-    }
-    for (const std::string& opt : args.option_order) {
-        if (not_in(opt, valid_options, n_valid_options)) {
-            return test_parser::usage_error(
-                test_parser::ParseError("Unknown argument: " + opt),
-                argv[0],
-                printUsage
-            );
-        }
-    }
-
-    test_parser::validate_equal_list_lengths(args, {{"--n"}, {"--nreps"}});
+    test_parser::ParsedArgs args = test_parser::parse_and_validate(
+        argc, argv, printUsage, valid_options, n_valid_options,
+        {{"--n"}, {"--nreps"}}
+    );
+    
     id = args.u64_value("--id", id);
     check_correctness = args.bool_value("--check", check_correctness);
     n_values = args.u64_list("--n", n_values);
     nreps_values = args.u64_list("--nreps", nreps_values, test_parser::ValueMode::log2);
-
-    if (id >= NUM_KERNELS) {
-        std::cerr << "Unknown kernel id " << id << "\n";
-        return 1;
-    }
+    check_valid_id(sizeof(cholesky_names) / sizeof(cholesky_names[0]), id, "cholesky");
+    
     u32 TH = TH_id(id);
     bool is_f64 = is_f64_id(id);
-    void* kernel = nullptr;
-    void* baseline = nullptr;
-    void* mat_I = nullptr;
-    void* fma_mm_nt = nullptr;
-    switch (id) {
-        case 0:
-            kernel = (void*) s_cholesky_th16;
-            break;
-        case 1:
-            kernel = (void*) s_cholesky_th8;
-            break;
-        case 2:
-            kernel = (void*) d_cholesky_th8;
-            break;
-    }
+    void* kernel = kernels[id];
     void (*runner)(u64, u32, u32, u32, bool, void*) = is_f64 ?
         run_benchmark_and_test<f64> : run_benchmark_and_test<f32>;
 

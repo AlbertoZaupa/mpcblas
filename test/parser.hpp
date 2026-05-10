@@ -11,6 +11,7 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+#include <test_utils.hpp>
 
 namespace test_parser {
 
@@ -241,6 +242,33 @@ inline int usage_error(const ParseError& err,
     std::cerr << err.what() << "\n";
     if (print_usage != nullptr) print_usage(prog_name);
     return 1;
+}
+
+typedef void (*printUsage_t)(const char*);
+
+ParsedArgs parse_and_validate(int argc, char** argv, printUsage_t printUsage, 
+                            const std::string *valid_opts, u32 n_valid_opts,
+                            const std::vector<std::vector<std::string>>& option_groups) 
+{
+    ParsedArgs args = parse(argc, argv);
+    if (args.help_requested()) {
+        printUsage(argv[0]);
+        exit(0);
+    }
+
+    for (const std::string& opt : args.option_order) {
+        if (not_in(opt, valid_opts, n_valid_opts)) {
+            usage_error(
+                ParseError("Unknown argument: " + opt),
+                argv[0], printUsage
+            );
+            exit(1);
+        }
+    }
+
+    validate_equal_list_lengths(args, option_groups);
+
+    return args;
 }
 
 }  // namespace test_parser
