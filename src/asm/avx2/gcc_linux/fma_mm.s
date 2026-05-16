@@ -882,7 +882,7 @@ s_rank16_update:
     # rsi: ptr_Xi
     # rdx: ptr_Li
     # rcx: nb_X (blocks)
-    # r8:  nb_L (blocks)
+    # r8:  ncols (trailing columns)
     # r9:  TS (floats)
 
     # Save callee-saved registers
@@ -893,8 +893,9 @@ s_rank16_update:
     pushq %rbx
     pushq %rbp
 
-    # Create stack space for local variables (TS_bytes and nb_L)
-    subq $16, %rsp
+    # Create stack space for local variables:
+    # [rsp] full TH-column blocks, [rsp+8] TS_bytes, [rsp+16] tail columns.
+    subq $24, %rsp
 
     # --- Setup Constants and Pointers ---
     movq %rdi, %rbx         # rbx = ptr_Bi (Base of B)
@@ -902,8 +903,12 @@ s_rank16_update:
     movq %rdx, %r14         # r14 = ptr_Li (Base of L)
     movq %rcx, %rbp         # rbp = nb_X (Limit for inner loop i)
     
-    # Store nb_L on stack for comparison in outer loop
-    movq %r8, 0(%rsp)       # [rsp] = nb_L
+    # Split trailing columns into full TH blocks and a column tail.
+    movq %r8, %rax
+    andq $15, %rax
+    movq %rax, 16(%rsp)     # [rsp+16] = tail columns
+    shrq $4, %r8
+    movq %r8, 0(%rsp)       # [rsp] = full TH-column blocks
 
     # Calculate and store TS in bytes
     shl $2, %r9             # TS_floats * 4 = TS_bytes
@@ -1256,8 +1261,71 @@ s_rank16_update:
     jmp .Loop_j_16
 
 .End_All:
+    cmpq $0, 16(%rsp)
+    je .Rank16_Cleanup
+
+    # Tail columns after the full 16-column blocks.  Matrix columns are not
+    # padded, so update one real trailing column at a time.
+    movq 0(%rsp), %rax
+    imulq 8(%rsp), %rax
+    leaq (%r14, %rax, 1), %r10     # r10 = L tail tile
+
+    movq 0(%rsp), %rdx
+    shlq $10, %rdx                 # rdx = B tail column offset
+
+    xorq %r9, %r9                  # i = 0
+
+.Rank16_Tail_i:
+    cmpq %rbp, %r9
+    jge .Rank16_Cleanup
+
+    movq %r9, %rax
+    imulq 8(%rsp), %rax
+    leaq (%r15, %rax, 1), %r11     # X_i
+    leaq (%rbx, %rax, 1), %r12
+    addq %rdx, %r12                # B_i tail base
+    xorq %r13, %r13                # c = 0
+
+.Rank16_Tail_col:
+    cmpq 16(%rsp), %r13
+    jge .Rank16_Tail_next_i
+
+    movq %r13, %rax
+    shlq $6, %rax
+    leaq (%r12, %rax, 1), %rdi     # B column
+    movq %r13, %rsi
+    shlq $2, %rsi
+    leaq (%r10, %rsi, 1), %rsi     # L column coefficients
+
+    vmovaps (%rdi), %ymm0
+    vmovaps 32(%rdi), %ymm4
+
+    xorq %rax, %rax
+.Rank16_Tail_k:
+    movq %rax, %rcx
+    shlq $6, %rcx
+    leaq (%r11, %rcx, 1), %r14
+    vmovaps (%r14), %ymm8
+    vmovaps 32(%r14), %ymm9
+    vbroadcastss (%rsi, %rcx, 1), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm0
+    vfnmadd231ps %ymm9, %ymm10, %ymm4
+    incq %rax
+    cmpq $16, %rax
+    jl .Rank16_Tail_k
+
+    vmovaps %ymm0, (%rdi)
+    vmovaps %ymm4, 32(%rdi)
+    incq %r13
+    jmp .Rank16_Tail_col
+
+.Rank16_Tail_next_i:
+    incq %r9
+    jmp .Rank16_Tail_i
+
+.Rank16_Cleanup:
     # Cleanup and Return
-    addq $16, %rsp
+    addq $24, %rsp
     popq %rbp
     popq %rbx
     popq %r15

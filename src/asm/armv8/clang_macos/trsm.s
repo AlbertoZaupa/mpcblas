@@ -1676,13 +1676,17 @@ L_dtrsm_rlt_8x8_th8_main_loop:
 // ============================================================================
 // d_rank8_update
 // B -= X * L' for TH=8 blocked TRSM update
-// x0=B_slice, x1=X_slice, x2=L_slice, x3=nbx, x4=nbl, x5=Ts (in f64 elements)
+// x0=B_slice, x1=X_slice, x2=L_slice, x3=nbx, x4=ncols, x5=Ts (in f64 elements)
 // ============================================================================
     .globl _d_rank8_update
     .p2align 2
 _d_rank8_update:
     .cfi_startproc
+    stp x19, x20, [sp, #-16]!
     lsl x6, x5, #3               // TS bytes
+    and x19, x4, #7              // tail columns
+    lsr x4, x4, #3               // full TH-column blocks
+    mov x20, x4                  // preserve full block count for tail offset
     mov x7, xzr                  // j
 
 L_drank_j:
@@ -1841,6 +1845,105 @@ L_drank_next_j:
     b L_drank_j
 
 L_drank_end:
+    cbz x19, L_drank_restore
+
+    // Tail columns after the full 8-column blocks.
+    mul x8, x20, x6
+    add x9, x2, x8               // L tail tile
+    lsl x10, x20, #9             // B tail column offset
+    mov x11, xzr                 // i
+
+L_drank_tail_i:
+    cmp x11, x3
+    b.ge L_drank_restore
+
+    mul x12, x11, x6
+    add x13, x1, x12             // X_i
+    add x14, x0, x12
+    add x14, x14, x10            // B_i tail base
+    mov x15, xzr                 // c
+
+L_drank_tail_col:
+    cmp x15, x19
+    b.ge L_drank_tail_next_i
+
+    sub x16, x19, x15
+    cmp x16, #2
+    b.lt L_drank_tail_scalar_col
+
+    lsl x16, x15, #6
+    add x17, x14, x16            // B column
+    lsl x18, x15, #3
+    add x8, x9, x18              // L column coefficients
+
+    ldp q0, q1, [x17]
+    ldp q2, q3, [x17, #32]
+    ldp q4, q5, [x17, #64]
+    ldp q6, q7, [x17, #96]
+
+    mov x18, xzr
+L_drank_tail2_k:
+    lsl x16, x18, #6
+    add x12, x13, x16
+    add x7, x8, x16
+    ldp q24, q25, [x12]
+    ldp q26, q27, [x12, #32]
+    ldr q28, [x7]
+    fmls v0.2d, v24.2d, v28.d[0]
+    fmls v1.2d, v25.2d, v28.d[0]
+    fmls v2.2d, v26.2d, v28.d[0]
+    fmls v3.2d, v27.2d, v28.d[0]
+    fmls v4.2d, v24.2d, v28.d[1]
+    fmls v5.2d, v25.2d, v28.d[1]
+    fmls v6.2d, v26.2d, v28.d[1]
+    fmls v7.2d, v27.2d, v28.d[1]
+    add x18, x18, #1
+    cmp x18, #8
+    b.lt L_drank_tail2_k
+
+    stp q0, q1, [x17]
+    stp q2, q3, [x17, #32]
+    stp q4, q5, [x17, #64]
+    stp q6, q7, [x17, #96]
+    add x15, x15, #2
+    b L_drank_tail_col
+
+L_drank_tail_scalar_col:
+    lsl x16, x15, #6
+    add x17, x14, x16            // B column
+    lsl x18, x15, #3
+    add x8, x9, x18              // L column coefficients
+
+    ldp q0, q1, [x17]
+    ldp q2, q3, [x17, #32]
+
+    mov x18, xzr
+L_drank_tail_k:
+    lsl x16, x18, #6
+    add x12, x13, x16
+    add x7, x8, x16
+    ldp q24, q25, [x12]
+    ldp q26, q27, [x12, #32]
+    ldr d28, [x7]
+    fmls v0.2d, v24.2d, v28.d[0]
+    fmls v1.2d, v25.2d, v28.d[0]
+    fmls v2.2d, v26.2d, v28.d[0]
+    fmls v3.2d, v27.2d, v28.d[0]
+    add x18, x18, #1
+    cmp x18, #8
+    b.lt L_drank_tail_k
+
+    stp q0, q1, [x17]
+    stp q2, q3, [x17, #32]
+    add x15, x15, #1
+    b L_drank_tail_col
+
+L_drank_tail_next_i:
+    add x11, x11, #1
+    b L_drank_tail_i
+
+L_drank_restore:
+    ldp x19, x20, [sp], #16
     ret
     .cfi_endproc
 

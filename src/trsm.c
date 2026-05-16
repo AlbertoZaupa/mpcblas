@@ -1,14 +1,10 @@
 #include <linalg.h>
 
 extern void s_trsm_rlt_16x16_th16(f32* L_diag, f32* P_slice, f32* L_slice, u64 nb, u64 TS);
-extern void s_rank16_update(f32* B_slice, f32* X_slice, f32* L_slice, u64 nbx, u64 nbl, u64 Ts);
+extern void s_rank16_update(f32* B_slice, f32* X_slice, f32* L_slice, u64 nbx, u64 ncols, u64 Ts);
 extern void d_trsm_rlt_8x8_th8(f64* L_diag, f64* P_slice, f64* L_slice, u64 nb, u64 TS);
-extern void d_rank8_update(f64* B_slice, f64* X_slice, f64* L_slice, u64 nbx, u64 nbl, u64 Ts);
-extern void s_trsm_rlt_th16_solve_block_edge(f32* B, f32* X, f32* L, u64 n, u64 m, u64 row_start, u64 row_end, u64 col_start, u64 width);
-extern void s_trsm_rlt_th16_update_edges(f32* B, f32* X, f32* L, u64 n, u64 m, u64 n_full, u64 col_start, u64 next_col, u64 m_full);
+extern void d_rank8_update(f64* B_slice, f64* X_slice, f64* L_slice, u64 nbx, u64 ncols, u64 Ts);
 extern void s_trsm_rlt_th16_solve_tail_edge(f32* B, f32* X, f32* L, u64 n, u64 m, u64 col_start, u64 width);
-extern void d_trsm_rlt_th8_solve_block_edge(f64* B, f64* X, f64* L, u64 n, u64 m, u64 row_start, u64 row_end, u64 col_start, u64 width);
-extern void d_trsm_rlt_th8_update_edges(f64* B, f64* X, f64* L, u64 n, u64 m, u64 n_full, u64 col_start, u64 next_col, u64 m_full);
 extern void d_trsm_rlt_th8_solve_tail_edge(f64* B, f64* X, f64* L, u64 n, u64 m, u64 col_start, u64 width);
 
 // Solves the linear system X L' = B
@@ -29,7 +25,7 @@ void s_trsm_rlt_th16(f32* B, f32* X, f32* L, u64 n, u64 m) {
             // Update the right hand size
             L += TS; // Move L to the block beneath the diagonal
             B += 16*16; // Move B to the next block horizontally
-            s_rank16_update(B, X, L, n_bar, m_bar - 1 - i, TS);
+            s_rank16_update(B, X, L, n_bar, (m_bar - 1 - i) * TH, TS);
 
             L += 16*16; // Move L to the next diagonal block
             X += 16*16; // Move X to the next block horizontally
@@ -43,9 +39,11 @@ void s_trsm_rlt_th16(f32* B, f32* X, f32* L, u64 n, u64 m) {
     f32* B_base = B;
     f32* X_base = X;
     f32* L_base = L;
-    u64 n_full = n_bar << 4;
     u64 m_full = m_bar << 4;
     u64 m_tail = m - m_full;
+    // Row tails are physically padded to TH rows, so full-block kernels can
+    // process the final row tile without changing the true n x m result.
+    u64 n_tiles = (n + TH - 1) >> 4;
 
     for (u64 ib = 0; ib < m_bar; ib++) {
         u64 col_start = ib << 4;
@@ -53,26 +51,17 @@ void s_trsm_rlt_th16(f32* B, f32* X, f32* L, u64 n, u64 m) {
         f32* B_panel = B_base + col_start * TH;
         f32* X_panel = X_base + col_start * TH;
 
-        if (n_bar > 0) {
-            s_trsm_rlt_16x16_th16(L_diag, B_panel, X_panel, n_bar, TS);
-        }
-        if (n_full < n) {
-            s_trsm_rlt_th16_solve_block_edge(B_base, X_base, L_base, n, m,
-                                              n_full, n, col_start, TH);
-        }
+        s_trsm_rlt_16x16_th16(L_diag, B_panel, X_panel, n_tiles, TS);
 
-        u64 remaining_full_blocks = m_bar - ib - 1;
-        if (n_bar > 0 && remaining_full_blocks > 0) {
+        u64 next_col = col_start + TH;
+        u64 remaining_cols = m - next_col;
+        if (remaining_cols > 0) {
             s_rank16_update(B_panel + TH * TH,
                             X_panel,
                             L_diag + TS,
-                            n_bar,
-                            remaining_full_blocks,
+                            n_tiles,
+                            remaining_cols,
                             TS);
-        }
-        if (n_full < n) {
-            s_trsm_rlt_th16_update_edges(B_base, X_base, L_base, n, m,
-                                          n_full, col_start, col_start + TH, m_full);
         }
     }
 
@@ -109,7 +98,7 @@ void d_trsm_rlt_th8(f64* B, f64* X, f64* L, u64 n, u64 m) {
 
             L += TS;     // move below current diagonal block
             B += 8 * 8;  // move to next block-column of RHS
-            d_rank8_update(B, X, L, n_bar, m_bar - 1 - i, TS);
+            d_rank8_update(B, X, L, n_bar, (m_bar - 1 - i) * TH, TS);
 
             L += 8 * 8;  // move to next diagonal block
             X += 8 * 8;  // move to next solved block-column
@@ -122,9 +111,11 @@ void d_trsm_rlt_th8(f64* B, f64* X, f64* L, u64 n, u64 m) {
     f64* B_base = B;
     f64* X_base = X;
     f64* L_base = L;
-    u64 n_full = n_bar << 3;
     u64 m_full = m_bar << 3;
     u64 m_tail = m - m_full;
+    // Row tails are physically padded to TH rows, so full-block kernels can
+    // process the final row tile without changing the true n x m result.
+    u64 n_tiles = (n + TH - 1) >> 3;
 
     for (u64 ib = 0; ib < m_bar; ib++) {
         u64 col_start = ib << 3;
@@ -132,26 +123,17 @@ void d_trsm_rlt_th8(f64* B, f64* X, f64* L, u64 n, u64 m) {
         f64* B_panel = B_base + col_start * TH;
         f64* X_panel = X_base + col_start * TH;
 
-        if (n_bar > 0) {
-            d_trsm_rlt_8x8_th8(L_diag, B_panel, X_panel, n_bar, TS);
-        }
-        if (n_full < n) {
-            d_trsm_rlt_th8_solve_block_edge(B_base, X_base, L_base, n, m,
-                                             n_full, n, col_start, TH);
-        }
+        d_trsm_rlt_8x8_th8(L_diag, B_panel, X_panel, n_tiles, TS);
 
-        u64 remaining_full_blocks = m_bar - ib - 1;
-        if (n_bar > 0 && remaining_full_blocks > 0) {
+        u64 next_col = col_start + TH;
+        u64 remaining_cols = m - next_col;
+        if (remaining_cols > 0) {
             d_rank8_update(B_panel + TH * TH,
                            X_panel,
                            L_diag + TS,
-                           n_bar,
-                           remaining_full_blocks,
+                           n_tiles,
+                           remaining_cols,
                            TS);
-        }
-        if (n_full < n) {
-            d_trsm_rlt_th8_update_edges(B_base, X_base, L_base, n, m,
-                                         n_full, col_start, col_start + TH, m_full);
         }
     }
 

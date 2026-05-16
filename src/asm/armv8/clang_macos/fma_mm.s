@@ -776,12 +776,13 @@ L_s_edge16_r8_next_coltile:
 // ============================================================================
 // _s_rank16_update
 // B -= X * L'  (rank-16 blocked update for TRSM)
-// x0=B_slice, x1=X_slice, x2=L_slice, x3=nbx, x4=nbl, x5=Ts
+// x0=B_slice, x1=X_slice, x2=L_slice, x3=nbx, x4=ncols, x5=Ts
 //
 // Triple nested loop:
-//   j over L blocks (0..nbl-1)
+//   j over full TH-column L blocks (0..ncols/16-1)
 //     i over X blocks (0..nbx-1)
 //       c over 4-column groups (0,4,8,12)
+//   then scalar-column epilogue over ncols % 16 columns
 //
 // Inner kernel: 16x4 -= 16x16 * 16x4' fully unrolled
 // Accumulators: v0-v3 (col c+0), v4-v7 (col c+1),
@@ -802,7 +803,8 @@ _s_rank16_update:
     mov x20, x1              // x20 = ptr_Xi (base of X)
     mov x21, x2              // x21 = ptr_Li (base of L)
     mov x22, x3              // x22 = nb_X
-    mov x23, x4              // x23 = nb_L
+    and x29, x4, #15         // x29 = tail columns
+    lsr x23, x4, #4          // x23 = full TH-column blocks
     lsl x24, x5, #2          // x24 = TS_bytes = Ts * 4
 
     mov x25, xzr             // j = 0
@@ -1221,6 +1223,121 @@ L_rank16_end_i:
     b L_rank16_j
 
 L_rank16_end:
+    cbz x29, L_rank16_restore
+
+    // Tail columns after the full 16-column blocks.  This updates only the
+    // actual trailing columns, so it is safe when matrix columns are not padded.
+    mul x10, x23, x24
+    add x10, x21, x10        // x10 = L tail tile
+    lsl x26, x23, #10        // x26 = B tail column offset
+    mov x27, xzr             // i = 0
+
+L_rank16_tail_i:
+    cmp x27, x22
+    b.ge L_rank16_restore
+
+    mul x11, x27, x24
+    add x12, x19, x11
+    add x12, x12, x26        // x12 = B_i tail base
+    add x11, x20, x11        // x11 = X_i
+    mov x28, xzr             // c = 0
+
+L_rank16_tail_col:
+    cmp x28, x29
+    b.ge L_rank16_tail_next_i
+
+    sub x15, x29, x28
+    cmp x15, #4
+    b.lt L_rank16_tail_scalar_col
+
+    lsl x13, x28, #6
+    add x14, x12, x13        // B column
+    lsl x13, x28, #2
+    add x16, x10, x13        // L column coefficients
+
+    ldp q0, q1, [x14]
+    ldp q2, q3, [x14, #32]
+    ldp q4, q5, [x14, #64]
+    ldp q6, q7, [x14, #96]
+    ldp q16, q17, [x14, #128]
+    ldp q18, q19, [x14, #160]
+    ldp q20, q21, [x14, #192]
+    ldp q22, q23, [x14, #224]
+
+    mov x15, xzr
+L_rank16_tail4_k:
+    lsl x17, x15, #6
+    add x0, x11, x17
+    add x1, x16, x17
+    ldp q24, q25, [x0]
+    ldp q26, q27, [x0, #32]
+    ldr q28, [x1]
+    fmls v0.4s, v24.4s, v28.s[0]
+    fmls v1.4s, v25.4s, v28.s[0]
+    fmls v2.4s, v26.4s, v28.s[0]
+    fmls v3.4s, v27.4s, v28.s[0]
+    fmls v4.4s, v24.4s, v28.s[1]
+    fmls v5.4s, v25.4s, v28.s[1]
+    fmls v6.4s, v26.4s, v28.s[1]
+    fmls v7.4s, v27.4s, v28.s[1]
+    fmls v16.4s, v24.4s, v28.s[2]
+    fmls v17.4s, v25.4s, v28.s[2]
+    fmls v18.4s, v26.4s, v28.s[2]
+    fmls v19.4s, v27.4s, v28.s[2]
+    fmls v20.4s, v24.4s, v28.s[3]
+    fmls v21.4s, v25.4s, v28.s[3]
+    fmls v22.4s, v26.4s, v28.s[3]
+    fmls v23.4s, v27.4s, v28.s[3]
+    add x15, x15, #1
+    cmp x15, #16
+    b.lt L_rank16_tail4_k
+
+    stp q0, q1, [x14]
+    stp q2, q3, [x14, #32]
+    stp q4, q5, [x14, #64]
+    stp q6, q7, [x14, #96]
+    stp q16, q17, [x14, #128]
+    stp q18, q19, [x14, #160]
+    stp q20, q21, [x14, #192]
+    stp q22, q23, [x14, #224]
+    add x28, x28, #4
+    b L_rank16_tail_col
+
+L_rank16_tail_scalar_col:
+    lsl x13, x28, #6
+    add x14, x12, x13        // B column
+    lsl x13, x28, #2
+    add x16, x10, x13        // L column coefficients
+
+    ldp q0, q1, [x14]
+    ldp q2, q3, [x14, #32]
+
+    mov x15, xzr
+L_rank16_tail_k:
+    lsl x17, x15, #6
+    add x0, x11, x17
+    add x1, x16, x17
+    ldp q24, q25, [x0]
+    ldp q26, q27, [x0, #32]
+    ldr s28, [x1]
+    fmls v0.4s, v24.4s, v28.s[0]
+    fmls v1.4s, v25.4s, v28.s[0]
+    fmls v2.4s, v26.4s, v28.s[0]
+    fmls v3.4s, v27.4s, v28.s[0]
+    add x15, x15, #1
+    cmp x15, #16
+    b.lt L_rank16_tail_k
+
+    stp q0, q1, [x14]
+    stp q2, q3, [x14, #32]
+    add x28, x28, #1
+    b L_rank16_tail_col
+
+L_rank16_tail_next_i:
+    add x27, x27, #1
+    b L_rank16_tail_i
+
+L_rank16_restore:
     ldp x29, x30, [sp, #80]
     ldp x27, x28, [sp, #64]
     ldp x25, x26, [sp, #48]

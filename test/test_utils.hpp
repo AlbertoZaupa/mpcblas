@@ -136,7 +136,7 @@ void syrk_nt_ref(real_t* dst, real_t* B, real_t* A, u64 n, u64 k, u64 TH) {
 }
 // dst = B - A @ A'
 template<typename real_t>
-void s_synrk_nt_ref(real_t* dst, real_t* B, real_t* A, u64 n, u64 k, u64 TH) {
+void synrk_nt_ref(real_t* dst, real_t* B, real_t* A, u64 n, u64 k, u64 TH) {
     for (u64 i = 0; i < n; ++i) {
         for (u64 j = 0; j <= i; ++j) {
             real_t acc = B[to_tiled_idx(TH, n, i, j)];

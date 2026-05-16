@@ -81,7 +81,7 @@ fma_mm: test/fma_mm.cpp $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/utils.o $(BUILD_D
 # Rule 4b: syrk (symmetric rank-k update benchmark)
 syrk: test/syrk.cpp $(BUILD_DIR)/asm_syrk.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/misc.o $(BUILD_DIR)/asm_misc.o
 	@mkdir -p $(BUILD_DIR)
-	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
+	$(CXX) $(CXXFLAGS) -I test $^ -o $(BUILD_DIR)/$@.out
 
 # Rule 4c: trmm (triangular matrix-matrix product benchmark)
 trmm: test/trmm.cpp $(BUILD_DIR)/asm_trmm.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/misc.o $(BUILD_DIR)/asm_misc.o
