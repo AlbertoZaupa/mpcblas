@@ -16,6 +16,15 @@
     .p2align 5
 
 s_synrk_nt_16x4_th16:
+    testq %rcx, %rcx
+    je .s_synrk_public_ret
+    testq %r8, %r8
+    je .s_synrk_generic
+    testq $15, %rcx
+    jne .s_synrk_generic
+    testq $3, %r8
+    jne .s_synrk_generic
+
     pushq %r12
     pushq %r13
     pushq %r14
@@ -708,6 +717,9 @@ s_synrk_nt_16x4_th16:
     vzeroupper
     ret
 
+.s_synrk_public_ret:
+    ret
+
     .size s_synrk_nt_16x4_th16, .-s_synrk_nt_16x4_th16
 
 
@@ -727,6 +739,15 @@ s_synrk_nt_16x4_th16:
     .p2align 5
 
 s_syrk_nt_16x4_th16:
+    testq %rcx, %rcx
+    je .s_syrk_public_ret
+    testq %r8, %r8
+    je .s_syrk_generic
+    testq $15, %rcx
+    jne .s_syrk_generic
+    testq $3, %r8
+    jne .s_syrk_generic
+
     pushq %r12
     pushq %r13
     pushq %r14
@@ -1419,6 +1440,9 @@ s_syrk_nt_16x4_th16:
     vzeroupper
     ret
 
+.s_syrk_public_ret:
+    ret
+
     .size s_syrk_nt_16x4_th16, .-s_syrk_nt_16x4_th16
 
 
@@ -1847,6 +1871,11 @@ d_syrk_transpose_copy_8x8:
 # ---------------------------------------------------------------------------
     .p2align 5
 d_syrk_nt_8x4_th8:
+    testq %rcx, %rcx
+    je .d_syrk_public_ret
+    testq $7, %rcx
+    jne .d_syrk_generic
+
     pushq %r12
     pushq %r13
     pushq %r14
@@ -1994,6 +2023,9 @@ d_syrk_nt_8x4_th8:
     vzeroupper
     ret
 
+.d_syrk_public_ret:
+    ret
+
     .size d_syrk_nt_8x4_th8, .-d_syrk_nt_8x4_th8
 
 # ---------------------------------------------------------------------------
@@ -2003,6 +2035,11 @@ d_syrk_nt_8x4_th8:
 # ---------------------------------------------------------------------------
     .p2align 5
 d_synrk_nt_8x4_th8:
+    testq %rcx, %rcx
+    je .d_synrk_public_ret
+    testq $7, %rcx
+    jne .d_synrk_generic
+
     pushq %r12
     pushq %r13
     pushq %r14
@@ -2150,6 +2187,608 @@ d_synrk_nt_8x4_th8:
     vzeroupper
     ret
 
+.d_synrk_public_ret:
+    ret
+
     .size d_synrk_nt_8x4_th8, .-d_synrk_nt_8x4_th8
+
+################################################################################
+# Generic edge helpers for arbitrary n and k.
+# These paths are only used when the original full-tile assumptions do not hold.
+################################################################################
+
+# rdi=dst_sub, rsi=B_sub, rdx=Ai, rcx=Aj_col, r8=k
+    .p2align 5
+.s_edge4_add:
+    vmovaps (%rsi), %ymm0
+    vmovaps 32(%rsi), %ymm4
+    vmovaps 64(%rsi), %ymm1
+    vmovaps 96(%rsi), %ymm5
+    vmovaps 128(%rsi), %ymm2
+    vmovaps 160(%rsi), %ymm6
+    vmovaps 192(%rsi), %ymm3
+    vmovaps 224(%rsi), %ymm7
+    testq %r8, %r8
+    je .s_edge4_add_store
+.s_edge4_add_k:
+    vmovaps (%rdx), %ymm8
+    vmovaps 32(%rdx), %ymm9
+    vbroadcastss (%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm0
+    vfmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 4(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm1
+    vfmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 8(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm2
+    vfmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 12(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm3
+    vfmadd231ps %ymm9, %ymm10, %ymm7
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .s_edge4_add_k
+.s_edge4_add_store:
+    vmovaps %ymm0, (%rdi)
+    vmovaps %ymm4, 32(%rdi)
+    vmovaps %ymm1, 64(%rdi)
+    vmovaps %ymm5, 96(%rdi)
+    vmovaps %ymm2, 128(%rdi)
+    vmovaps %ymm6, 160(%rdi)
+    vmovaps %ymm3, 192(%rdi)
+    vmovaps %ymm7, 224(%rdi)
+    ret
+
+    .p2align 5
+.s_edge4_sub:
+    vmovaps (%rsi), %ymm0
+    vmovaps 32(%rsi), %ymm4
+    vmovaps 64(%rsi), %ymm1
+    vmovaps 96(%rsi), %ymm5
+    vmovaps 128(%rsi), %ymm2
+    vmovaps 160(%rsi), %ymm6
+    vmovaps 192(%rsi), %ymm3
+    vmovaps 224(%rsi), %ymm7
+    testq %r8, %r8
+    je .s_edge4_sub_store
+.s_edge4_sub_k:
+    vmovaps (%rdx), %ymm8
+    vmovaps 32(%rdx), %ymm9
+    vbroadcastss (%rcx), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm0
+    vfnmadd231ps %ymm9, %ymm10, %ymm4
+    vbroadcastss 4(%rcx), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm1
+    vfnmadd231ps %ymm9, %ymm10, %ymm5
+    vbroadcastss 8(%rcx), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm2
+    vfnmadd231ps %ymm9, %ymm10, %ymm6
+    vbroadcastss 12(%rcx), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm3
+    vfnmadd231ps %ymm9, %ymm10, %ymm7
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .s_edge4_sub_k
+.s_edge4_sub_store:
+    vmovaps %ymm0, (%rdi)
+    vmovaps %ymm4, 32(%rdi)
+    vmovaps %ymm1, 64(%rdi)
+    vmovaps %ymm5, 96(%rdi)
+    vmovaps %ymm2, 128(%rdi)
+    vmovaps %ymm6, 160(%rdi)
+    vmovaps %ymm3, 192(%rdi)
+    vmovaps %ymm7, 224(%rdi)
+    ret
+
+    .p2align 5
+.s_edge1_add:
+    vmovaps (%rsi), %ymm0
+    vmovaps 32(%rsi), %ymm1
+    testq %r8, %r8
+    je .s_edge1_add_store
+.s_edge1_add_k:
+    vmovaps (%rdx), %ymm8
+    vmovaps 32(%rdx), %ymm9
+    vbroadcastss (%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm0
+    vfmadd231ps %ymm9, %ymm10, %ymm1
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .s_edge1_add_k
+.s_edge1_add_store:
+    vmovaps %ymm0, (%rdi)
+    vmovaps %ymm1, 32(%rdi)
+    ret
+
+    .p2align 5
+.s_edge1_sub:
+    vmovaps (%rsi), %ymm0
+    vmovaps 32(%rsi), %ymm1
+    testq %r8, %r8
+    je .s_edge1_sub_store
+.s_edge1_sub_k:
+    vmovaps (%rdx), %ymm8
+    vmovaps 32(%rdx), %ymm9
+    vbroadcastss (%rcx), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm0
+    vfnmadd231ps %ymm9, %ymm10, %ymm1
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .s_edge1_sub_k
+.s_edge1_sub_store:
+    vmovaps %ymm0, (%rdi)
+    vmovaps %ymm1, 32(%rdi)
+    ret
+
+# rdi=dst, rsi=B, rdx=A, rcx=n, r8=k, r9=0 add / nonzero subtract
+    .p2align 5
+.s_generic_driver:
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
+    pushq %rbx
+    pushq %rbp
+    subq $56, %rsp
+
+    movq %rdi, %r12
+    movq %rsi, %r13
+    movq %rdx, %r14
+    movq %rcx, 24(%rsp)
+    movq %r8, 16(%rsp)
+    movq %r9, 32(%rsp)
+    movq %rcx, %r15
+    shlq $6, %r15
+    movq %r8, %rbx
+    shlq $6, %rbx
+    leaq 15(%rcx), %rbp
+    shrq $4, %rbp
+    movq $0, (%rsp)
+.s_generic_bi:
+    movq (%rsp), %r9
+    cmpq %rbp, %r9
+    jge .s_generic_done
+    movq $0, 8(%rsp)
+.s_generic_bj:
+    movq 8(%rsp), %r10
+    cmpq %r9, %r10
+    jg .s_generic_next_bi
+    movq $0, 40(%rsp)
+.s_generic_col:
+    movq 24(%rsp), %rax
+    movq 8(%rsp), %r10
+    shlq $4, %r10
+    subq %r10, %rax
+    movq $16, %r11
+    cmpq $16, %rax
+    cmovaq %r11, %rax
+    subq 40(%rsp), %rax
+    jbe .s_generic_after_block
+    cmpq $4, %rax
+    jb .s_generic_one_col
+
+    call .s_generic_make_args
+    cmpq $0, 32(%rsp)
+    jne .s_generic_call_sub4
+    call .s_edge4_add
+    jmp .s_generic_after_col4
+.s_generic_call_sub4:
+    call .s_edge4_sub
+.s_generic_after_col4:
+    addq $4, 40(%rsp)
+    jmp .s_generic_col
+
+.s_generic_one_col:
+    call .s_generic_make_args
+    cmpq $0, 32(%rsp)
+    jne .s_generic_call_sub1
+    call .s_edge1_add
+    jmp .s_generic_after_col1
+.s_generic_call_sub1:
+    call .s_edge1_sub
+.s_generic_after_col1:
+    incq 40(%rsp)
+    jmp .s_generic_col
+
+.s_generic_after_block:
+    movq (%rsp), %r9
+    movq 8(%rsp), %r10
+    cmpq %r10, %r9
+    je .s_generic_diag_mirror
+    jmp .s_generic_offdiag_mirror
+.s_generic_after_mirror:
+    incq 8(%rsp)
+    jmp .s_generic_bj
+.s_generic_next_bi:
+    incq (%rsp)
+    jmp .s_generic_bi
+
+.s_generic_done:
+    addq $56, %rsp
+    popq %rbp
+    popq %rbx
+    popq %r15
+    popq %r14
+    popq %r13
+    popq %r12
+    vzeroupper
+    ret
+
+.s_generic_make_args:
+    movq (%rsp), %rax
+    imulq %r15, %rax
+    movq 8(%rsp), %r10
+    shlq $10, %r10
+    addq %r10, %rax
+    movq 40(%rsp), %r10
+    shlq $6, %r10
+    addq %r10, %rax
+    leaq (%r12, %rax), %rdi
+    leaq (%r13, %rax), %rsi
+
+    movq (%rsp), %rdx
+    imulq %rbx, %rdx
+    addq %r14, %rdx
+
+    movq 8(%rsp), %rcx
+    imulq %rbx, %rcx
+    addq %r14, %rcx
+    movq 40(%rsp), %r10
+    leaq (%rcx, %r10, 4), %rcx
+    movq 16(%rsp), %r8
+    ret
+
+.s_generic_offdiag_mirror:
+    movq 24(%rsp), %r8
+    movq (%rsp), %rax
+    shlq $4, %rax
+    subq %rax, %r8
+    movq $16, %r11
+    cmpq $16, %r8
+    cmovaq %r11, %r8
+    movq 24(%rsp), %r9
+    movq 8(%rsp), %rax
+    shlq $4, %rax
+    subq %rax, %r9
+    cmpq $16, %r9
+    cmovaq %r11, %r9
+
+    movq (%rsp), %r10
+    imulq %r15, %r10
+    movq 8(%rsp), %r11
+    shlq $10, %r11
+    addq %r11, %r10
+    addq %r12, %r10
+
+    movq 8(%rsp), %r11
+    imulq %r15, %r11
+    movq (%rsp), %rax
+    shlq $10, %rax
+    addq %rax, %r11
+    addq %r12, %r11
+
+    xorq %rax, %rax
+.s_generic_offdiag_row:
+    cmpq %r8, %rax
+    jae .s_generic_after_mirror
+    leaq (%r10, %rax, 4), %rdx
+    movq %rax, %rdi
+    shlq $6, %rdi
+    addq %r11, %rdi
+    xorq %rcx, %rcx
+.s_generic_offdiag_col:
+    cmpq %r9, %rcx
+    jae .s_generic_offdiag_next_row
+    vmovss (%rdx), %xmm0
+    vmovss %xmm0, (%rdi, %rcx, 4)
+    addq $64, %rdx
+    incq %rcx
+    jmp .s_generic_offdiag_col
+.s_generic_offdiag_next_row:
+    incq %rax
+    jmp .s_generic_offdiag_row
+
+.s_generic_diag_mirror:
+    movq 24(%rsp), %r8
+    movq 8(%rsp), %rax
+    shlq $4, %rax
+    subq %rax, %r8
+    movq $16, %r11
+    cmpq $16, %r8
+    cmovaq %r11, %r8
+    movq (%rsp), %r10
+    imulq %r15, %r10
+    movq 8(%rsp), %r11
+    shlq $10, %r11
+    addq %r11, %r10
+    addq %r12, %r10
+    movq $1, %rax
+.s_generic_diag_i:
+    cmpq %r8, %rax
+    jae .s_generic_after_mirror
+    movq %rax, %rdx
+    shlq $6, %rdx
+    addq %r10, %rdx
+    xorq %rcx, %rcx
+.s_generic_diag_j:
+    cmpq %rax, %rcx
+    jae .s_generic_diag_next_i
+    movq %rcx, %rsi
+    shlq $6, %rsi
+    addq %r10, %rsi
+    vmovss (%rsi, %rax, 4), %xmm0
+    vmovss %xmm0, (%rdx, %rcx, 4)
+    incq %rcx
+    jmp .s_generic_diag_j
+.s_generic_diag_next_i:
+    incq %rax
+    jmp .s_generic_diag_i
+
+.s_syrk_generic:
+    xorq %r9, %r9
+    jmp .s_generic_driver
+
+.s_synrk_generic:
+    movq $1, %r9
+    jmp .s_generic_driver
+
+# rdi=dst_sub, rsi=B_sub, rdx=Ai, rcx=Aj_col, r8=k
+    .p2align 5
+.d_edge1_add:
+    vmovapd (%rsi), %ymm0
+    vmovapd 32(%rsi), %ymm1
+    testq %r8, %r8
+    je .d_edge1_add_store
+.d_edge1_add_k:
+    vmovapd (%rdx), %ymm8
+    vmovapd 32(%rdx), %ymm9
+    vbroadcastsd (%rcx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm0
+    vfmadd231pd %ymm9, %ymm10, %ymm1
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .d_edge1_add_k
+.d_edge1_add_store:
+    vmovapd %ymm0, (%rdi)
+    vmovapd %ymm1, 32(%rdi)
+    ret
+
+    .p2align 5
+.d_edge1_sub:
+    vmovapd (%rsi), %ymm0
+    vmovapd 32(%rsi), %ymm1
+    testq %r8, %r8
+    je .d_edge1_sub_store
+.d_edge1_sub_k:
+    vmovapd (%rdx), %ymm8
+    vmovapd 32(%rdx), %ymm9
+    vbroadcastsd (%rcx), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm0
+    vfnmadd231pd %ymm9, %ymm10, %ymm1
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .d_edge1_sub_k
+.d_edge1_sub_store:
+    vmovapd %ymm0, (%rdi)
+    vmovapd %ymm1, 32(%rdi)
+    ret
+
+# rdi=dst, rsi=B, rdx=A, rcx=n, r8=k, r9=0 add / nonzero subtract
+    .p2align 5
+.d_generic_driver:
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
+    pushq %rbx
+    pushq %rbp
+    subq $56, %rsp
+
+    movq %rdi, %r12
+    movq %rsi, %r13
+    movq %rdx, %r14
+    movq %rcx, 24(%rsp)
+    movq %r8, 16(%rsp)
+    movq %r9, 32(%rsp)
+    movq %rcx, %r15
+    shlq $6, %r15
+    movq %r8, %rbx
+    shlq $6, %rbx
+    leaq 7(%rcx), %rbp
+    shrq $3, %rbp
+    movq $0, (%rsp)
+.d_generic_bi:
+    movq (%rsp), %r9
+    cmpq %rbp, %r9
+    jge .d_generic_done
+    movq $0, 8(%rsp)
+.d_generic_bj:
+    movq 8(%rsp), %r10
+    cmpq %r9, %r10
+    jg .d_generic_next_bi
+    movq $0, 40(%rsp)
+.d_generic_col:
+    movq 24(%rsp), %rax
+    movq 8(%rsp), %r10
+    shlq $3, %r10
+    subq %r10, %rax
+    movq $8, %r11
+    cmpq $8, %rax
+    cmovaq %r11, %rax
+    subq 40(%rsp), %rax
+    jbe .d_generic_after_block
+    cmpq $4, %rax
+    jb .d_generic_one_col
+
+    call .d_generic_make_args
+    cmpq $0, 32(%rsp)
+    jne .d_generic_call_sub4
+    call d_syrk_subtile_add_8x4_th8
+    jmp .d_generic_after_col4
+.d_generic_call_sub4:
+    call d_syrk_subtile_sub_8x4_th8
+.d_generic_after_col4:
+    addq $4, 40(%rsp)
+    jmp .d_generic_col
+
+.d_generic_one_col:
+    call .d_generic_make_args
+    cmpq $0, 32(%rsp)
+    jne .d_generic_call_sub1
+    call .d_edge1_add
+    jmp .d_generic_after_col1
+.d_generic_call_sub1:
+    call .d_edge1_sub
+.d_generic_after_col1:
+    incq 40(%rsp)
+    jmp .d_generic_col
+
+.d_generic_after_block:
+    movq (%rsp), %r9
+    movq 8(%rsp), %r10
+    cmpq %r10, %r9
+    je .d_generic_diag_mirror
+    jmp .d_generic_offdiag_mirror
+.d_generic_after_mirror:
+    incq 8(%rsp)
+    jmp .d_generic_bj
+.d_generic_next_bi:
+    incq (%rsp)
+    jmp .d_generic_bi
+
+.d_generic_done:
+    addq $56, %rsp
+    popq %rbp
+    popq %rbx
+    popq %r15
+    popq %r14
+    popq %r13
+    popq %r12
+    vzeroupper
+    ret
+
+.d_generic_make_args:
+    movq (%rsp), %rax
+    imulq %r15, %rax
+    movq 8(%rsp), %r10
+    shlq $9, %r10
+    addq %r10, %rax
+    movq 40(%rsp), %r10
+    shlq $6, %r10
+    addq %r10, %rax
+    leaq (%r12, %rax), %rdi
+    leaq (%r13, %rax), %rsi
+
+    movq (%rsp), %rdx
+    imulq %rbx, %rdx
+    addq %r14, %rdx
+
+    movq 8(%rsp), %rcx
+    imulq %rbx, %rcx
+    addq %r14, %rcx
+    movq 40(%rsp), %r10
+    leaq (%rcx, %r10, 8), %rcx
+    movq 16(%rsp), %r8
+    ret
+
+.d_generic_offdiag_mirror:
+    movq 24(%rsp), %r8
+    movq (%rsp), %rax
+    shlq $3, %rax
+    subq %rax, %r8
+    movq $8, %r11
+    cmpq $8, %r8
+    cmovaq %r11, %r8
+    movq 24(%rsp), %r9
+    movq 8(%rsp), %rax
+    shlq $3, %rax
+    subq %rax, %r9
+    cmpq $8, %r9
+    cmovaq %r11, %r9
+
+    movq (%rsp), %r10
+    imulq %r15, %r10
+    movq 8(%rsp), %r11
+    shlq $9, %r11
+    addq %r11, %r10
+    addq %r12, %r10
+
+    movq 8(%rsp), %r11
+    imulq %r15, %r11
+    movq (%rsp), %rax
+    shlq $9, %rax
+    addq %rax, %r11
+    addq %r12, %r11
+
+    xorq %rax, %rax
+.d_generic_offdiag_row:
+    cmpq %r8, %rax
+    jae .d_generic_after_mirror
+    leaq (%r10, %rax, 8), %rdx
+    movq %rax, %rdi
+    shlq $6, %rdi
+    addq %r11, %rdi
+    xorq %rcx, %rcx
+.d_generic_offdiag_col:
+    cmpq %r9, %rcx
+    jae .d_generic_offdiag_next_row
+    vmovsd (%rdx), %xmm0
+    vmovsd %xmm0, (%rdi, %rcx, 8)
+    addq $64, %rdx
+    incq %rcx
+    jmp .d_generic_offdiag_col
+.d_generic_offdiag_next_row:
+    incq %rax
+    jmp .d_generic_offdiag_row
+
+.d_generic_diag_mirror:
+    movq 24(%rsp), %r8
+    movq 8(%rsp), %rax
+    shlq $3, %rax
+    subq %rax, %r8
+    movq $8, %r11
+    cmpq $8, %r8
+    cmovaq %r11, %r8
+    movq (%rsp), %r10
+    imulq %r15, %r10
+    movq 8(%rsp), %r11
+    shlq $9, %r11
+    addq %r11, %r10
+    addq %r12, %r10
+    movq $1, %rax
+.d_generic_diag_i:
+    cmpq %r8, %rax
+    jae .d_generic_after_mirror
+    movq %rax, %rdx
+    shlq $6, %rdx
+    addq %r10, %rdx
+    xorq %rcx, %rcx
+.d_generic_diag_j:
+    cmpq %rax, %rcx
+    jae .d_generic_diag_next_i
+    movq %rcx, %rsi
+    shlq $6, %rsi
+    addq %r10, %rsi
+    vmovsd (%rsi, %rax, 8), %xmm0
+    vmovsd %xmm0, (%rdx, %rcx, 8)
+    incq %rcx
+    jmp .d_generic_diag_j
+.d_generic_diag_next_i:
+    incq %rax
+    jmp .d_generic_diag_i
+
+.d_syrk_generic:
+    xorq %r9, %r9
+    jmp .d_generic_driver
+
+.d_synrk_generic:
+    movq $1, %r9
+    jmp .d_generic_driver
 
     .section .note.GNU-stack,"",@progbits

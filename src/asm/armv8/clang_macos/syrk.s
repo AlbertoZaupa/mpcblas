@@ -33,6 +33,13 @@
     .p2align 2
 
 _s_synrk_nt_16x4_th16:
+    cbz x3, L_s_synrk_public_ret
+    cbz x4, L_s_synrk_generic
+    tst x3, #15
+    b.ne L_s_synrk_generic
+    tst x4, #3
+    b.ne L_s_synrk_generic
+
     // Save callee-saved registers
     stp x19, x20, [sp, #-96]!
     stp x21, x22, [sp, #16]
@@ -1016,6 +1023,7 @@ L_synrk_done:
     ldp x23, x24, [sp, #32]
     ldp x21, x22, [sp, #16]
     ldp x19, x20, [sp], #96
+L_s_synrk_public_ret:
     ret
 
 // syrk_nt_16x4_th16
@@ -1053,6 +1061,13 @@ L_synrk_done:
     .p2align 2
 
 _s_syrk_nt_16x4_th16:
+    cbz x3, L_s_syrk_public_ret
+    cbz x4, L_s_syrk_generic
+    tst x3, #15
+    b.ne L_s_syrk_generic
+    tst x4, #3
+    b.ne L_s_syrk_generic
+
     // Save callee-saved registers
     stp x19, x20, [sp, #-96]!
     stp x21, x22, [sp, #16]
@@ -2036,6 +2051,7 @@ L_syrk_done:
     ldp x23, x24, [sp, #32]
     ldp x21, x22, [sp, #16]
     ldp x19, x20, [sp], #96
+L_s_syrk_public_ret:
     ret
 
 // ============================================================================
@@ -2179,6 +2195,10 @@ L_dsyrk_sub_sub_store:
 // --------------------------------------------------------------------------
     .p2align 2
 _d_syrk_nt_8x4_th8:
+    cbz x3, L_d_syrk_public_ret
+    tst x3, #7
+    b.ne L_d_syrk_generic
+
     stp x19, x20, [sp, #-96]!
     stp x21, x22, [sp, #16]
     stp x23, x24, [sp, #32]
@@ -2255,9 +2275,9 @@ L_dsyrk_diag_j:
     cmp x16, x15
     b.ge L_dsyrk_diag_i_next
 
-    ldr d0, [x17, x16, lsl #3] // src(i,j)
-    add x0, x13, x16, lsl #6   // dst col j base
-    str d0, [x0, x15, lsl #3]  // dst(j,i)
+    add x0, x13, x16, lsl #6   // src col j base
+    ldr d0, [x0, x15, lsl #3]  // src(i,j), strict lower
+    str d0, [x17, x16, lsl #3] // dst(j,i), strict upper
 
     add x16, x16, #1
     b L_dsyrk_diag_j
@@ -2316,6 +2336,7 @@ L_dsyrk_done:
     ldp x23, x24, [sp, #32]
     ldp x21, x22, [sp, #16]
     ldp x19, x20, [sp], #96
+L_d_syrk_public_ret:
     ret
 
 
@@ -2326,6 +2347,10 @@ L_dsyrk_done:
 // --------------------------------------------------------------------------
     .p2align 2
 _d_synrk_nt_8x4_th8:
+    cbz x3, L_d_synrk_public_ret
+    tst x3, #7
+    b.ne L_d_synrk_generic
+
     stp x19, x20, [sp, #-96]!
     stp x21, x22, [sp, #16]
     stp x23, x24, [sp, #32]
@@ -2402,9 +2427,9 @@ L_dsynrk_diag_j:
     cmp x16, x15
     b.ge L_dsynrk_diag_i_next
 
-    ldr d0, [x17, x16, lsl #3] // src(i,j)
-    add x0, x13, x16, lsl #6   // dst col j base
-    str d0, [x0, x15, lsl #3]  // dst(j,i)
+    add x0, x13, x16, lsl #6   // src col j base
+    ldr d0, [x0, x15, lsl #3]  // src(i,j), strict lower
+    str d0, [x17, x16, lsl #3] // dst(j,i), strict upper
 
     add x16, x16, #1
     b L_dsynrk_diag_j
@@ -2463,4 +2488,644 @@ L_dsynrk_done:
     ldp x23, x24, [sp, #32]
     ldp x21, x22, [sp, #16]
     ldp x19, x20, [sp], #96
+L_d_synrk_public_ret:
     ret
+
+
+// ============================================================================
+// Generic edge helpers for arbitrary n and k.
+// These paths are reached only when the original alignment assumptions do not
+// hold. They still operate on full physical row tiles, but they only iterate
+// over valid logical columns so they never store past the unpadded column count.
+// ============================================================================
+
+// x0=dst_sub, x1=B_sub, x2=Ai, x3=Aj_col, x4=k
+    .p2align 2
+L_s_syrk_edge4_add:
+    ldp q0, q1, [x1]
+    ldp q2, q3, [x1, #32]
+    ldp q4, q5, [x1, #64]
+    ldp q6, q7, [x1, #96]
+    ldp q16, q17, [x1, #128]
+    ldp q18, q19, [x1, #160]
+    ldp q20, q21, [x1, #192]
+    ldp q22, q23, [x1, #224]
+    cbz x4, L_s_syrk_edge4_add_store
+    mov x5, x2
+    mov x6, x3
+    mov x7, x4
+L_s_syrk_edge4_add_k:
+    ldp q24, q25, [x5]
+    ldp q26, q27, [x5, #32]
+    ldr q28, [x6]
+    fmla v0.4s, v24.4s, v28.s[0]
+    fmla v1.4s, v25.4s, v28.s[0]
+    fmla v2.4s, v26.4s, v28.s[0]
+    fmla v3.4s, v27.4s, v28.s[0]
+    fmla v4.4s, v24.4s, v28.s[1]
+    fmla v5.4s, v25.4s, v28.s[1]
+    fmla v6.4s, v26.4s, v28.s[1]
+    fmla v7.4s, v27.4s, v28.s[1]
+    fmla v16.4s, v24.4s, v28.s[2]
+    fmla v17.4s, v25.4s, v28.s[2]
+    fmla v18.4s, v26.4s, v28.s[2]
+    fmla v19.4s, v27.4s, v28.s[2]
+    fmla v20.4s, v24.4s, v28.s[3]
+    fmla v21.4s, v25.4s, v28.s[3]
+    fmla v22.4s, v26.4s, v28.s[3]
+    fmla v23.4s, v27.4s, v28.s[3]
+    add x5, x5, #64
+    add x6, x6, #64
+    subs x7, x7, #1
+    b.ne L_s_syrk_edge4_add_k
+L_s_syrk_edge4_add_store:
+    stp q0, q1, [x0]
+    stp q2, q3, [x0, #32]
+    stp q4, q5, [x0, #64]
+    stp q6, q7, [x0, #96]
+    stp q16, q17, [x0, #128]
+    stp q18, q19, [x0, #160]
+    stp q20, q21, [x0, #192]
+    stp q22, q23, [x0, #224]
+    ret
+
+    .p2align 2
+L_s_syrk_edge4_sub:
+    ldp q0, q1, [x1]
+    ldp q2, q3, [x1, #32]
+    ldp q4, q5, [x1, #64]
+    ldp q6, q7, [x1, #96]
+    ldp q16, q17, [x1, #128]
+    ldp q18, q19, [x1, #160]
+    ldp q20, q21, [x1, #192]
+    ldp q22, q23, [x1, #224]
+    cbz x4, L_s_syrk_edge4_sub_store
+    mov x5, x2
+    mov x6, x3
+    mov x7, x4
+L_s_syrk_edge4_sub_k:
+    ldp q24, q25, [x5]
+    ldp q26, q27, [x5, #32]
+    ldr q28, [x6]
+    fmls v0.4s, v24.4s, v28.s[0]
+    fmls v1.4s, v25.4s, v28.s[0]
+    fmls v2.4s, v26.4s, v28.s[0]
+    fmls v3.4s, v27.4s, v28.s[0]
+    fmls v4.4s, v24.4s, v28.s[1]
+    fmls v5.4s, v25.4s, v28.s[1]
+    fmls v6.4s, v26.4s, v28.s[1]
+    fmls v7.4s, v27.4s, v28.s[1]
+    fmls v16.4s, v24.4s, v28.s[2]
+    fmls v17.4s, v25.4s, v28.s[2]
+    fmls v18.4s, v26.4s, v28.s[2]
+    fmls v19.4s, v27.4s, v28.s[2]
+    fmls v20.4s, v24.4s, v28.s[3]
+    fmls v21.4s, v25.4s, v28.s[3]
+    fmls v22.4s, v26.4s, v28.s[3]
+    fmls v23.4s, v27.4s, v28.s[3]
+    add x5, x5, #64
+    add x6, x6, #64
+    subs x7, x7, #1
+    b.ne L_s_syrk_edge4_sub_k
+L_s_syrk_edge4_sub_store:
+    stp q0, q1, [x0]
+    stp q2, q3, [x0, #32]
+    stp q4, q5, [x0, #64]
+    stp q6, q7, [x0, #96]
+    stp q16, q17, [x0, #128]
+    stp q18, q19, [x0, #160]
+    stp q20, q21, [x0, #192]
+    stp q22, q23, [x0, #224]
+    ret
+
+    .p2align 2
+L_s_syrk_edge1_add:
+    ldp q0, q1, [x1]
+    ldp q2, q3, [x1, #32]
+    cbz x4, L_s_syrk_edge1_add_store
+    mov x5, x2
+    mov x6, x3
+    mov x7, x4
+L_s_syrk_edge1_add_k:
+    ldp q24, q25, [x5]
+    ldp q26, q27, [x5, #32]
+    ldr s28, [x6]
+    fmla v0.4s, v24.4s, v28.s[0]
+    fmla v1.4s, v25.4s, v28.s[0]
+    fmla v2.4s, v26.4s, v28.s[0]
+    fmla v3.4s, v27.4s, v28.s[0]
+    add x5, x5, #64
+    add x6, x6, #64
+    subs x7, x7, #1
+    b.ne L_s_syrk_edge1_add_k
+L_s_syrk_edge1_add_store:
+    stp q0, q1, [x0]
+    stp q2, q3, [x0, #32]
+    ret
+
+    .p2align 2
+L_s_syrk_edge1_sub:
+    ldp q0, q1, [x1]
+    ldp q2, q3, [x1, #32]
+    cbz x4, L_s_syrk_edge1_sub_store
+    mov x5, x2
+    mov x6, x3
+    mov x7, x4
+L_s_syrk_edge1_sub_k:
+    ldp q24, q25, [x5]
+    ldp q26, q27, [x5, #32]
+    ldr s28, [x6]
+    fmls v0.4s, v24.4s, v28.s[0]
+    fmls v1.4s, v25.4s, v28.s[0]
+    fmls v2.4s, v26.4s, v28.s[0]
+    fmls v3.4s, v27.4s, v28.s[0]
+    add x5, x5, #64
+    add x6, x6, #64
+    subs x7, x7, #1
+    b.ne L_s_syrk_edge1_sub_k
+L_s_syrk_edge1_sub_store:
+    stp q0, q1, [x0]
+    stp q2, q3, [x0, #32]
+    ret
+
+// Shared TH=16 generic driver.
+// x0=dst, x1=B, x2=A, x3=n, x4=k, x5=0 for add, nonzero for subtract.
+    .p2align 2
+L_s_syrk_generic_driver:
+    stp x19, x20, [sp, #-112]!
+    stp x21, x22, [sp, #16]
+    stp x23, x24, [sp, #32]
+    stp x25, x26, [sp, #48]
+    stp x27, x28, [sp, #64]
+    stp x29, x30, [sp, #80]
+    str x5, [sp, #96]
+
+    mov x19, x0                    // dst_base
+    mov x20, x1                    // B_base
+    mov x21, x2                    // A_base
+    mov x22, x3                    // n
+    mov x23, x4                    // k
+    add x24, x3, #15
+    lsr x24, x24, #4               // ceil(n / 16)
+    lsl x25, x3, #6                // C row-tile stride in bytes
+    lsl x26, x4, #6                // A row-tile stride in bytes
+
+    mov x27, xzr                   // bi
+L_s_generic_bi:
+    cmp x27, x24
+    b.ge L_s_generic_done
+
+    mov x28, xzr                   // bj
+L_s_generic_bj:
+    cmp x28, x27
+    b.gt L_s_generic_next_bi
+
+    mov x29, xzr                   // column inside bj tile
+L_s_generic_col:
+    bl L_s_generic_cols_remaining
+    cbz x8, L_s_generic_after_block
+    cmp x8, #4
+    b.lo L_s_generic_one_col
+
+    bl L_s_generic_make_args
+    ldr x5, [sp, #96]
+    cbnz x5, L_s_generic_call_sub4
+    bl L_s_syrk_edge4_add
+    b L_s_generic_after_col4
+L_s_generic_call_sub4:
+    bl L_s_syrk_edge4_sub
+L_s_generic_after_col4:
+    add x29, x29, #4
+    b L_s_generic_col
+
+L_s_generic_one_col:
+    bl L_s_generic_make_args
+    ldr x5, [sp, #96]
+    cbnz x5, L_s_generic_call_sub1
+    bl L_s_syrk_edge1_add
+    b L_s_generic_after_col1
+L_s_generic_call_sub1:
+    bl L_s_syrk_edge1_sub
+L_s_generic_after_col1:
+    add x29, x29, #1
+    b L_s_generic_col
+
+L_s_generic_after_block:
+    cmp x27, x28
+    b.eq L_s_generic_diag_mirror
+    bl L_s_generic_offdiag_mirror
+    b L_s_generic_next_bj
+
+L_s_generic_diag_mirror:
+    bl L_s_generic_diag_mirror_block
+
+L_s_generic_next_bj:
+    add x28, x28, #1
+    b L_s_generic_bj
+
+L_s_generic_next_bi:
+    add x27, x27, #1
+    b L_s_generic_bi
+
+L_s_generic_done:
+    ldp x29, x30, [sp, #80]
+    ldp x27, x28, [sp, #64]
+    ldp x25, x26, [sp, #48]
+    ldp x23, x24, [sp, #32]
+    ldp x21, x22, [sp, #16]
+    ldp x19, x20, [sp], #112
+    ret
+
+// Returns x8 = valid columns remaining in the current bj tile after x29.
+L_s_generic_cols_remaining:
+    lsl x8, x28, #4
+    sub x8, x22, x8
+    mov x9, #16
+    cmp x8, #16
+    csel x8, x8, x9, lo
+    subs x8, x8, x29
+    csel x8, x8, xzr, hi
+    ret
+
+// Builds helper arguments for the current block and column offset.
+L_s_generic_make_args:
+    mul x10, x27, x25
+    add x10, x10, x28, lsl #10
+    add x0, x19, x10
+    add x1, x20, x10
+    add x0, x0, x29, lsl #6
+    add x1, x1, x29, lsl #6
+
+    mul x10, x27, x26
+    add x2, x21, x10
+
+    mul x10, x28, x26
+    add x3, x21, x10
+    add x3, x3, x29, lsl #2
+
+    mov x4, x23
+    ret
+
+L_s_generic_row_count:
+    lsl x8, x27, #4
+    sub x8, x22, x8
+    mov x9, #16
+    cmp x8, #16
+    csel x8, x8, x9, lo
+    ret
+
+L_s_generic_col_count:
+    lsl x9, x28, #4
+    sub x9, x22, x9
+    mov x10, #16
+    cmp x9, #16
+    csel x9, x9, x10, lo
+    ret
+
+L_s_generic_block_ptr:
+    mul x10, x27, x25
+    add x10, x10, x28, lsl #10
+    add x10, x19, x10
+    ret
+
+L_s_generic_offdiag_mirror:
+    lsl x8, x27, #4
+    sub x8, x22, x8
+    mov x9, #16
+    cmp x8, #16
+    csel x8, x8, x9, lo           // rows in source row tile
+    lsl x9, x28, #4
+    sub x9, x22, x9
+    mov x10, #16
+    cmp x9, #16
+    csel x9, x9, x10, lo          // cols in source column tile
+    mul x10, x27, x25
+    add x10, x10, x28, lsl #10
+    add x10, x19, x10             // source block
+    mul x11, x28, x25
+    add x11, x11, x27, lsl #10
+    add x11, x19, x11              // destination transposed block
+    mov x12, xzr                   // source row
+L_s_generic_offdiag_row:
+    cmp x12, x8
+    b.hs L_s_generic_offdiag_done
+    add x13, x10, x12, lsl #2      // source at col 0, row x12
+    add x14, x11, x12, lsl #6      // destination column x12
+    mov x15, xzr                   // source column
+L_s_generic_offdiag_col:
+    cmp x15, x9
+    b.hs L_s_generic_offdiag_next_row
+    ldr s0, [x13]
+    str s0, [x14, x15, lsl #2]
+    add x13, x13, #64
+    add x15, x15, #1
+    b L_s_generic_offdiag_col
+L_s_generic_offdiag_next_row:
+    add x12, x12, #1
+    b L_s_generic_offdiag_row
+L_s_generic_offdiag_done:
+    ret
+
+L_s_generic_diag_mirror_block:
+    lsl x9, x28, #4
+    sub x9, x22, x9
+    mov x10, #16
+    cmp x9, #16
+    csel x9, x9, x10, lo          // valid rows/cols in this diagonal tile
+    mul x10, x27, x25
+    add x10, x10, x28, lsl #10
+    add x10, x19, x10             // diagonal block
+    mov x11, #1                    // column in upper triangle
+L_s_generic_diag_i:
+    cmp x11, x9
+    b.hs L_s_generic_diag_done
+    add x12, x10, x11, lsl #6      // destination upper column i
+    mov x13, xzr                   // lower column j
+L_s_generic_diag_j:
+    cmp x13, x11
+    b.hs L_s_generic_diag_next_i
+    add x14, x10, x13, lsl #6      // source lower column j
+    ldr s0, [x14, x11, lsl #2]
+    str s0, [x12, x13, lsl #2]
+    add x13, x13, #1
+    b L_s_generic_diag_j
+L_s_generic_diag_next_i:
+    add x11, x11, #1
+    b L_s_generic_diag_i
+L_s_generic_diag_done:
+    ret
+
+L_s_syrk_generic:
+    mov x5, xzr
+    b L_s_syrk_generic_driver
+
+L_s_synrk_generic:
+    mov x5, #1
+    b L_s_syrk_generic_driver
+
+
+// x0=dst_sub, x1=B_sub, x2=Ai, x3=Aj_col, x4=k
+    .p2align 2
+L_d_syrk_edge1_add:
+    ldp q0, q1, [x1]
+    ldp q2, q3, [x1, #32]
+    cbz x4, L_d_syrk_edge1_add_store
+    mov x5, x2
+    mov x6, x3
+    mov x7, x4
+L_d_syrk_edge1_add_k:
+    ldp q24, q25, [x5]
+    ldp q26, q27, [x5, #32]
+    ldr d28, [x6]
+    fmla v0.2d, v24.2d, v28.d[0]
+    fmla v1.2d, v25.2d, v28.d[0]
+    fmla v2.2d, v26.2d, v28.d[0]
+    fmla v3.2d, v27.2d, v28.d[0]
+    add x5, x5, #64
+    add x6, x6, #64
+    subs x7, x7, #1
+    b.ne L_d_syrk_edge1_add_k
+L_d_syrk_edge1_add_store:
+    stp q0, q1, [x0]
+    stp q2, q3, [x0, #32]
+    ret
+
+    .p2align 2
+L_d_syrk_edge1_sub:
+    ldp q0, q1, [x1]
+    ldp q2, q3, [x1, #32]
+    cbz x4, L_d_syrk_edge1_sub_store
+    mov x5, x2
+    mov x6, x3
+    mov x7, x4
+L_d_syrk_edge1_sub_k:
+    ldp q24, q25, [x5]
+    ldp q26, q27, [x5, #32]
+    ldr d28, [x6]
+    fmls v0.2d, v24.2d, v28.d[0]
+    fmls v1.2d, v25.2d, v28.d[0]
+    fmls v2.2d, v26.2d, v28.d[0]
+    fmls v3.2d, v27.2d, v28.d[0]
+    add x5, x5, #64
+    add x6, x6, #64
+    subs x7, x7, #1
+    b.ne L_d_syrk_edge1_sub_k
+L_d_syrk_edge1_sub_store:
+    stp q0, q1, [x0]
+    stp q2, q3, [x0, #32]
+    ret
+
+// Shared TH=8 fp64 generic driver.
+// x0=dst, x1=B, x2=A, x3=n, x4=k, x5=0 for add, nonzero for subtract.
+    .p2align 2
+L_d_syrk_generic_driver:
+    stp x19, x20, [sp, #-112]!
+    stp x21, x22, [sp, #16]
+    stp x23, x24, [sp, #32]
+    stp x25, x26, [sp, #48]
+    stp x27, x28, [sp, #64]
+    stp x29, x30, [sp, #80]
+    str x5, [sp, #96]
+
+    mov x19, x0
+    mov x20, x1
+    mov x21, x2
+    mov x22, x3
+    mov x23, x4
+    add x24, x3, #7
+    lsr x24, x24, #3               // ceil(n / 8)
+    lsl x25, x3, #6                // C row-tile stride in bytes
+    lsl x26, x4, #6                // A row-tile stride in bytes
+
+    mov x27, xzr
+L_d_generic_bi:
+    cmp x27, x24
+    b.ge L_d_generic_done
+    mov x28, xzr
+L_d_generic_bj:
+    cmp x28, x27
+    b.gt L_d_generic_next_bi
+
+    mov x29, xzr
+L_d_generic_col:
+    bl L_d_generic_cols_remaining
+    cbz x8, L_d_generic_after_block
+    cmp x8, #4
+    b.lo L_d_generic_one_col
+
+    bl L_d_generic_make_args
+    mov x13, x0
+    mov x14, x1
+    mov x15, x2
+    mov x16, x3
+    mov x17, x4
+    ldr x5, [sp, #96]
+    cbnz x5, L_d_generic_call_sub4
+    bl _d_syrk_subtile_add_8x4_th8
+    b L_d_generic_after_col4
+L_d_generic_call_sub4:
+    bl _d_syrk_subtile_sub_8x4_th8
+L_d_generic_after_col4:
+    add x29, x29, #4
+    b L_d_generic_col
+
+L_d_generic_one_col:
+    bl L_d_generic_make_args
+    ldr x5, [sp, #96]
+    cbnz x5, L_d_generic_call_sub1
+    bl L_d_syrk_edge1_add
+    b L_d_generic_after_col1
+L_d_generic_call_sub1:
+    bl L_d_syrk_edge1_sub
+L_d_generic_after_col1:
+    add x29, x29, #1
+    b L_d_generic_col
+
+L_d_generic_after_block:
+    cmp x27, x28
+    b.eq L_d_generic_diag_mirror
+    bl L_d_generic_offdiag_mirror
+    b L_d_generic_next_bj
+L_d_generic_diag_mirror:
+    bl L_d_generic_diag_mirror_block
+
+L_d_generic_next_bj:
+    add x28, x28, #1
+    b L_d_generic_bj
+L_d_generic_next_bi:
+    add x27, x27, #1
+    b L_d_generic_bi
+
+L_d_generic_done:
+    ldp x29, x30, [sp, #80]
+    ldp x27, x28, [sp, #64]
+    ldp x25, x26, [sp, #48]
+    ldp x23, x24, [sp, #32]
+    ldp x21, x22, [sp, #16]
+    ldp x19, x20, [sp], #112
+    ret
+
+L_d_generic_cols_remaining:
+    lsl x8, x28, #3
+    sub x8, x22, x8
+    mov x9, #8
+    cmp x8, #8
+    csel x8, x8, x9, lo
+    subs x8, x8, x29
+    csel x8, x8, xzr, hi
+    ret
+
+L_d_generic_make_args:
+    mul x10, x27, x25
+    add x10, x10, x28, lsl #9
+    add x0, x19, x10
+    add x1, x20, x10
+    add x0, x0, x29, lsl #6
+    add x1, x1, x29, lsl #6
+
+    mul x10, x27, x26
+    add x2, x21, x10
+
+    mul x10, x28, x26
+    add x3, x21, x10
+    add x3, x3, x29, lsl #3
+
+    mov x4, x23
+    ret
+
+L_d_generic_row_count:
+    lsl x8, x27, #3
+    sub x8, x22, x8
+    mov x9, #8
+    cmp x8, #8
+    csel x8, x8, x9, lo
+    ret
+
+L_d_generic_col_count:
+    lsl x9, x28, #3
+    sub x9, x22, x9
+    mov x10, #8
+    cmp x9, #8
+    csel x9, x9, x10, lo
+    ret
+
+L_d_generic_block_ptr:
+    mul x10, x27, x25
+    add x10, x10, x28, lsl #9
+    add x10, x19, x10
+    ret
+
+L_d_generic_offdiag_mirror:
+    lsl x8, x27, #3
+    sub x8, x22, x8
+    mov x9, #8
+    cmp x8, #8
+    csel x8, x8, x9, lo
+    lsl x9, x28, #3
+    sub x9, x22, x9
+    mov x10, #8
+    cmp x9, #8
+    csel x9, x9, x10, lo
+    mul x10, x27, x25
+    add x10, x10, x28, lsl #9
+    add x10, x19, x10
+    mul x11, x28, x25
+    add x11, x11, x27, lsl #9
+    add x11, x19, x11
+    mov x12, xzr
+L_d_generic_offdiag_row:
+    cmp x12, x8
+    b.hs L_d_generic_offdiag_done
+    add x13, x10, x12, lsl #3
+    add x14, x11, x12, lsl #6
+    mov x15, xzr
+L_d_generic_offdiag_col:
+    cmp x15, x9
+    b.hs L_d_generic_offdiag_next_row
+    ldr d0, [x13]
+    str d0, [x14, x15, lsl #3]
+    add x13, x13, #64
+    add x15, x15, #1
+    b L_d_generic_offdiag_col
+L_d_generic_offdiag_next_row:
+    add x12, x12, #1
+    b L_d_generic_offdiag_row
+L_d_generic_offdiag_done:
+    ret
+
+L_d_generic_diag_mirror_block:
+    lsl x9, x28, #3
+    sub x9, x22, x9
+    mov x10, #8
+    cmp x9, #8
+    csel x9, x9, x10, lo
+    mul x10, x27, x25
+    add x10, x10, x28, lsl #9
+    add x10, x19, x10
+    mov x11, #1
+L_d_generic_diag_i:
+    cmp x11, x9
+    b.hs L_d_generic_diag_done
+    add x12, x10, x11, lsl #6
+    mov x13, xzr
+L_d_generic_diag_j:
+    cmp x13, x11
+    b.hs L_d_generic_diag_next_i
+    add x14, x10, x13, lsl #6
+    ldr d0, [x14, x11, lsl #3]
+    str d0, [x12, x13, lsl #3]
+    add x13, x13, #1
+    b L_d_generic_diag_j
+L_d_generic_diag_next_i:
+    add x11, x11, #1
+    b L_d_generic_diag_i
+L_d_generic_diag_done:
+    ret
+
+L_d_syrk_generic:
+    mov x5, xzr
+    b L_d_syrk_generic_driver
+
+L_d_synrk_generic:
+    mov x5, #1
+    b L_d_syrk_generic_driver
