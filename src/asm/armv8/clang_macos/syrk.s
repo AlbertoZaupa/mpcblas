@@ -2648,11 +2648,350 @@ L_s_syrk_edge1_sub_store:
     stp q2, q3, [x0, #32]
     ret
 
+// 4-row fp32 edge helpers.  These are used by the arbitrary-size driver for
+// diagonal tiles and partial row tiles so padded rows do not dominate runtime.
+// x0=dst_sub(row chunk), x1=B_sub(row chunk), x2=Ai(row chunk), x3=Aj_col, x4=k
+    .p2align 2
+L_s_syrk_edge4_r4_add:
+    ldr q0, [x1]
+    ldr q1, [x1, #64]
+    ldr q2, [x1, #128]
+    ldr q3, [x1, #192]
+    cbz x4, L_s_syrk_edge4_r4_add_store
+    mov x5, x2
+    mov x6, x3
+    mov x7, x4
+L_s_syrk_edge4_r4_add_k:
+    ldr q24, [x5]
+    ldr q28, [x6]
+    fmla v0.4s, v24.4s, v28.s[0]
+    fmla v1.4s, v24.4s, v28.s[1]
+    fmla v2.4s, v24.4s, v28.s[2]
+    fmla v3.4s, v24.4s, v28.s[3]
+    add x5, x5, #64
+    add x6, x6, #64
+    subs x7, x7, #1
+    b.ne L_s_syrk_edge4_r4_add_k
+L_s_syrk_edge4_r4_add_store:
+    str q0, [x0]
+    str q1, [x0, #64]
+    str q2, [x0, #128]
+    str q3, [x0, #192]
+    ret
+
+    .p2align 2
+L_s_syrk_edge4_r4_sub:
+    ldr q0, [x1]
+    ldr q1, [x1, #64]
+    ldr q2, [x1, #128]
+    ldr q3, [x1, #192]
+    cbz x4, L_s_syrk_edge4_r4_sub_store
+    mov x5, x2
+    mov x6, x3
+    mov x7, x4
+L_s_syrk_edge4_r4_sub_k:
+    ldr q24, [x5]
+    ldr q28, [x6]
+    fmls v0.4s, v24.4s, v28.s[0]
+    fmls v1.4s, v24.4s, v28.s[1]
+    fmls v2.4s, v24.4s, v28.s[2]
+    fmls v3.4s, v24.4s, v28.s[3]
+    add x5, x5, #64
+    add x6, x6, #64
+    subs x7, x7, #1
+    b.ne L_s_syrk_edge4_r4_sub_k
+L_s_syrk_edge4_r4_sub_store:
+    str q0, [x0]
+    str q1, [x0, #64]
+    str q2, [x0, #128]
+    str q3, [x0, #192]
+    ret
+
+    .p2align 2
+L_s_syrk_edge1_r4_add:
+    ldr q0, [x1]
+    cbz x4, L_s_syrk_edge1_r4_add_store
+    mov x5, x2
+    mov x6, x3
+    mov x7, x4
+L_s_syrk_edge1_r4_add_k:
+    ldr q24, [x5]
+    ldr s28, [x6]
+    fmla v0.4s, v24.4s, v28.s[0]
+    add x5, x5, #64
+    add x6, x6, #64
+    subs x7, x7, #1
+    b.ne L_s_syrk_edge1_r4_add_k
+L_s_syrk_edge1_r4_add_store:
+    str q0, [x0]
+    ret
+
+    .p2align 2
+L_s_syrk_edge1_r4_sub:
+    ldr q0, [x1]
+    cbz x4, L_s_syrk_edge1_r4_sub_store
+    mov x5, x2
+    mov x6, x3
+    mov x7, x4
+L_s_syrk_edge1_r4_sub_k:
+    ldr q24, [x5]
+    ldr s28, [x6]
+    fmls v0.4s, v24.4s, v28.s[0]
+    add x5, x5, #64
+    add x6, x6, #64
+    subs x7, x7, #1
+    b.ne L_s_syrk_edge1_r4_sub_k
+L_s_syrk_edge1_r4_sub_store:
+    str q0, [x0]
+    ret
+
+    .p2align 2
+L_s_syrk_edge4_r8_add:
+    ldp q0, q1, [x1]
+    ldp q2, q3, [x1, #64]
+    ldp q4, q5, [x1, #128]
+    ldp q6, q7, [x1, #192]
+    cbz x4, L_s_syrk_edge4_r8_add_store
+    mov x5, x2
+    mov x6, x3
+    mov x7, x4
+L_s_syrk_edge4_r8_add_k:
+    ldp q24, q25, [x5]
+    ldr q28, [x6]
+    fmla v0.4s, v24.4s, v28.s[0]
+    fmla v1.4s, v25.4s, v28.s[0]
+    fmla v2.4s, v24.4s, v28.s[1]
+    fmla v3.4s, v25.4s, v28.s[1]
+    fmla v4.4s, v24.4s, v28.s[2]
+    fmla v5.4s, v25.4s, v28.s[2]
+    fmla v6.4s, v24.4s, v28.s[3]
+    fmla v7.4s, v25.4s, v28.s[3]
+    add x5, x5, #64
+    add x6, x6, #64
+    subs x7, x7, #1
+    b.ne L_s_syrk_edge4_r8_add_k
+L_s_syrk_edge4_r8_add_store:
+    stp q0, q1, [x0]
+    stp q2, q3, [x0, #64]
+    stp q4, q5, [x0, #128]
+    stp q6, q7, [x0, #192]
+    ret
+
+    .p2align 2
+L_s_syrk_edge4_r8_sub:
+    ldp q0, q1, [x1]
+    ldp q2, q3, [x1, #64]
+    ldp q4, q5, [x1, #128]
+    ldp q6, q7, [x1, #192]
+    cbz x4, L_s_syrk_edge4_r8_sub_store
+    mov x5, x2
+    mov x6, x3
+    mov x7, x4
+L_s_syrk_edge4_r8_sub_k:
+    ldp q24, q25, [x5]
+    ldr q28, [x6]
+    fmls v0.4s, v24.4s, v28.s[0]
+    fmls v1.4s, v25.4s, v28.s[0]
+    fmls v2.4s, v24.4s, v28.s[1]
+    fmls v3.4s, v25.4s, v28.s[1]
+    fmls v4.4s, v24.4s, v28.s[2]
+    fmls v5.4s, v25.4s, v28.s[2]
+    fmls v6.4s, v24.4s, v28.s[3]
+    fmls v7.4s, v25.4s, v28.s[3]
+    add x5, x5, #64
+    add x6, x6, #64
+    subs x7, x7, #1
+    b.ne L_s_syrk_edge4_r8_sub_k
+L_s_syrk_edge4_r8_sub_store:
+    stp q0, q1, [x0]
+    stp q2, q3, [x0, #64]
+    stp q4, q5, [x0, #128]
+    stp q6, q7, [x0, #192]
+    ret
+
+    .p2align 2
+L_s_syrk_edge1_r8_add:
+    ldp q0, q1, [x1]
+    cbz x4, L_s_syrk_edge1_r8_add_store
+    mov x5, x2
+    mov x6, x3
+    mov x7, x4
+L_s_syrk_edge1_r8_add_k:
+    ldp q24, q25, [x5]
+    ldr s28, [x6]
+    fmla v0.4s, v24.4s, v28.s[0]
+    fmla v1.4s, v25.4s, v28.s[0]
+    add x5, x5, #64
+    add x6, x6, #64
+    subs x7, x7, #1
+    b.ne L_s_syrk_edge1_r8_add_k
+L_s_syrk_edge1_r8_add_store:
+    stp q0, q1, [x0]
+    ret
+
+    .p2align 2
+L_s_syrk_edge1_r8_sub:
+    ldp q0, q1, [x1]
+    cbz x4, L_s_syrk_edge1_r8_sub_store
+    mov x5, x2
+    mov x6, x3
+    mov x7, x4
+L_s_syrk_edge1_r8_sub_k:
+    ldp q24, q25, [x5]
+    ldr s28, [x6]
+    fmls v0.4s, v24.4s, v28.s[0]
+    fmls v1.4s, v25.4s, v28.s[0]
+    add x5, x5, #64
+    add x6, x6, #64
+    subs x7, x7, #1
+    b.ne L_s_syrk_edge1_r8_sub_k
+L_s_syrk_edge1_r8_sub_store:
+    stp q0, q1, [x0]
+    ret
+
+    .p2align 2
+L_s_syrk_edge4_r12_add:
+    ldp q0, q1, [x1]
+    ldr q2, [x1, #32]
+    ldp q3, q4, [x1, #64]
+    ldr q5, [x1, #96]
+    ldp q6, q7, [x1, #128]
+    ldr q16, [x1, #160]
+    ldp q17, q18, [x1, #192]
+    ldr q19, [x1, #224]
+    cbz x4, L_s_syrk_edge4_r12_add_store
+    mov x5, x2
+    mov x6, x3
+    mov x7, x4
+L_s_syrk_edge4_r12_add_k:
+    ldp q24, q25, [x5]
+    ldr q26, [x5, #32]
+    ldr q28, [x6]
+    fmla v0.4s, v24.4s, v28.s[0]
+    fmla v1.4s, v25.4s, v28.s[0]
+    fmla v2.4s, v26.4s, v28.s[0]
+    fmla v3.4s, v24.4s, v28.s[1]
+    fmla v4.4s, v25.4s, v28.s[1]
+    fmla v5.4s, v26.4s, v28.s[1]
+    fmla v6.4s, v24.4s, v28.s[2]
+    fmla v7.4s, v25.4s, v28.s[2]
+    fmla v16.4s, v26.4s, v28.s[2]
+    fmla v17.4s, v24.4s, v28.s[3]
+    fmla v18.4s, v25.4s, v28.s[3]
+    fmla v19.4s, v26.4s, v28.s[3]
+    add x5, x5, #64
+    add x6, x6, #64
+    subs x7, x7, #1
+    b.ne L_s_syrk_edge4_r12_add_k
+L_s_syrk_edge4_r12_add_store:
+    stp q0, q1, [x0]
+    str q2, [x0, #32]
+    stp q3, q4, [x0, #64]
+    str q5, [x0, #96]
+    stp q6, q7, [x0, #128]
+    str q16, [x0, #160]
+    stp q17, q18, [x0, #192]
+    str q19, [x0, #224]
+    ret
+
+    .p2align 2
+L_s_syrk_edge4_r12_sub:
+    ldp q0, q1, [x1]
+    ldr q2, [x1, #32]
+    ldp q3, q4, [x1, #64]
+    ldr q5, [x1, #96]
+    ldp q6, q7, [x1, #128]
+    ldr q16, [x1, #160]
+    ldp q17, q18, [x1, #192]
+    ldr q19, [x1, #224]
+    cbz x4, L_s_syrk_edge4_r12_sub_store
+    mov x5, x2
+    mov x6, x3
+    mov x7, x4
+L_s_syrk_edge4_r12_sub_k:
+    ldp q24, q25, [x5]
+    ldr q26, [x5, #32]
+    ldr q28, [x6]
+    fmls v0.4s, v24.4s, v28.s[0]
+    fmls v1.4s, v25.4s, v28.s[0]
+    fmls v2.4s, v26.4s, v28.s[0]
+    fmls v3.4s, v24.4s, v28.s[1]
+    fmls v4.4s, v25.4s, v28.s[1]
+    fmls v5.4s, v26.4s, v28.s[1]
+    fmls v6.4s, v24.4s, v28.s[2]
+    fmls v7.4s, v25.4s, v28.s[2]
+    fmls v16.4s, v26.4s, v28.s[2]
+    fmls v17.4s, v24.4s, v28.s[3]
+    fmls v18.4s, v25.4s, v28.s[3]
+    fmls v19.4s, v26.4s, v28.s[3]
+    add x5, x5, #64
+    add x6, x6, #64
+    subs x7, x7, #1
+    b.ne L_s_syrk_edge4_r12_sub_k
+L_s_syrk_edge4_r12_sub_store:
+    stp q0, q1, [x0]
+    str q2, [x0, #32]
+    stp q3, q4, [x0, #64]
+    str q5, [x0, #96]
+    stp q6, q7, [x0, #128]
+    str q16, [x0, #160]
+    stp q17, q18, [x0, #192]
+    str q19, [x0, #224]
+    ret
+
+    .p2align 2
+L_s_syrk_edge1_r12_add:
+    ldp q0, q1, [x1]
+    ldr q2, [x1, #32]
+    cbz x4, L_s_syrk_edge1_r12_add_store
+    mov x5, x2
+    mov x6, x3
+    mov x7, x4
+L_s_syrk_edge1_r12_add_k:
+    ldp q24, q25, [x5]
+    ldr q26, [x5, #32]
+    ldr s28, [x6]
+    fmla v0.4s, v24.4s, v28.s[0]
+    fmla v1.4s, v25.4s, v28.s[0]
+    fmla v2.4s, v26.4s, v28.s[0]
+    add x5, x5, #64
+    add x6, x6, #64
+    subs x7, x7, #1
+    b.ne L_s_syrk_edge1_r12_add_k
+L_s_syrk_edge1_r12_add_store:
+    stp q0, q1, [x0]
+    str q2, [x0, #32]
+    ret
+
+    .p2align 2
+L_s_syrk_edge1_r12_sub:
+    ldp q0, q1, [x1]
+    ldr q2, [x1, #32]
+    cbz x4, L_s_syrk_edge1_r12_sub_store
+    mov x5, x2
+    mov x6, x3
+    mov x7, x4
+L_s_syrk_edge1_r12_sub_k:
+    ldp q24, q25, [x5]
+    ldr q26, [x5, #32]
+    ldr s28, [x6]
+    fmls v0.4s, v24.4s, v28.s[0]
+    fmls v1.4s, v25.4s, v28.s[0]
+    fmls v2.4s, v26.4s, v28.s[0]
+    add x5, x5, #64
+    add x6, x6, #64
+    subs x7, x7, #1
+    b.ne L_s_syrk_edge1_r12_sub_k
+L_s_syrk_edge1_r12_sub_store:
+    stp q0, q1, [x0]
+    str q2, [x0, #32]
+    ret
+
 // Shared TH=16 generic driver.
 // x0=dst, x1=B, x2=A, x3=n, x4=k, x5=0 for add, nonzero for subtract.
     .p2align 2
 L_s_syrk_generic_driver:
-    stp x19, x20, [sp, #-112]!
+    stp x19, x20, [sp, #-128]!
     stp x21, x22, [sp, #16]
     stp x23, x24, [sp, #32]
     stp x25, x26, [sp, #48]
@@ -2681,11 +3020,18 @@ L_s_generic_bj:
     b.gt L_s_generic_next_bi
 
     mov x29, xzr                   // column inside bj tile
+    cmp x27, x28
+    b.eq L_s_generic_diag_col
+
 L_s_generic_col:
     bl L_s_generic_cols_remaining
     cbz x8, L_s_generic_after_block
     cmp x8, #4
     b.lo L_s_generic_one_col
+
+    bl L_s_generic_row_count
+    cmp x8, #16
+    b.lo L_s_generic_partial_col4
 
     bl L_s_generic_make_args
     ldr x5, [sp, #96]
@@ -2698,7 +3044,67 @@ L_s_generic_after_col4:
     add x29, x29, #4
     b L_s_generic_col
 
+L_s_generic_partial_col4:
+    str xzr, [sp, #104]             // row chunk start
+L_s_generic_partial_col4_row:
+    ldr x11, [sp, #104]
+    bl L_s_generic_row_count
+    cmp x11, x8
+    b.hs L_s_generic_after_col4
+    sub x12, x8, x11
+    bl L_s_generic_make_args_row
+    ldr x5, [sp, #96]
+    cmp x12, #12
+    b.hi L_s_generic_partial_col4_full
+    cmp x12, #8
+    b.hi L_s_generic_partial_col4_r12
+    cmp x12, #4
+    b.hi L_s_generic_partial_col4_r8
+    cbnz x5, L_s_generic_partial_call_sub4_r4
+    bl L_s_syrk_edge4_r4_add
+    mov x12, #4
+    b L_s_generic_partial_after_row4
+L_s_generic_partial_call_sub4_r4:
+    bl L_s_syrk_edge4_r4_sub
+    mov x12, #4
+    b L_s_generic_partial_after_row4
+L_s_generic_partial_col4_r8:
+    cbnz x5, L_s_generic_partial_call_sub4_r8
+    bl L_s_syrk_edge4_r8_add
+    mov x12, #8
+    b L_s_generic_partial_after_row4
+L_s_generic_partial_call_sub4_r8:
+    bl L_s_syrk_edge4_r8_sub
+    mov x12, #8
+    b L_s_generic_partial_after_row4
+L_s_generic_partial_col4_r12:
+    cbnz x5, L_s_generic_partial_call_sub4_r12
+    bl L_s_syrk_edge4_r12_add
+    mov x12, #12
+    b L_s_generic_partial_after_row4
+L_s_generic_partial_call_sub4_r12:
+    bl L_s_syrk_edge4_r12_sub
+    mov x12, #12
+    b L_s_generic_partial_after_row4
+L_s_generic_partial_col4_full:
+    cbnz x5, L_s_generic_partial_call_sub4_full
+    bl L_s_syrk_edge4_add
+    mov x12, #16
+    b L_s_generic_partial_after_row4
+L_s_generic_partial_call_sub4_full:
+    bl L_s_syrk_edge4_sub
+    mov x12, #16
+L_s_generic_partial_after_row4:
+    ldr x11, [sp, #104]
+    add x11, x11, x12
+    str x11, [sp, #104]
+    b L_s_generic_partial_col4_row
+
 L_s_generic_one_col:
+    bl L_s_generic_row_count
+    cmp x8, #16
+    b.lo L_s_generic_partial_col1
+
     bl L_s_generic_make_args
     ldr x5, [sp, #96]
     cbnz x5, L_s_generic_call_sub1
@@ -2709,6 +3115,185 @@ L_s_generic_call_sub1:
 L_s_generic_after_col1:
     add x29, x29, #1
     b L_s_generic_col
+
+L_s_generic_partial_col1:
+    str xzr, [sp, #104]             // row chunk start
+L_s_generic_partial_col1_row:
+    ldr x11, [sp, #104]
+    bl L_s_generic_row_count
+    cmp x11, x8
+    b.hs L_s_generic_after_col1
+    sub x12, x8, x11
+    bl L_s_generic_make_args_row
+    ldr x5, [sp, #96]
+    cmp x12, #12
+    b.hi L_s_generic_partial_col1_full
+    cmp x12, #8
+    b.hi L_s_generic_partial_col1_r12
+    cmp x12, #4
+    b.hi L_s_generic_partial_col1_r8
+    cbnz x5, L_s_generic_partial_call_sub1_r4
+    bl L_s_syrk_edge1_r4_add
+    mov x12, #4
+    b L_s_generic_partial_after_row1
+L_s_generic_partial_call_sub1_r4:
+    bl L_s_syrk_edge1_r4_sub
+    mov x12, #4
+    b L_s_generic_partial_after_row1
+L_s_generic_partial_col1_r8:
+    cbnz x5, L_s_generic_partial_call_sub1_r8
+    bl L_s_syrk_edge1_r8_add
+    mov x12, #8
+    b L_s_generic_partial_after_row1
+L_s_generic_partial_call_sub1_r8:
+    bl L_s_syrk_edge1_r8_sub
+    mov x12, #8
+    b L_s_generic_partial_after_row1
+L_s_generic_partial_col1_r12:
+    cbnz x5, L_s_generic_partial_call_sub1_r12
+    bl L_s_syrk_edge1_r12_add
+    mov x12, #12
+    b L_s_generic_partial_after_row1
+L_s_generic_partial_call_sub1_r12:
+    bl L_s_syrk_edge1_r12_sub
+    mov x12, #12
+    b L_s_generic_partial_after_row1
+L_s_generic_partial_col1_full:
+    cbnz x5, L_s_generic_partial_call_sub1_full
+    bl L_s_syrk_edge1_add
+    mov x12, #16
+    b L_s_generic_partial_after_row1
+L_s_generic_partial_call_sub1_full:
+    bl L_s_syrk_edge1_sub
+    mov x12, #16
+L_s_generic_partial_after_row1:
+    ldr x11, [sp, #104]
+    add x11, x11, x12
+    str x11, [sp, #104]
+    b L_s_generic_partial_col1_row
+
+L_s_generic_diag_col:
+    bl L_s_generic_cols_remaining
+    cbz x8, L_s_generic_diag_mirror
+    cmp x8, #4
+    b.lo L_s_generic_diag_one_col
+
+    str x29, [sp, #104]             // row chunks start at the column group
+L_s_generic_diag_col4_row:
+    ldr x11, [sp, #104]
+    bl L_s_generic_row_count
+    cmp x11, x8
+    b.hs L_s_generic_diag_after_col4
+    sub x12, x8, x11
+    bl L_s_generic_make_args_row
+    ldr x5, [sp, #96]
+    cmp x12, #12
+    b.hi L_s_generic_diag_col4_full
+    cmp x12, #8
+    b.hi L_s_generic_diag_col4_r12
+    cmp x12, #4
+    b.hi L_s_generic_diag_col4_r8
+    cbnz x5, L_s_generic_diag_call_sub4_r4
+    bl L_s_syrk_edge4_r4_add
+    mov x12, #4
+    b L_s_generic_diag_after_row4
+L_s_generic_diag_call_sub4_r4:
+    bl L_s_syrk_edge4_r4_sub
+    mov x12, #4
+    b L_s_generic_diag_after_row4
+L_s_generic_diag_col4_r8:
+    cbnz x5, L_s_generic_diag_call_sub4_r8
+    bl L_s_syrk_edge4_r8_add
+    mov x12, #8
+    b L_s_generic_diag_after_row4
+L_s_generic_diag_call_sub4_r8:
+    bl L_s_syrk_edge4_r8_sub
+    mov x12, #8
+    b L_s_generic_diag_after_row4
+L_s_generic_diag_col4_r12:
+    cbnz x5, L_s_generic_diag_call_sub4_r12
+    bl L_s_syrk_edge4_r12_add
+    mov x12, #12
+    b L_s_generic_diag_after_row4
+L_s_generic_diag_call_sub4_r12:
+    bl L_s_syrk_edge4_r12_sub
+    mov x12, #12
+    b L_s_generic_diag_after_row4
+L_s_generic_diag_col4_full:
+    cbnz x5, L_s_generic_diag_call_sub4_full
+    bl L_s_syrk_edge4_add
+    mov x12, #16
+    b L_s_generic_diag_after_row4
+L_s_generic_diag_call_sub4_full:
+    bl L_s_syrk_edge4_sub
+    mov x12, #16
+L_s_generic_diag_after_row4:
+    ldr x11, [sp, #104]
+    add x11, x11, x12
+    str x11, [sp, #104]
+    b L_s_generic_diag_col4_row
+L_s_generic_diag_after_col4:
+    add x29, x29, #4
+    b L_s_generic_diag_col
+
+L_s_generic_diag_one_col:
+    str x29, [sp, #104]             // row chunks start at this column
+L_s_generic_diag_col1_row:
+    ldr x11, [sp, #104]
+    bl L_s_generic_row_count
+    cmp x11, x8
+    b.hs L_s_generic_diag_after_col1
+    sub x12, x8, x11
+    bl L_s_generic_make_args_row
+    ldr x5, [sp, #96]
+    cmp x12, #12
+    b.hi L_s_generic_diag_col1_full
+    cmp x12, #8
+    b.hi L_s_generic_diag_col1_r12
+    cmp x12, #4
+    b.hi L_s_generic_diag_col1_r8
+    cbnz x5, L_s_generic_diag_call_sub1_r4
+    bl L_s_syrk_edge1_r4_add
+    mov x12, #4
+    b L_s_generic_diag_after_row1
+L_s_generic_diag_call_sub1_r4:
+    bl L_s_syrk_edge1_r4_sub
+    mov x12, #4
+    b L_s_generic_diag_after_row1
+L_s_generic_diag_col1_r8:
+    cbnz x5, L_s_generic_diag_call_sub1_r8
+    bl L_s_syrk_edge1_r8_add
+    mov x12, #8
+    b L_s_generic_diag_after_row1
+L_s_generic_diag_call_sub1_r8:
+    bl L_s_syrk_edge1_r8_sub
+    mov x12, #8
+    b L_s_generic_diag_after_row1
+L_s_generic_diag_col1_r12:
+    cbnz x5, L_s_generic_diag_call_sub1_r12
+    bl L_s_syrk_edge1_r12_add
+    mov x12, #12
+    b L_s_generic_diag_after_row1
+L_s_generic_diag_call_sub1_r12:
+    bl L_s_syrk_edge1_r12_sub
+    mov x12, #12
+    b L_s_generic_diag_after_row1
+L_s_generic_diag_col1_full:
+    cbnz x5, L_s_generic_diag_call_sub1_full
+    bl L_s_syrk_edge1_add
+    mov x12, #16
+    b L_s_generic_diag_after_row1
+L_s_generic_diag_call_sub1_full:
+    bl L_s_syrk_edge1_sub
+    mov x12, #16
+L_s_generic_diag_after_row1:
+    ldr x11, [sp, #104]
+    add x11, x11, x12
+    str x11, [sp, #104]
+    b L_s_generic_diag_col1_row
+L_s_generic_diag_after_col1:
+    add x29, x29, #1
+    b L_s_generic_diag_col
 
 L_s_generic_after_block:
     cmp x27, x28
@@ -2733,7 +3318,7 @@ L_s_generic_done:
     ldp x25, x26, [sp, #48]
     ldp x23, x24, [sp, #32]
     ldp x21, x22, [sp, #16]
-    ldp x19, x20, [sp], #112
+    ldp x19, x20, [sp], #128
     ret
 
 // Returns x8 = valid columns remaining in the current bj tile after x29.
@@ -2764,6 +3349,28 @@ L_s_generic_make_args:
     add x3, x3, x29, lsl #2
 
     mov x4, x23
+    ret
+
+L_s_generic_make_args_row:
+    mul x10, x27, x25
+    add x10, x10, x28, lsl #10
+    add x0, x19, x10
+    add x1, x20, x10
+    add x0, x0, x29, lsl #6
+    add x1, x1, x29, lsl #6
+
+    mul x10, x27, x26
+    add x2, x21, x10
+
+    mul x10, x28, x26
+    add x3, x21, x10
+    add x3, x3, x29, lsl #2
+
+    mov x4, x23
+    ldr x11, [sp, #104]
+    add x0, x0, x11, lsl #2
+    add x1, x1, x11, lsl #2
+    add x2, x2, x11, lsl #2
     ret
 
 L_s_generic_row_count:
@@ -2835,6 +3442,8 @@ L_s_generic_diag_mirror_block:
     mul x10, x27, x25
     add x10, x10, x28, lsl #10
     add x10, x19, x10             // diagonal block
+    cmp x9, #16
+    b.eq L_s_generic_diag_mirror_16
     mov x11, #1                    // column in upper triangle
 L_s_generic_diag_i:
     cmp x11, x9
@@ -2853,6 +3462,110 @@ L_s_generic_diag_next_i:
     add x11, x11, #1
     b L_s_generic_diag_i
 L_s_generic_diag_done:
+    ret
+
+L_s_generic_diag_mirror_16:
+    ldr q0, [x10, #16]
+    ldr q1, [x10, #80]
+    ldr q2, [x10, #144]
+    ldr q3, [x10, #208]
+    trn1 v24.4s, v0.4s, v1.4s
+    trn2 v25.4s, v0.4s, v1.4s
+    trn1 v26.4s, v2.4s, v3.4s
+    trn2 v27.4s, v2.4s, v3.4s
+    trn1 v0.2d, v24.2d, v26.2d
+    trn1 v1.2d, v25.2d, v27.2d
+    trn2 v2.2d, v24.2d, v26.2d
+    trn2 v3.2d, v25.2d, v27.2d
+    str q0, [x10, #256]
+    str q1, [x10, #320]
+    str q2, [x10, #384]
+    str q3, [x10, #448]
+
+    ldr q0, [x10, #32]
+    ldr q1, [x10, #96]
+    ldr q2, [x10, #160]
+    ldr q3, [x10, #224]
+    trn1 v24.4s, v0.4s, v1.4s
+    trn2 v25.4s, v0.4s, v1.4s
+    trn1 v26.4s, v2.4s, v3.4s
+    trn2 v27.4s, v2.4s, v3.4s
+    trn1 v0.2d, v24.2d, v26.2d
+    trn1 v1.2d, v25.2d, v27.2d
+    trn2 v2.2d, v24.2d, v26.2d
+    trn2 v3.2d, v25.2d, v27.2d
+    str q0, [x10, #512]
+    str q1, [x10, #576]
+    str q2, [x10, #640]
+    str q3, [x10, #704]
+
+    ldr q0, [x10, #48]
+    ldr q1, [x10, #112]
+    ldr q2, [x10, #176]
+    ldr q3, [x10, #240]
+    trn1 v24.4s, v0.4s, v1.4s
+    trn2 v25.4s, v0.4s, v1.4s
+    trn1 v26.4s, v2.4s, v3.4s
+    trn2 v27.4s, v2.4s, v3.4s
+    trn1 v0.2d, v24.2d, v26.2d
+    trn1 v1.2d, v25.2d, v27.2d
+    trn2 v2.2d, v24.2d, v26.2d
+    trn2 v3.2d, v25.2d, v27.2d
+    str q0, [x10, #768]
+    str q1, [x10, #832]
+    str q2, [x10, #896]
+    str q3, [x10, #960]
+
+    ldr q0, [x10, #288]
+    ldr q1, [x10, #352]
+    ldr q2, [x10, #416]
+    ldr q3, [x10, #480]
+    trn1 v24.4s, v0.4s, v1.4s
+    trn2 v25.4s, v0.4s, v1.4s
+    trn1 v26.4s, v2.4s, v3.4s
+    trn2 v27.4s, v2.4s, v3.4s
+    trn1 v0.2d, v24.2d, v26.2d
+    trn1 v1.2d, v25.2d, v27.2d
+    trn2 v2.2d, v24.2d, v26.2d
+    trn2 v3.2d, v25.2d, v27.2d
+    str q0, [x10, #528]
+    str q1, [x10, #592]
+    str q2, [x10, #656]
+    str q3, [x10, #720]
+
+    ldr q0, [x10, #304]
+    ldr q1, [x10, #368]
+    ldr q2, [x10, #432]
+    ldr q3, [x10, #496]
+    trn1 v24.4s, v0.4s, v1.4s
+    trn2 v25.4s, v0.4s, v1.4s
+    trn1 v26.4s, v2.4s, v3.4s
+    trn2 v27.4s, v2.4s, v3.4s
+    trn1 v0.2d, v24.2d, v26.2d
+    trn1 v1.2d, v25.2d, v27.2d
+    trn2 v2.2d, v24.2d, v26.2d
+    trn2 v3.2d, v25.2d, v27.2d
+    str q0, [x10, #784]
+    str q1, [x10, #848]
+    str q2, [x10, #912]
+    str q3, [x10, #976]
+
+    ldr q0, [x10, #560]
+    ldr q1, [x10, #624]
+    ldr q2, [x10, #688]
+    ldr q3, [x10, #752]
+    trn1 v24.4s, v0.4s, v1.4s
+    trn2 v25.4s, v0.4s, v1.4s
+    trn1 v26.4s, v2.4s, v3.4s
+    trn2 v27.4s, v2.4s, v3.4s
+    trn1 v0.2d, v24.2d, v26.2d
+    trn1 v1.2d, v25.2d, v27.2d
+    trn2 v2.2d, v24.2d, v26.2d
+    trn2 v3.2d, v25.2d, v27.2d
+    str q0, [x10, #800]
+    str q1, [x10, #864]
+    str q2, [x10, #928]
+    str q3, [x10, #992]
     ret
 
 L_s_syrk_generic:
@@ -2915,11 +3628,349 @@ L_d_syrk_edge1_sub_store:
     stp q2, q3, [x0, #32]
     ret
 
+// fp64 row-chunk helpers for the arbitrary-size TH=8 driver.
+// x0=dst_sub(row chunk), x1=B_sub(row chunk), x2=Ai(row chunk), x3=Aj_col, x4=k
+    .p2align 2
+L_d_syrk_edge4_r2_add:
+    ldr q0, [x1]
+    ldr q1, [x1, #64]
+    ldr q2, [x1, #128]
+    ldr q3, [x1, #192]
+    cbz x4, L_d_syrk_edge4_r2_add_store
+    mov x5, x2
+    mov x6, x3
+    mov x7, x4
+L_d_syrk_edge4_r2_add_k:
+    ldr q24, [x5]
+    ldp q28, q29, [x6]
+    fmla v0.2d, v24.2d, v28.d[0]
+    fmla v1.2d, v24.2d, v28.d[1]
+    fmla v2.2d, v24.2d, v29.d[0]
+    fmla v3.2d, v24.2d, v29.d[1]
+    add x5, x5, #64
+    add x6, x6, #64
+    subs x7, x7, #1
+    b.ne L_d_syrk_edge4_r2_add_k
+L_d_syrk_edge4_r2_add_store:
+    str q0, [x0]
+    str q1, [x0, #64]
+    str q2, [x0, #128]
+    str q3, [x0, #192]
+    ret
+
+    .p2align 2
+L_d_syrk_edge4_r2_sub:
+    ldr q0, [x1]
+    ldr q1, [x1, #64]
+    ldr q2, [x1, #128]
+    ldr q3, [x1, #192]
+    cbz x4, L_d_syrk_edge4_r2_sub_store
+    mov x5, x2
+    mov x6, x3
+    mov x7, x4
+L_d_syrk_edge4_r2_sub_k:
+    ldr q24, [x5]
+    ldp q28, q29, [x6]
+    fmls v0.2d, v24.2d, v28.d[0]
+    fmls v1.2d, v24.2d, v28.d[1]
+    fmls v2.2d, v24.2d, v29.d[0]
+    fmls v3.2d, v24.2d, v29.d[1]
+    add x5, x5, #64
+    add x6, x6, #64
+    subs x7, x7, #1
+    b.ne L_d_syrk_edge4_r2_sub_k
+L_d_syrk_edge4_r2_sub_store:
+    str q0, [x0]
+    str q1, [x0, #64]
+    str q2, [x0, #128]
+    str q3, [x0, #192]
+    ret
+
+    .p2align 2
+L_d_syrk_edge1_r2_add:
+    ldr q0, [x1]
+    cbz x4, L_d_syrk_edge1_r2_add_store
+    mov x5, x2
+    mov x6, x3
+    mov x7, x4
+L_d_syrk_edge1_r2_add_k:
+    ldr q24, [x5]
+    ldr d28, [x6]
+    fmla v0.2d, v24.2d, v28.d[0]
+    add x5, x5, #64
+    add x6, x6, #64
+    subs x7, x7, #1
+    b.ne L_d_syrk_edge1_r2_add_k
+L_d_syrk_edge1_r2_add_store:
+    str q0, [x0]
+    ret
+
+    .p2align 2
+L_d_syrk_edge1_r2_sub:
+    ldr q0, [x1]
+    cbz x4, L_d_syrk_edge1_r2_sub_store
+    mov x5, x2
+    mov x6, x3
+    mov x7, x4
+L_d_syrk_edge1_r2_sub_k:
+    ldr q24, [x5]
+    ldr d28, [x6]
+    fmls v0.2d, v24.2d, v28.d[0]
+    add x5, x5, #64
+    add x6, x6, #64
+    subs x7, x7, #1
+    b.ne L_d_syrk_edge1_r2_sub_k
+L_d_syrk_edge1_r2_sub_store:
+    str q0, [x0]
+    ret
+
+    .p2align 2
+L_d_syrk_edge4_r4_add:
+    ldp q0, q1, [x1]
+    ldp q2, q3, [x1, #64]
+    ldp q4, q5, [x1, #128]
+    ldp q6, q7, [x1, #192]
+    cbz x4, L_d_syrk_edge4_r4_add_store
+    mov x5, x2
+    mov x6, x3
+    mov x7, x4
+L_d_syrk_edge4_r4_add_k:
+    ldp q24, q25, [x5]
+    ldp q28, q29, [x6]
+    fmla v0.2d, v24.2d, v28.d[0]
+    fmla v1.2d, v25.2d, v28.d[0]
+    fmla v2.2d, v24.2d, v28.d[1]
+    fmla v3.2d, v25.2d, v28.d[1]
+    fmla v4.2d, v24.2d, v29.d[0]
+    fmla v5.2d, v25.2d, v29.d[0]
+    fmla v6.2d, v24.2d, v29.d[1]
+    fmla v7.2d, v25.2d, v29.d[1]
+    add x5, x5, #64
+    add x6, x6, #64
+    subs x7, x7, #1
+    b.ne L_d_syrk_edge4_r4_add_k
+L_d_syrk_edge4_r4_add_store:
+    stp q0, q1, [x0]
+    stp q2, q3, [x0, #64]
+    stp q4, q5, [x0, #128]
+    stp q6, q7, [x0, #192]
+    ret
+
+    .p2align 2
+L_d_syrk_edge4_r4_sub:
+    ldp q0, q1, [x1]
+    ldp q2, q3, [x1, #64]
+    ldp q4, q5, [x1, #128]
+    ldp q6, q7, [x1, #192]
+    cbz x4, L_d_syrk_edge4_r4_sub_store
+    mov x5, x2
+    mov x6, x3
+    mov x7, x4
+L_d_syrk_edge4_r4_sub_k:
+    ldp q24, q25, [x5]
+    ldp q28, q29, [x6]
+    fmls v0.2d, v24.2d, v28.d[0]
+    fmls v1.2d, v25.2d, v28.d[0]
+    fmls v2.2d, v24.2d, v28.d[1]
+    fmls v3.2d, v25.2d, v28.d[1]
+    fmls v4.2d, v24.2d, v29.d[0]
+    fmls v5.2d, v25.2d, v29.d[0]
+    fmls v6.2d, v24.2d, v29.d[1]
+    fmls v7.2d, v25.2d, v29.d[1]
+    add x5, x5, #64
+    add x6, x6, #64
+    subs x7, x7, #1
+    b.ne L_d_syrk_edge4_r4_sub_k
+L_d_syrk_edge4_r4_sub_store:
+    stp q0, q1, [x0]
+    stp q2, q3, [x0, #64]
+    stp q4, q5, [x0, #128]
+    stp q6, q7, [x0, #192]
+    ret
+
+    .p2align 2
+L_d_syrk_edge1_r4_add:
+    ldp q0, q1, [x1]
+    cbz x4, L_d_syrk_edge1_r4_add_store
+    mov x5, x2
+    mov x6, x3
+    mov x7, x4
+L_d_syrk_edge1_r4_add_k:
+    ldp q24, q25, [x5]
+    ldr d28, [x6]
+    fmla v0.2d, v24.2d, v28.d[0]
+    fmla v1.2d, v25.2d, v28.d[0]
+    add x5, x5, #64
+    add x6, x6, #64
+    subs x7, x7, #1
+    b.ne L_d_syrk_edge1_r4_add_k
+L_d_syrk_edge1_r4_add_store:
+    stp q0, q1, [x0]
+    ret
+
+    .p2align 2
+L_d_syrk_edge1_r4_sub:
+    ldp q0, q1, [x1]
+    cbz x4, L_d_syrk_edge1_r4_sub_store
+    mov x5, x2
+    mov x6, x3
+    mov x7, x4
+L_d_syrk_edge1_r4_sub_k:
+    ldp q24, q25, [x5]
+    ldr d28, [x6]
+    fmls v0.2d, v24.2d, v28.d[0]
+    fmls v1.2d, v25.2d, v28.d[0]
+    add x5, x5, #64
+    add x6, x6, #64
+    subs x7, x7, #1
+    b.ne L_d_syrk_edge1_r4_sub_k
+L_d_syrk_edge1_r4_sub_store:
+    stp q0, q1, [x0]
+    ret
+
+    .p2align 2
+L_d_syrk_edge4_r6_add:
+    ldp q0, q1, [x1]
+    ldr q2, [x1, #32]
+    ldp q3, q4, [x1, #64]
+    ldr q5, [x1, #96]
+    ldp q6, q7, [x1, #128]
+    ldr q16, [x1, #160]
+    ldp q17, q18, [x1, #192]
+    ldr q19, [x1, #224]
+    cbz x4, L_d_syrk_edge4_r6_add_store
+    mov x5, x2
+    mov x6, x3
+    mov x7, x4
+L_d_syrk_edge4_r6_add_k:
+    ldp q24, q25, [x5]
+    ldr q26, [x5, #32]
+    ldp q28, q29, [x6]
+    fmla v0.2d, v24.2d, v28.d[0]
+    fmla v1.2d, v25.2d, v28.d[0]
+    fmla v2.2d, v26.2d, v28.d[0]
+    fmla v3.2d, v24.2d, v28.d[1]
+    fmla v4.2d, v25.2d, v28.d[1]
+    fmla v5.2d, v26.2d, v28.d[1]
+    fmla v6.2d, v24.2d, v29.d[0]
+    fmla v7.2d, v25.2d, v29.d[0]
+    fmla v16.2d, v26.2d, v29.d[0]
+    fmla v17.2d, v24.2d, v29.d[1]
+    fmla v18.2d, v25.2d, v29.d[1]
+    fmla v19.2d, v26.2d, v29.d[1]
+    add x5, x5, #64
+    add x6, x6, #64
+    subs x7, x7, #1
+    b.ne L_d_syrk_edge4_r6_add_k
+L_d_syrk_edge4_r6_add_store:
+    stp q0, q1, [x0]
+    str q2, [x0, #32]
+    stp q3, q4, [x0, #64]
+    str q5, [x0, #96]
+    stp q6, q7, [x0, #128]
+    str q16, [x0, #160]
+    stp q17, q18, [x0, #192]
+    str q19, [x0, #224]
+    ret
+
+    .p2align 2
+L_d_syrk_edge4_r6_sub:
+    ldp q0, q1, [x1]
+    ldr q2, [x1, #32]
+    ldp q3, q4, [x1, #64]
+    ldr q5, [x1, #96]
+    ldp q6, q7, [x1, #128]
+    ldr q16, [x1, #160]
+    ldp q17, q18, [x1, #192]
+    ldr q19, [x1, #224]
+    cbz x4, L_d_syrk_edge4_r6_sub_store
+    mov x5, x2
+    mov x6, x3
+    mov x7, x4
+L_d_syrk_edge4_r6_sub_k:
+    ldp q24, q25, [x5]
+    ldr q26, [x5, #32]
+    ldp q28, q29, [x6]
+    fmls v0.2d, v24.2d, v28.d[0]
+    fmls v1.2d, v25.2d, v28.d[0]
+    fmls v2.2d, v26.2d, v28.d[0]
+    fmls v3.2d, v24.2d, v28.d[1]
+    fmls v4.2d, v25.2d, v28.d[1]
+    fmls v5.2d, v26.2d, v28.d[1]
+    fmls v6.2d, v24.2d, v29.d[0]
+    fmls v7.2d, v25.2d, v29.d[0]
+    fmls v16.2d, v26.2d, v29.d[0]
+    fmls v17.2d, v24.2d, v29.d[1]
+    fmls v18.2d, v25.2d, v29.d[1]
+    fmls v19.2d, v26.2d, v29.d[1]
+    add x5, x5, #64
+    add x6, x6, #64
+    subs x7, x7, #1
+    b.ne L_d_syrk_edge4_r6_sub_k
+L_d_syrk_edge4_r6_sub_store:
+    stp q0, q1, [x0]
+    str q2, [x0, #32]
+    stp q3, q4, [x0, #64]
+    str q5, [x0, #96]
+    stp q6, q7, [x0, #128]
+    str q16, [x0, #160]
+    stp q17, q18, [x0, #192]
+    str q19, [x0, #224]
+    ret
+
+    .p2align 2
+L_d_syrk_edge1_r6_add:
+    ldp q0, q1, [x1]
+    ldr q2, [x1, #32]
+    cbz x4, L_d_syrk_edge1_r6_add_store
+    mov x5, x2
+    mov x6, x3
+    mov x7, x4
+L_d_syrk_edge1_r6_add_k:
+    ldp q24, q25, [x5]
+    ldr q26, [x5, #32]
+    ldr d28, [x6]
+    fmla v0.2d, v24.2d, v28.d[0]
+    fmla v1.2d, v25.2d, v28.d[0]
+    fmla v2.2d, v26.2d, v28.d[0]
+    add x5, x5, #64
+    add x6, x6, #64
+    subs x7, x7, #1
+    b.ne L_d_syrk_edge1_r6_add_k
+L_d_syrk_edge1_r6_add_store:
+    stp q0, q1, [x0]
+    str q2, [x0, #32]
+    ret
+
+    .p2align 2
+L_d_syrk_edge1_r6_sub:
+    ldp q0, q1, [x1]
+    ldr q2, [x1, #32]
+    cbz x4, L_d_syrk_edge1_r6_sub_store
+    mov x5, x2
+    mov x6, x3
+    mov x7, x4
+L_d_syrk_edge1_r6_sub_k:
+    ldp q24, q25, [x5]
+    ldr q26, [x5, #32]
+    ldr d28, [x6]
+    fmls v0.2d, v24.2d, v28.d[0]
+    fmls v1.2d, v25.2d, v28.d[0]
+    fmls v2.2d, v26.2d, v28.d[0]
+    add x5, x5, #64
+    add x6, x6, #64
+    subs x7, x7, #1
+    b.ne L_d_syrk_edge1_r6_sub_k
+L_d_syrk_edge1_r6_sub_store:
+    stp q0, q1, [x0]
+    str q2, [x0, #32]
+    ret
+
 // Shared TH=8 fp64 generic driver.
 // x0=dst, x1=B, x2=A, x3=n, x4=k, x5=0 for add, nonzero for subtract.
     .p2align 2
 L_d_syrk_generic_driver:
-    stp x19, x20, [sp, #-112]!
+    stp x19, x20, [sp, #-128]!
     stp x21, x22, [sp, #16]
     stp x23, x24, [sp, #32]
     stp x25, x26, [sp, #48]
@@ -2947,11 +3998,18 @@ L_d_generic_bj:
     b.gt L_d_generic_next_bi
 
     mov x29, xzr
+    cmp x27, x28
+    b.eq L_d_generic_diag_col
+
 L_d_generic_col:
     bl L_d_generic_cols_remaining
     cbz x8, L_d_generic_after_block
     cmp x8, #4
     b.lo L_d_generic_one_col
+
+    bl L_d_generic_row_count
+    cmp x8, #8
+    b.lo L_d_generic_partial_col4
 
     bl L_d_generic_make_args
     mov x13, x0
@@ -2969,7 +4027,72 @@ L_d_generic_after_col4:
     add x29, x29, #4
     b L_d_generic_col
 
+L_d_generic_partial_col4:
+    str xzr, [sp, #104]
+L_d_generic_partial_col4_row:
+    ldr x11, [sp, #104]
+    bl L_d_generic_row_count
+    cmp x11, x8
+    b.hs L_d_generic_after_col4
+    sub x12, x8, x11
+    bl L_d_generic_make_args_row
+    ldr x5, [sp, #96]
+    cmp x12, #6
+    b.hi L_d_generic_partial_col4_full
+    cmp x12, #4
+    b.hi L_d_generic_partial_col4_r6
+    cmp x12, #2
+    b.hi L_d_generic_partial_col4_r4
+    cbnz x5, L_d_generic_partial_call_sub4_r2
+    bl L_d_syrk_edge4_r2_add
+    mov x12, #2
+    b L_d_generic_partial_after_row4
+L_d_generic_partial_call_sub4_r2:
+    bl L_d_syrk_edge4_r2_sub
+    mov x12, #2
+    b L_d_generic_partial_after_row4
+L_d_generic_partial_col4_r4:
+    cbnz x5, L_d_generic_partial_call_sub4_r4
+    bl L_d_syrk_edge4_r4_add
+    mov x12, #4
+    b L_d_generic_partial_after_row4
+L_d_generic_partial_call_sub4_r4:
+    bl L_d_syrk_edge4_r4_sub
+    mov x12, #4
+    b L_d_generic_partial_after_row4
+L_d_generic_partial_col4_r6:
+    cbnz x5, L_d_generic_partial_call_sub4_r6
+    bl L_d_syrk_edge4_r6_add
+    mov x12, #6
+    b L_d_generic_partial_after_row4
+L_d_generic_partial_call_sub4_r6:
+    bl L_d_syrk_edge4_r6_sub
+    mov x12, #6
+    b L_d_generic_partial_after_row4
+L_d_generic_partial_col4_full:
+    mov x13, x0
+    mov x14, x1
+    mov x15, x2
+    mov x16, x3
+    mov x17, x4
+    cbnz x5, L_d_generic_partial_call_sub4_full
+    bl _d_syrk_subtile_add_8x4_th8
+    mov x12, #8
+    b L_d_generic_partial_after_row4
+L_d_generic_partial_call_sub4_full:
+    bl _d_syrk_subtile_sub_8x4_th8
+    mov x12, #8
+L_d_generic_partial_after_row4:
+    ldr x11, [sp, #104]
+    add x11, x11, x12
+    str x11, [sp, #104]
+    b L_d_generic_partial_col4_row
+
 L_d_generic_one_col:
+    bl L_d_generic_row_count
+    cmp x8, #8
+    b.lo L_d_generic_partial_col1
+
     bl L_d_generic_make_args
     ldr x5, [sp, #96]
     cbnz x5, L_d_generic_call_sub1
@@ -2980,6 +4103,190 @@ L_d_generic_call_sub1:
 L_d_generic_after_col1:
     add x29, x29, #1
     b L_d_generic_col
+
+L_d_generic_partial_col1:
+    str xzr, [sp, #104]
+L_d_generic_partial_col1_row:
+    ldr x11, [sp, #104]
+    bl L_d_generic_row_count
+    cmp x11, x8
+    b.hs L_d_generic_after_col1
+    sub x12, x8, x11
+    bl L_d_generic_make_args_row
+    ldr x5, [sp, #96]
+    cmp x12, #6
+    b.hi L_d_generic_partial_col1_full
+    cmp x12, #4
+    b.hi L_d_generic_partial_col1_r6
+    cmp x12, #2
+    b.hi L_d_generic_partial_col1_r4
+    cbnz x5, L_d_generic_partial_call_sub1_r2
+    bl L_d_syrk_edge1_r2_add
+    mov x12, #2
+    b L_d_generic_partial_after_row1
+L_d_generic_partial_call_sub1_r2:
+    bl L_d_syrk_edge1_r2_sub
+    mov x12, #2
+    b L_d_generic_partial_after_row1
+L_d_generic_partial_col1_r4:
+    cbnz x5, L_d_generic_partial_call_sub1_r4
+    bl L_d_syrk_edge1_r4_add
+    mov x12, #4
+    b L_d_generic_partial_after_row1
+L_d_generic_partial_call_sub1_r4:
+    bl L_d_syrk_edge1_r4_sub
+    mov x12, #4
+    b L_d_generic_partial_after_row1
+L_d_generic_partial_col1_r6:
+    cbnz x5, L_d_generic_partial_call_sub1_r6
+    bl L_d_syrk_edge1_r6_add
+    mov x12, #6
+    b L_d_generic_partial_after_row1
+L_d_generic_partial_call_sub1_r6:
+    bl L_d_syrk_edge1_r6_sub
+    mov x12, #6
+    b L_d_generic_partial_after_row1
+L_d_generic_partial_col1_full:
+    cbnz x5, L_d_generic_partial_call_sub1_full
+    bl L_d_syrk_edge1_add
+    mov x12, #8
+    b L_d_generic_partial_after_row1
+L_d_generic_partial_call_sub1_full:
+    bl L_d_syrk_edge1_sub
+    mov x12, #8
+L_d_generic_partial_after_row1:
+    ldr x11, [sp, #104]
+    add x11, x11, x12
+    str x11, [sp, #104]
+    b L_d_generic_partial_col1_row
+
+L_d_generic_diag_col:
+    bl L_d_generic_cols_remaining
+    cbz x8, L_d_generic_diag_mirror
+    cmp x8, #4
+    b.lo L_d_generic_diag_one_col
+
+    str x29, [sp, #104]
+L_d_generic_diag_col4_row:
+    ldr x11, [sp, #104]
+    bl L_d_generic_row_count
+    cmp x11, x8
+    b.hs L_d_generic_diag_after_col4
+    sub x12, x8, x11
+    bl L_d_generic_make_args_row
+    ldr x5, [sp, #96]
+    cmp x12, #6
+    b.hi L_d_generic_diag_col4_full
+    cmp x12, #4
+    b.hi L_d_generic_diag_col4_r6
+    cmp x12, #2
+    b.hi L_d_generic_diag_col4_r4
+    cbnz x5, L_d_generic_diag_call_sub4_r2
+    bl L_d_syrk_edge4_r2_add
+    mov x12, #2
+    b L_d_generic_diag_after_row4
+L_d_generic_diag_call_sub4_r2:
+    bl L_d_syrk_edge4_r2_sub
+    mov x12, #2
+    b L_d_generic_diag_after_row4
+L_d_generic_diag_col4_r4:
+    cbnz x5, L_d_generic_diag_call_sub4_r4
+    bl L_d_syrk_edge4_r4_add
+    mov x12, #4
+    b L_d_generic_diag_after_row4
+L_d_generic_diag_call_sub4_r4:
+    bl L_d_syrk_edge4_r4_sub
+    mov x12, #4
+    b L_d_generic_diag_after_row4
+L_d_generic_diag_col4_r6:
+    cbnz x5, L_d_generic_diag_call_sub4_r6
+    bl L_d_syrk_edge4_r6_add
+    mov x12, #6
+    b L_d_generic_diag_after_row4
+L_d_generic_diag_call_sub4_r6:
+    bl L_d_syrk_edge4_r6_sub
+    mov x12, #6
+    b L_d_generic_diag_after_row4
+L_d_generic_diag_col4_full:
+    mov x13, x0
+    mov x14, x1
+    mov x15, x2
+    mov x16, x3
+    mov x17, x4
+    cbnz x5, L_d_generic_diag_call_sub4_full
+    bl _d_syrk_subtile_add_8x4_th8
+    mov x12, #8
+    b L_d_generic_diag_after_row4
+L_d_generic_diag_call_sub4_full:
+    bl _d_syrk_subtile_sub_8x4_th8
+    mov x12, #8
+L_d_generic_diag_after_row4:
+    ldr x11, [sp, #104]
+    add x11, x11, x12
+    str x11, [sp, #104]
+    b L_d_generic_diag_col4_row
+L_d_generic_diag_after_col4:
+    add x29, x29, #4
+    b L_d_generic_diag_col
+
+L_d_generic_diag_one_col:
+    str x29, [sp, #104]
+L_d_generic_diag_col1_row:
+    ldr x11, [sp, #104]
+    bl L_d_generic_row_count
+    cmp x11, x8
+    b.hs L_d_generic_diag_after_col1
+    sub x12, x8, x11
+    bl L_d_generic_make_args_row
+    ldr x5, [sp, #96]
+    cmp x12, #6
+    b.hi L_d_generic_diag_col1_full
+    cmp x12, #4
+    b.hi L_d_generic_diag_col1_r6
+    cmp x12, #2
+    b.hi L_d_generic_diag_col1_r4
+    cbnz x5, L_d_generic_diag_call_sub1_r2
+    bl L_d_syrk_edge1_r2_add
+    mov x12, #2
+    b L_d_generic_diag_after_row1
+L_d_generic_diag_call_sub1_r2:
+    bl L_d_syrk_edge1_r2_sub
+    mov x12, #2
+    b L_d_generic_diag_after_row1
+L_d_generic_diag_col1_r4:
+    cbnz x5, L_d_generic_diag_call_sub1_r4
+    bl L_d_syrk_edge1_r4_add
+    mov x12, #4
+    b L_d_generic_diag_after_row1
+L_d_generic_diag_call_sub1_r4:
+    bl L_d_syrk_edge1_r4_sub
+    mov x12, #4
+    b L_d_generic_diag_after_row1
+L_d_generic_diag_col1_r6:
+    cbnz x5, L_d_generic_diag_call_sub1_r6
+    bl L_d_syrk_edge1_r6_add
+    mov x12, #6
+    b L_d_generic_diag_after_row1
+L_d_generic_diag_call_sub1_r6:
+    bl L_d_syrk_edge1_r6_sub
+    mov x12, #6
+    b L_d_generic_diag_after_row1
+L_d_generic_diag_col1_full:
+    cbnz x5, L_d_generic_diag_call_sub1_full
+    bl L_d_syrk_edge1_add
+    mov x12, #8
+    b L_d_generic_diag_after_row1
+L_d_generic_diag_call_sub1_full:
+    bl L_d_syrk_edge1_sub
+    mov x12, #8
+L_d_generic_diag_after_row1:
+    ldr x11, [sp, #104]
+    add x11, x11, x12
+    str x11, [sp, #104]
+    b L_d_generic_diag_col1_row
+L_d_generic_diag_after_col1:
+    add x29, x29, #1
+    b L_d_generic_diag_col
 
 L_d_generic_after_block:
     cmp x27, x28
@@ -3002,7 +4309,7 @@ L_d_generic_done:
     ldp x25, x26, [sp, #48]
     ldp x23, x24, [sp, #32]
     ldp x21, x22, [sp, #16]
-    ldp x19, x20, [sp], #112
+    ldp x19, x20, [sp], #128
     ret
 
 L_d_generic_cols_remaining:
@@ -3031,6 +4338,28 @@ L_d_generic_make_args:
     add x3, x3, x29, lsl #3
 
     mov x4, x23
+    ret
+
+L_d_generic_make_args_row:
+    mul x10, x27, x25
+    add x10, x10, x28, lsl #9
+    add x0, x19, x10
+    add x1, x20, x10
+    add x0, x0, x29, lsl #6
+    add x1, x1, x29, lsl #6
+
+    mul x10, x27, x26
+    add x2, x21, x10
+
+    mul x10, x28, x26
+    add x3, x21, x10
+    add x3, x3, x29, lsl #3
+
+    mov x4, x23
+    ldr x11, [sp, #104]
+    add x0, x0, x11, lsl #3
+    add x1, x1, x11, lsl #3
+    add x2, x2, x11, lsl #3
     ret
 
 L_d_generic_row_count:

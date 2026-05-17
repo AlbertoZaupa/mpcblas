@@ -2324,6 +2324,316 @@ d_synrk_nt_8x4_th8:
     vmovaps %ymm1, 32(%rdi)
     ret
 
+    .p2align 5
+.s_edge4_r4_add:
+    vmovaps (%rsi), %xmm0
+    vmovaps 64(%rsi), %xmm1
+    vmovaps 128(%rsi), %xmm2
+    vmovaps 192(%rsi), %xmm3
+    testq %r8, %r8
+    je .s_edge4_r4_add_store
+.s_edge4_r4_add_k:
+    vmovaps (%rdx), %xmm8
+    vbroadcastss (%rcx), %xmm10
+    vfmadd231ps %xmm8, %xmm10, %xmm0
+    vbroadcastss 4(%rcx), %xmm10
+    vfmadd231ps %xmm8, %xmm10, %xmm1
+    vbroadcastss 8(%rcx), %xmm10
+    vfmadd231ps %xmm8, %xmm10, %xmm2
+    vbroadcastss 12(%rcx), %xmm10
+    vfmadd231ps %xmm8, %xmm10, %xmm3
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .s_edge4_r4_add_k
+.s_edge4_r4_add_store:
+    vmovaps %xmm0, (%rdi)
+    vmovaps %xmm1, 64(%rdi)
+    vmovaps %xmm2, 128(%rdi)
+    vmovaps %xmm3, 192(%rdi)
+    ret
+
+    .p2align 5
+.s_edge4_r4_sub:
+    vmovaps (%rsi), %xmm0
+    vmovaps 64(%rsi), %xmm1
+    vmovaps 128(%rsi), %xmm2
+    vmovaps 192(%rsi), %xmm3
+    testq %r8, %r8
+    je .s_edge4_r4_sub_store
+.s_edge4_r4_sub_k:
+    vmovaps (%rdx), %xmm8
+    vbroadcastss (%rcx), %xmm10
+    vfnmadd231ps %xmm8, %xmm10, %xmm0
+    vbroadcastss 4(%rcx), %xmm10
+    vfnmadd231ps %xmm8, %xmm10, %xmm1
+    vbroadcastss 8(%rcx), %xmm10
+    vfnmadd231ps %xmm8, %xmm10, %xmm2
+    vbroadcastss 12(%rcx), %xmm10
+    vfnmadd231ps %xmm8, %xmm10, %xmm3
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .s_edge4_r4_sub_k
+.s_edge4_r4_sub_store:
+    vmovaps %xmm0, (%rdi)
+    vmovaps %xmm1, 64(%rdi)
+    vmovaps %xmm2, 128(%rdi)
+    vmovaps %xmm3, 192(%rdi)
+    ret
+
+    .p2align 5
+.s_edge1_r4_add:
+    vmovaps (%rsi), %xmm0
+    testq %r8, %r8
+    je .s_edge1_r4_add_store
+.s_edge1_r4_add_k:
+    vmovaps (%rdx), %xmm8
+    vbroadcastss (%rcx), %xmm10
+    vfmadd231ps %xmm8, %xmm10, %xmm0
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .s_edge1_r4_add_k
+.s_edge1_r4_add_store:
+    vmovaps %xmm0, (%rdi)
+    ret
+
+    .p2align 5
+.s_edge1_r4_sub:
+    vmovaps (%rsi), %xmm0
+    testq %r8, %r8
+    je .s_edge1_r4_sub_store
+.s_edge1_r4_sub_k:
+    vmovaps (%rdx), %xmm8
+    vbroadcastss (%rcx), %xmm10
+    vfnmadd231ps %xmm8, %xmm10, %xmm0
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .s_edge1_r4_sub_k
+.s_edge1_r4_sub_store:
+    vmovaps %xmm0, (%rdi)
+    ret
+
+    .p2align 5
+.s_edge4_r8_add:
+    vmovaps (%rsi), %ymm0
+    vmovaps 64(%rsi), %ymm1
+    vmovaps 128(%rsi), %ymm2
+    vmovaps 192(%rsi), %ymm3
+    testq %r8, %r8
+    je .s_edge4_r8_add_store
+.s_edge4_r8_add_k:
+    vmovaps (%rdx), %ymm8
+    vbroadcastss (%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm0
+    vbroadcastss 4(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm1
+    vbroadcastss 8(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm2
+    vbroadcastss 12(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm3
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .s_edge4_r8_add_k
+.s_edge4_r8_add_store:
+    vmovaps %ymm0, (%rdi)
+    vmovaps %ymm1, 64(%rdi)
+    vmovaps %ymm2, 128(%rdi)
+    vmovaps %ymm3, 192(%rdi)
+    ret
+
+    .p2align 5
+.s_edge4_r8_sub:
+    vmovaps (%rsi), %ymm0
+    vmovaps 64(%rsi), %ymm1
+    vmovaps 128(%rsi), %ymm2
+    vmovaps 192(%rsi), %ymm3
+    testq %r8, %r8
+    je .s_edge4_r8_sub_store
+.s_edge4_r8_sub_k:
+    vmovaps (%rdx), %ymm8
+    vbroadcastss (%rcx), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm0
+    vbroadcastss 4(%rcx), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm1
+    vbroadcastss 8(%rcx), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm2
+    vbroadcastss 12(%rcx), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm3
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .s_edge4_r8_sub_k
+.s_edge4_r8_sub_store:
+    vmovaps %ymm0, (%rdi)
+    vmovaps %ymm1, 64(%rdi)
+    vmovaps %ymm2, 128(%rdi)
+    vmovaps %ymm3, 192(%rdi)
+    ret
+
+    .p2align 5
+.s_edge1_r8_add:
+    vmovaps (%rsi), %ymm0
+    testq %r8, %r8
+    je .s_edge1_r8_add_store
+.s_edge1_r8_add_k:
+    vmovaps (%rdx), %ymm8
+    vbroadcastss (%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm0
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .s_edge1_r8_add_k
+.s_edge1_r8_add_store:
+    vmovaps %ymm0, (%rdi)
+    ret
+
+    .p2align 5
+.s_edge1_r8_sub:
+    vmovaps (%rsi), %ymm0
+    testq %r8, %r8
+    je .s_edge1_r8_sub_store
+.s_edge1_r8_sub_k:
+    vmovaps (%rdx), %ymm8
+    vbroadcastss (%rcx), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm0
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .s_edge1_r8_sub_k
+.s_edge1_r8_sub_store:
+    vmovaps %ymm0, (%rdi)
+    ret
+
+    .p2align 5
+.s_edge4_r12_add:
+    vmovaps (%rsi), %ymm0
+    vmovaps 32(%rsi), %xmm1
+    vmovaps 64(%rsi), %ymm2
+    vmovaps 96(%rsi), %xmm3
+    vmovaps 128(%rsi), %ymm4
+    vmovaps 160(%rsi), %xmm5
+    vmovaps 192(%rsi), %ymm6
+    vmovaps 224(%rsi), %xmm7
+    testq %r8, %r8
+    je .s_edge4_r12_add_store
+.s_edge4_r12_add_k:
+    vmovaps (%rdx), %ymm8
+    vmovaps 32(%rdx), %xmm9
+    vbroadcastss (%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm0
+    vfmadd231ps %xmm9, %xmm10, %xmm1
+    vbroadcastss 4(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm2
+    vfmadd231ps %xmm9, %xmm10, %xmm3
+    vbroadcastss 8(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm4
+    vfmadd231ps %xmm9, %xmm10, %xmm5
+    vbroadcastss 12(%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm6
+    vfmadd231ps %xmm9, %xmm10, %xmm7
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .s_edge4_r12_add_k
+.s_edge4_r12_add_store:
+    vmovaps %ymm0, (%rdi)
+    vmovaps %xmm1, 32(%rdi)
+    vmovaps %ymm2, 64(%rdi)
+    vmovaps %xmm3, 96(%rdi)
+    vmovaps %ymm4, 128(%rdi)
+    vmovaps %xmm5, 160(%rdi)
+    vmovaps %ymm6, 192(%rdi)
+    vmovaps %xmm7, 224(%rdi)
+    ret
+
+    .p2align 5
+.s_edge4_r12_sub:
+    vmovaps (%rsi), %ymm0
+    vmovaps 32(%rsi), %xmm1
+    vmovaps 64(%rsi), %ymm2
+    vmovaps 96(%rsi), %xmm3
+    vmovaps 128(%rsi), %ymm4
+    vmovaps 160(%rsi), %xmm5
+    vmovaps 192(%rsi), %ymm6
+    vmovaps 224(%rsi), %xmm7
+    testq %r8, %r8
+    je .s_edge4_r12_sub_store
+.s_edge4_r12_sub_k:
+    vmovaps (%rdx), %ymm8
+    vmovaps 32(%rdx), %xmm9
+    vbroadcastss (%rcx), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm0
+    vfnmadd231ps %xmm9, %xmm10, %xmm1
+    vbroadcastss 4(%rcx), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm2
+    vfnmadd231ps %xmm9, %xmm10, %xmm3
+    vbroadcastss 8(%rcx), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm4
+    vfnmadd231ps %xmm9, %xmm10, %xmm5
+    vbroadcastss 12(%rcx), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm6
+    vfnmadd231ps %xmm9, %xmm10, %xmm7
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .s_edge4_r12_sub_k
+.s_edge4_r12_sub_store:
+    vmovaps %ymm0, (%rdi)
+    vmovaps %xmm1, 32(%rdi)
+    vmovaps %ymm2, 64(%rdi)
+    vmovaps %xmm3, 96(%rdi)
+    vmovaps %ymm4, 128(%rdi)
+    vmovaps %xmm5, 160(%rdi)
+    vmovaps %ymm6, 192(%rdi)
+    vmovaps %xmm7, 224(%rdi)
+    ret
+
+    .p2align 5
+.s_edge1_r12_add:
+    vmovaps (%rsi), %ymm0
+    vmovaps 32(%rsi), %xmm1
+    testq %r8, %r8
+    je .s_edge1_r12_add_store
+.s_edge1_r12_add_k:
+    vmovaps (%rdx), %ymm8
+    vmovaps 32(%rdx), %xmm9
+    vbroadcastss (%rcx), %ymm10
+    vfmadd231ps %ymm8, %ymm10, %ymm0
+    vfmadd231ps %xmm9, %xmm10, %xmm1
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .s_edge1_r12_add_k
+.s_edge1_r12_add_store:
+    vmovaps %ymm0, (%rdi)
+    vmovaps %xmm1, 32(%rdi)
+    ret
+
+    .p2align 5
+.s_edge1_r12_sub:
+    vmovaps (%rsi), %ymm0
+    vmovaps 32(%rsi), %xmm1
+    testq %r8, %r8
+    je .s_edge1_r12_sub_store
+.s_edge1_r12_sub_k:
+    vmovaps (%rdx), %ymm8
+    vmovaps 32(%rdx), %xmm9
+    vbroadcastss (%rcx), %ymm10
+    vfnmadd231ps %ymm8, %ymm10, %ymm0
+    vfnmadd231ps %xmm9, %xmm10, %xmm1
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .s_edge1_r12_sub_k
+.s_edge1_r12_sub_store:
+    vmovaps %ymm0, (%rdi)
+    vmovaps %xmm1, 32(%rdi)
+    ret
+
 # rdi=dst, rsi=B, rdx=A, rcx=n, r8=k, r9=0 add / nonzero subtract
     .p2align 5
 .s_generic_driver:
@@ -2358,6 +2668,8 @@ d_synrk_nt_8x4_th8:
     cmpq %r9, %r10
     jg .s_generic_next_bi
     movq $0, 40(%rsp)
+    cmpq %r10, %r9
+    je .s_generic_diag_col
 .s_generic_col:
     movq 24(%rsp), %rax
     movq 8(%rsp), %r10
@@ -2371,6 +2683,10 @@ d_synrk_nt_8x4_th8:
     cmpq $4, %rax
     jb .s_generic_one_col
 
+    call .s_generic_row_count
+    cmpq $16, %rax
+    jb .s_generic_partial_col4
+
     call .s_generic_make_args
     cmpq $0, 32(%rsp)
     jne .s_generic_call_sub4
@@ -2382,7 +2698,69 @@ d_synrk_nt_8x4_th8:
     addq $4, 40(%rsp)
     jmp .s_generic_col
 
+.s_generic_partial_col4:
+    movq $0, 48(%rsp)
+.s_generic_partial_col4_row:
+    movq 48(%rsp), %r11
+    call .s_generic_row_count
+    cmpq %rax, %r11
+    jae .s_generic_after_col4
+    subq %r11, %rax
+    movq %rax, %r10
+    call .s_generic_make_args_row
+    cmpq $12, %r10
+    ja .s_generic_partial_col4_full
+    cmpq $8, %r10
+    ja .s_generic_partial_col4_r12
+    cmpq $4, %r10
+    ja .s_generic_partial_col4_r8
+    cmpq $0, 32(%rsp)
+    jne .s_generic_partial_call_sub4_r4
+    call .s_edge4_r4_add
+    movq $4, %r10
+    jmp .s_generic_partial_after_row4
+.s_generic_partial_call_sub4_r4:
+    call .s_edge4_r4_sub
+    movq $4, %r10
+    jmp .s_generic_partial_after_row4
+.s_generic_partial_col4_r8:
+    cmpq $0, 32(%rsp)
+    jne .s_generic_partial_call_sub4_r8
+    call .s_edge4_r8_add
+    movq $8, %r10
+    jmp .s_generic_partial_after_row4
+.s_generic_partial_call_sub4_r8:
+    call .s_edge4_r8_sub
+    movq $8, %r10
+    jmp .s_generic_partial_after_row4
+.s_generic_partial_col4_r12:
+    cmpq $0, 32(%rsp)
+    jne .s_generic_partial_call_sub4_r12
+    call .s_edge4_r12_add
+    movq $12, %r10
+    jmp .s_generic_partial_after_row4
+.s_generic_partial_call_sub4_r12:
+    call .s_edge4_r12_sub
+    movq $12, %r10
+    jmp .s_generic_partial_after_row4
+.s_generic_partial_col4_full:
+    cmpq $0, 32(%rsp)
+    jne .s_generic_partial_call_sub4_full
+    call .s_edge4_add
+    movq $16, %r10
+    jmp .s_generic_partial_after_row4
+.s_generic_partial_call_sub4_full:
+    call .s_edge4_sub
+    movq $16, %r10
+.s_generic_partial_after_row4:
+    addq %r10, 48(%rsp)
+    jmp .s_generic_partial_col4_row
+
 .s_generic_one_col:
+    call .s_generic_row_count
+    cmpq $16, %rax
+    jb .s_generic_partial_col1
+
     call .s_generic_make_args
     cmpq $0, 32(%rsp)
     jne .s_generic_call_sub1
@@ -2393,6 +2771,200 @@ d_synrk_nt_8x4_th8:
 .s_generic_after_col1:
     incq 40(%rsp)
     jmp .s_generic_col
+
+.s_generic_partial_col1:
+    movq $0, 48(%rsp)
+.s_generic_partial_col1_row:
+    movq 48(%rsp), %r11
+    call .s_generic_row_count
+    cmpq %rax, %r11
+    jae .s_generic_after_col1
+    subq %r11, %rax
+    movq %rax, %r10
+    call .s_generic_make_args_row
+    cmpq $12, %r10
+    ja .s_generic_partial_col1_full
+    cmpq $8, %r10
+    ja .s_generic_partial_col1_r12
+    cmpq $4, %r10
+    ja .s_generic_partial_col1_r8
+    cmpq $0, 32(%rsp)
+    jne .s_generic_partial_call_sub1_r4
+    call .s_edge1_r4_add
+    movq $4, %r10
+    jmp .s_generic_partial_after_row1
+.s_generic_partial_call_sub1_r4:
+    call .s_edge1_r4_sub
+    movq $4, %r10
+    jmp .s_generic_partial_after_row1
+.s_generic_partial_col1_r8:
+    cmpq $0, 32(%rsp)
+    jne .s_generic_partial_call_sub1_r8
+    call .s_edge1_r8_add
+    movq $8, %r10
+    jmp .s_generic_partial_after_row1
+.s_generic_partial_call_sub1_r8:
+    call .s_edge1_r8_sub
+    movq $8, %r10
+    jmp .s_generic_partial_after_row1
+.s_generic_partial_col1_r12:
+    cmpq $0, 32(%rsp)
+    jne .s_generic_partial_call_sub1_r12
+    call .s_edge1_r12_add
+    movq $12, %r10
+    jmp .s_generic_partial_after_row1
+.s_generic_partial_call_sub1_r12:
+    call .s_edge1_r12_sub
+    movq $12, %r10
+    jmp .s_generic_partial_after_row1
+.s_generic_partial_col1_full:
+    cmpq $0, 32(%rsp)
+    jne .s_generic_partial_call_sub1_full
+    call .s_edge1_add
+    movq $16, %r10
+    jmp .s_generic_partial_after_row1
+.s_generic_partial_call_sub1_full:
+    call .s_edge1_sub
+    movq $16, %r10
+.s_generic_partial_after_row1:
+    addq %r10, 48(%rsp)
+    jmp .s_generic_partial_col1_row
+
+.s_generic_diag_col:
+    movq 24(%rsp), %rax
+    movq 8(%rsp), %r10
+    shlq $4, %r10
+    subq %r10, %rax
+    movq $16, %r11
+    cmpq $16, %rax
+    cmovaq %r11, %rax
+    subq 40(%rsp), %rax
+    jbe .s_generic_diag_mirror
+    cmpq $4, %rax
+    jb .s_generic_diag_one_col
+
+    movq 40(%rsp), %rax
+    movq %rax, 48(%rsp)
+.s_generic_diag_col4_row:
+    movq 48(%rsp), %r11
+    call .s_generic_row_count
+    cmpq %rax, %r11
+    jae .s_generic_diag_after_col4
+    subq %r11, %rax
+    movq %rax, %r10
+    call .s_generic_make_args_row
+    cmpq $12, %r10
+    ja .s_generic_diag_col4_full
+    cmpq $8, %r10
+    ja .s_generic_diag_col4_r12
+    cmpq $4, %r10
+    ja .s_generic_diag_col4_r8
+    cmpq $0, 32(%rsp)
+    jne .s_generic_diag_call_sub4_r4
+    call .s_edge4_r4_add
+    movq $4, %r10
+    jmp .s_generic_diag_after_row4
+.s_generic_diag_call_sub4_r4:
+    call .s_edge4_r4_sub
+    movq $4, %r10
+    jmp .s_generic_diag_after_row4
+.s_generic_diag_col4_r8:
+    cmpq $0, 32(%rsp)
+    jne .s_generic_diag_call_sub4_r8
+    call .s_edge4_r8_add
+    movq $8, %r10
+    jmp .s_generic_diag_after_row4
+.s_generic_diag_call_sub4_r8:
+    call .s_edge4_r8_sub
+    movq $8, %r10
+    jmp .s_generic_diag_after_row4
+.s_generic_diag_col4_r12:
+    cmpq $0, 32(%rsp)
+    jne .s_generic_diag_call_sub4_r12
+    call .s_edge4_r12_add
+    movq $12, %r10
+    jmp .s_generic_diag_after_row4
+.s_generic_diag_call_sub4_r12:
+    call .s_edge4_r12_sub
+    movq $12, %r10
+    jmp .s_generic_diag_after_row4
+.s_generic_diag_col4_full:
+    cmpq $0, 32(%rsp)
+    jne .s_generic_diag_call_sub4_full
+    call .s_edge4_add
+    movq $16, %r10
+    jmp .s_generic_diag_after_row4
+.s_generic_diag_call_sub4_full:
+    call .s_edge4_sub
+    movq $16, %r10
+.s_generic_diag_after_row4:
+    addq %r10, 48(%rsp)
+    jmp .s_generic_diag_col4_row
+.s_generic_diag_after_col4:
+    addq $4, 40(%rsp)
+    jmp .s_generic_diag_col
+
+.s_generic_diag_one_col:
+    movq 40(%rsp), %rax
+    movq %rax, 48(%rsp)
+.s_generic_diag_col1_row:
+    movq 48(%rsp), %r11
+    call .s_generic_row_count
+    cmpq %rax, %r11
+    jae .s_generic_diag_after_col1
+    subq %r11, %rax
+    movq %rax, %r10
+    call .s_generic_make_args_row
+    cmpq $12, %r10
+    ja .s_generic_diag_col1_full
+    cmpq $8, %r10
+    ja .s_generic_diag_col1_r12
+    cmpq $4, %r10
+    ja .s_generic_diag_col1_r8
+    cmpq $0, 32(%rsp)
+    jne .s_generic_diag_call_sub1_r4
+    call .s_edge1_r4_add
+    movq $4, %r10
+    jmp .s_generic_diag_after_row1
+.s_generic_diag_call_sub1_r4:
+    call .s_edge1_r4_sub
+    movq $4, %r10
+    jmp .s_generic_diag_after_row1
+.s_generic_diag_col1_r8:
+    cmpq $0, 32(%rsp)
+    jne .s_generic_diag_call_sub1_r8
+    call .s_edge1_r8_add
+    movq $8, %r10
+    jmp .s_generic_diag_after_row1
+.s_generic_diag_call_sub1_r8:
+    call .s_edge1_r8_sub
+    movq $8, %r10
+    jmp .s_generic_diag_after_row1
+.s_generic_diag_col1_r12:
+    cmpq $0, 32(%rsp)
+    jne .s_generic_diag_call_sub1_r12
+    call .s_edge1_r12_add
+    movq $12, %r10
+    jmp .s_generic_diag_after_row1
+.s_generic_diag_call_sub1_r12:
+    call .s_edge1_r12_sub
+    movq $12, %r10
+    jmp .s_generic_diag_after_row1
+.s_generic_diag_col1_full:
+    cmpq $0, 32(%rsp)
+    jne .s_generic_diag_call_sub1_full
+    call .s_edge1_add
+    movq $16, %r10
+    jmp .s_generic_diag_after_row1
+.s_generic_diag_call_sub1_full:
+    call .s_edge1_sub
+    movq $16, %r10
+.s_generic_diag_after_row1:
+    addq %r10, 48(%rsp)
+    jmp .s_generic_diag_col1_row
+.s_generic_diag_after_col1:
+    incq 40(%rsp)
+    jmp .s_generic_diag_col
 
 .s_generic_after_block:
     movq (%rsp), %r9
@@ -2440,6 +3012,44 @@ d_synrk_nt_8x4_th8:
     movq 40(%rsp), %r10
     leaq (%rcx, %r10, 4), %rcx
     movq 16(%rsp), %r8
+    ret
+
+.s_generic_make_args_row:
+    movq (%rsp), %rax
+    imulq %r15, %rax
+    movq 8(%rsp), %r10
+    shlq $10, %r10
+    addq %r10, %rax
+    movq 40(%rsp), %r10
+    shlq $6, %r10
+    addq %r10, %rax
+    movq 48(%rsp), %r10
+    leaq (%r12, %rax), %rdi
+    leaq (%r13, %rax), %rsi
+    leaq (%rdi, %r10, 4), %rdi
+    leaq (%rsi, %r10, 4), %rsi
+
+    movq (%rsp), %rdx
+    imulq %rbx, %rdx
+    addq %r14, %rdx
+    leaq (%rdx, %r10, 4), %rdx
+
+    movq 8(%rsp), %rcx
+    imulq %rbx, %rcx
+    addq %r14, %rcx
+    movq 40(%rsp), %r10
+    leaq (%rcx, %r10, 4), %rcx
+    movq 16(%rsp), %r8
+    ret
+
+.s_generic_row_count:
+    movq 24(%rsp), %rax
+    movq (%rsp), %r10
+    shlq $4, %r10
+    subq %r10, %rax
+    movq $16, %r11
+    cmpq $16, %rax
+    cmovaq %r11, %rax
     ret
 
 .s_generic_offdiag_mirror:
@@ -2506,6 +3116,8 @@ d_synrk_nt_8x4_th8:
     shlq $10, %r11
     addq %r11, %r10
     addq %r12, %r10
+    cmpq $16, %r8
+    je .s_generic_diag_mirror_16
     movq $1, %rax
 .s_generic_diag_i:
     cmpq %r8, %rax
@@ -2527,6 +3139,134 @@ d_synrk_nt_8x4_th8:
 .s_generic_diag_next_i:
     incq %rax
     jmp .s_generic_diag_i
+
+.s_generic_diag_mirror_16:
+    vmovaps 16(%r10), %xmm0
+    vmovaps 80(%r10), %xmm1
+    vmovaps 144(%r10), %xmm2
+    vmovaps 208(%r10), %xmm3
+    vmovaps %xmm0, %xmm4
+    vunpcklps %xmm1, %xmm0, %xmm0
+    vunpckhps %xmm1, %xmm4, %xmm4
+    vmovaps %xmm2, %xmm5
+    vunpcklps %xmm3, %xmm2, %xmm2
+    vunpckhps %xmm3, %xmm5, %xmm5
+    vmovaps %xmm0, %xmm6
+    vshufps $0x44, %xmm2, %xmm6, %xmm6
+    vshufps $0xEE, %xmm2, %xmm0, %xmm0
+    vmovaps %xmm4, %xmm7
+    vshufps $0x44, %xmm5, %xmm7, %xmm7
+    vshufps $0xEE, %xmm5, %xmm4, %xmm4
+    vmovaps %xmm6, 256(%r10)
+    vmovaps %xmm0, 320(%r10)
+    vmovaps %xmm7, 384(%r10)
+    vmovaps %xmm4, 448(%r10)
+
+    vmovaps 32(%r10), %xmm0
+    vmovaps 96(%r10), %xmm1
+    vmovaps 160(%r10), %xmm2
+    vmovaps 224(%r10), %xmm3
+    vmovaps %xmm0, %xmm4
+    vunpcklps %xmm1, %xmm0, %xmm0
+    vunpckhps %xmm1, %xmm4, %xmm4
+    vmovaps %xmm2, %xmm5
+    vunpcklps %xmm3, %xmm2, %xmm2
+    vunpckhps %xmm3, %xmm5, %xmm5
+    vmovaps %xmm0, %xmm6
+    vshufps $0x44, %xmm2, %xmm6, %xmm6
+    vshufps $0xEE, %xmm2, %xmm0, %xmm0
+    vmovaps %xmm4, %xmm7
+    vshufps $0x44, %xmm5, %xmm7, %xmm7
+    vshufps $0xEE, %xmm5, %xmm4, %xmm4
+    vmovaps %xmm6, 512(%r10)
+    vmovaps %xmm0, 576(%r10)
+    vmovaps %xmm7, 640(%r10)
+    vmovaps %xmm4, 704(%r10)
+
+    vmovaps 48(%r10), %xmm0
+    vmovaps 112(%r10), %xmm1
+    vmovaps 176(%r10), %xmm2
+    vmovaps 240(%r10), %xmm3
+    vmovaps %xmm0, %xmm4
+    vunpcklps %xmm1, %xmm0, %xmm0
+    vunpckhps %xmm1, %xmm4, %xmm4
+    vmovaps %xmm2, %xmm5
+    vunpcklps %xmm3, %xmm2, %xmm2
+    vunpckhps %xmm3, %xmm5, %xmm5
+    vmovaps %xmm0, %xmm6
+    vshufps $0x44, %xmm2, %xmm6, %xmm6
+    vshufps $0xEE, %xmm2, %xmm0, %xmm0
+    vmovaps %xmm4, %xmm7
+    vshufps $0x44, %xmm5, %xmm7, %xmm7
+    vshufps $0xEE, %xmm5, %xmm4, %xmm4
+    vmovaps %xmm6, 768(%r10)
+    vmovaps %xmm0, 832(%r10)
+    vmovaps %xmm7, 896(%r10)
+    vmovaps %xmm4, 960(%r10)
+
+    vmovaps 288(%r10), %xmm0
+    vmovaps 352(%r10), %xmm1
+    vmovaps 416(%r10), %xmm2
+    vmovaps 480(%r10), %xmm3
+    vmovaps %xmm0, %xmm4
+    vunpcklps %xmm1, %xmm0, %xmm0
+    vunpckhps %xmm1, %xmm4, %xmm4
+    vmovaps %xmm2, %xmm5
+    vunpcklps %xmm3, %xmm2, %xmm2
+    vunpckhps %xmm3, %xmm5, %xmm5
+    vmovaps %xmm0, %xmm6
+    vshufps $0x44, %xmm2, %xmm6, %xmm6
+    vshufps $0xEE, %xmm2, %xmm0, %xmm0
+    vmovaps %xmm4, %xmm7
+    vshufps $0x44, %xmm5, %xmm7, %xmm7
+    vshufps $0xEE, %xmm5, %xmm4, %xmm4
+    vmovaps %xmm6, 528(%r10)
+    vmovaps %xmm0, 592(%r10)
+    vmovaps %xmm7, 656(%r10)
+    vmovaps %xmm4, 720(%r10)
+
+    vmovaps 304(%r10), %xmm0
+    vmovaps 368(%r10), %xmm1
+    vmovaps 432(%r10), %xmm2
+    vmovaps 496(%r10), %xmm3
+    vmovaps %xmm0, %xmm4
+    vunpcklps %xmm1, %xmm0, %xmm0
+    vunpckhps %xmm1, %xmm4, %xmm4
+    vmovaps %xmm2, %xmm5
+    vunpcklps %xmm3, %xmm2, %xmm2
+    vunpckhps %xmm3, %xmm5, %xmm5
+    vmovaps %xmm0, %xmm6
+    vshufps $0x44, %xmm2, %xmm6, %xmm6
+    vshufps $0xEE, %xmm2, %xmm0, %xmm0
+    vmovaps %xmm4, %xmm7
+    vshufps $0x44, %xmm5, %xmm7, %xmm7
+    vshufps $0xEE, %xmm5, %xmm4, %xmm4
+    vmovaps %xmm6, 784(%r10)
+    vmovaps %xmm0, 848(%r10)
+    vmovaps %xmm7, 912(%r10)
+    vmovaps %xmm4, 976(%r10)
+
+    vmovaps 560(%r10), %xmm0
+    vmovaps 624(%r10), %xmm1
+    vmovaps 688(%r10), %xmm2
+    vmovaps 752(%r10), %xmm3
+    vmovaps %xmm0, %xmm4
+    vunpcklps %xmm1, %xmm0, %xmm0
+    vunpckhps %xmm1, %xmm4, %xmm4
+    vmovaps %xmm2, %xmm5
+    vunpcklps %xmm3, %xmm2, %xmm2
+    vunpckhps %xmm3, %xmm5, %xmm5
+    vmovaps %xmm0, %xmm6
+    vshufps $0x44, %xmm2, %xmm6, %xmm6
+    vshufps $0xEE, %xmm2, %xmm0, %xmm0
+    vmovaps %xmm4, %xmm7
+    vshufps $0x44, %xmm5, %xmm7, %xmm7
+    vshufps $0xEE, %xmm5, %xmm4, %xmm4
+    vmovaps %xmm6, 800(%r10)
+    vmovaps %xmm0, 864(%r10)
+    vmovaps %xmm7, 928(%r10)
+    vmovaps %xmm4, 992(%r10)
+    jmp .s_generic_after_mirror
 
 .s_syrk_generic:
     xorq %r9, %r9
@@ -2579,6 +3319,316 @@ d_synrk_nt_8x4_th8:
     vmovapd %ymm1, 32(%rdi)
     ret
 
+    .p2align 5
+.d_edge4_r2_add:
+    vmovapd (%rsi), %xmm0
+    vmovapd 64(%rsi), %xmm1
+    vmovapd 128(%rsi), %xmm2
+    vmovapd 192(%rsi), %xmm3
+    testq %r8, %r8
+    je .d_edge4_r2_add_store
+.d_edge4_r2_add_k:
+    vmovapd (%rdx), %xmm8
+    vbroadcastsd (%rcx), %ymm10
+    vfmadd231pd %xmm8, %xmm10, %xmm0
+    vbroadcastsd 8(%rcx), %ymm10
+    vfmadd231pd %xmm8, %xmm10, %xmm1
+    vbroadcastsd 16(%rcx), %ymm10
+    vfmadd231pd %xmm8, %xmm10, %xmm2
+    vbroadcastsd 24(%rcx), %ymm10
+    vfmadd231pd %xmm8, %xmm10, %xmm3
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .d_edge4_r2_add_k
+.d_edge4_r2_add_store:
+    vmovapd %xmm0, (%rdi)
+    vmovapd %xmm1, 64(%rdi)
+    vmovapd %xmm2, 128(%rdi)
+    vmovapd %xmm3, 192(%rdi)
+    ret
+
+    .p2align 5
+.d_edge4_r2_sub:
+    vmovapd (%rsi), %xmm0
+    vmovapd 64(%rsi), %xmm1
+    vmovapd 128(%rsi), %xmm2
+    vmovapd 192(%rsi), %xmm3
+    testq %r8, %r8
+    je .d_edge4_r2_sub_store
+.d_edge4_r2_sub_k:
+    vmovapd (%rdx), %xmm8
+    vbroadcastsd (%rcx), %ymm10
+    vfnmadd231pd %xmm8, %xmm10, %xmm0
+    vbroadcastsd 8(%rcx), %ymm10
+    vfnmadd231pd %xmm8, %xmm10, %xmm1
+    vbroadcastsd 16(%rcx), %ymm10
+    vfnmadd231pd %xmm8, %xmm10, %xmm2
+    vbroadcastsd 24(%rcx), %ymm10
+    vfnmadd231pd %xmm8, %xmm10, %xmm3
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .d_edge4_r2_sub_k
+.d_edge4_r2_sub_store:
+    vmovapd %xmm0, (%rdi)
+    vmovapd %xmm1, 64(%rdi)
+    vmovapd %xmm2, 128(%rdi)
+    vmovapd %xmm3, 192(%rdi)
+    ret
+
+    .p2align 5
+.d_edge1_r2_add:
+    vmovapd (%rsi), %xmm0
+    testq %r8, %r8
+    je .d_edge1_r2_add_store
+.d_edge1_r2_add_k:
+    vmovapd (%rdx), %xmm8
+    vbroadcastsd (%rcx), %ymm10
+    vfmadd231pd %xmm8, %xmm10, %xmm0
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .d_edge1_r2_add_k
+.d_edge1_r2_add_store:
+    vmovapd %xmm0, (%rdi)
+    ret
+
+    .p2align 5
+.d_edge1_r2_sub:
+    vmovapd (%rsi), %xmm0
+    testq %r8, %r8
+    je .d_edge1_r2_sub_store
+.d_edge1_r2_sub_k:
+    vmovapd (%rdx), %xmm8
+    vbroadcastsd (%rcx), %ymm10
+    vfnmadd231pd %xmm8, %xmm10, %xmm0
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .d_edge1_r2_sub_k
+.d_edge1_r2_sub_store:
+    vmovapd %xmm0, (%rdi)
+    ret
+
+    .p2align 5
+.d_edge4_r4_add:
+    vmovapd (%rsi), %ymm0
+    vmovapd 64(%rsi), %ymm1
+    vmovapd 128(%rsi), %ymm2
+    vmovapd 192(%rsi), %ymm3
+    testq %r8, %r8
+    je .d_edge4_r4_add_store
+.d_edge4_r4_add_k:
+    vmovapd (%rdx), %ymm8
+    vbroadcastsd (%rcx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm0
+    vbroadcastsd 8(%rcx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm1
+    vbroadcastsd 16(%rcx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm2
+    vbroadcastsd 24(%rcx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm3
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .d_edge4_r4_add_k
+.d_edge4_r4_add_store:
+    vmovapd %ymm0, (%rdi)
+    vmovapd %ymm1, 64(%rdi)
+    vmovapd %ymm2, 128(%rdi)
+    vmovapd %ymm3, 192(%rdi)
+    ret
+
+    .p2align 5
+.d_edge4_r4_sub:
+    vmovapd (%rsi), %ymm0
+    vmovapd 64(%rsi), %ymm1
+    vmovapd 128(%rsi), %ymm2
+    vmovapd 192(%rsi), %ymm3
+    testq %r8, %r8
+    je .d_edge4_r4_sub_store
+.d_edge4_r4_sub_k:
+    vmovapd (%rdx), %ymm8
+    vbroadcastsd (%rcx), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm0
+    vbroadcastsd 8(%rcx), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm1
+    vbroadcastsd 16(%rcx), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm2
+    vbroadcastsd 24(%rcx), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm3
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .d_edge4_r4_sub_k
+.d_edge4_r4_sub_store:
+    vmovapd %ymm0, (%rdi)
+    vmovapd %ymm1, 64(%rdi)
+    vmovapd %ymm2, 128(%rdi)
+    vmovapd %ymm3, 192(%rdi)
+    ret
+
+    .p2align 5
+.d_edge1_r4_add:
+    vmovapd (%rsi), %ymm0
+    testq %r8, %r8
+    je .d_edge1_r4_add_store
+.d_edge1_r4_add_k:
+    vmovapd (%rdx), %ymm8
+    vbroadcastsd (%rcx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm0
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .d_edge1_r4_add_k
+.d_edge1_r4_add_store:
+    vmovapd %ymm0, (%rdi)
+    ret
+
+    .p2align 5
+.d_edge1_r4_sub:
+    vmovapd (%rsi), %ymm0
+    testq %r8, %r8
+    je .d_edge1_r4_sub_store
+.d_edge1_r4_sub_k:
+    vmovapd (%rdx), %ymm8
+    vbroadcastsd (%rcx), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm0
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .d_edge1_r4_sub_k
+.d_edge1_r4_sub_store:
+    vmovapd %ymm0, (%rdi)
+    ret
+
+    .p2align 5
+.d_edge4_r6_add:
+    vmovapd (%rsi), %ymm0
+    vmovapd 32(%rsi), %xmm1
+    vmovapd 64(%rsi), %ymm2
+    vmovapd 96(%rsi), %xmm3
+    vmovapd 128(%rsi), %ymm4
+    vmovapd 160(%rsi), %xmm5
+    vmovapd 192(%rsi), %ymm6
+    vmovapd 224(%rsi), %xmm7
+    testq %r8, %r8
+    je .d_edge4_r6_add_store
+.d_edge4_r6_add_k:
+    vmovapd (%rdx), %ymm8
+    vmovapd 32(%rdx), %xmm9
+    vbroadcastsd (%rcx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm0
+    vfmadd231pd %xmm9, %xmm10, %xmm1
+    vbroadcastsd 8(%rcx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm2
+    vfmadd231pd %xmm9, %xmm10, %xmm3
+    vbroadcastsd 16(%rcx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm4
+    vfmadd231pd %xmm9, %xmm10, %xmm5
+    vbroadcastsd 24(%rcx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm6
+    vfmadd231pd %xmm9, %xmm10, %xmm7
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .d_edge4_r6_add_k
+.d_edge4_r6_add_store:
+    vmovapd %ymm0, (%rdi)
+    vmovapd %xmm1, 32(%rdi)
+    vmovapd %ymm2, 64(%rdi)
+    vmovapd %xmm3, 96(%rdi)
+    vmovapd %ymm4, 128(%rdi)
+    vmovapd %xmm5, 160(%rdi)
+    vmovapd %ymm6, 192(%rdi)
+    vmovapd %xmm7, 224(%rdi)
+    ret
+
+    .p2align 5
+.d_edge4_r6_sub:
+    vmovapd (%rsi), %ymm0
+    vmovapd 32(%rsi), %xmm1
+    vmovapd 64(%rsi), %ymm2
+    vmovapd 96(%rsi), %xmm3
+    vmovapd 128(%rsi), %ymm4
+    vmovapd 160(%rsi), %xmm5
+    vmovapd 192(%rsi), %ymm6
+    vmovapd 224(%rsi), %xmm7
+    testq %r8, %r8
+    je .d_edge4_r6_sub_store
+.d_edge4_r6_sub_k:
+    vmovapd (%rdx), %ymm8
+    vmovapd 32(%rdx), %xmm9
+    vbroadcastsd (%rcx), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm0
+    vfnmadd231pd %xmm9, %xmm10, %xmm1
+    vbroadcastsd 8(%rcx), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm2
+    vfnmadd231pd %xmm9, %xmm10, %xmm3
+    vbroadcastsd 16(%rcx), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm4
+    vfnmadd231pd %xmm9, %xmm10, %xmm5
+    vbroadcastsd 24(%rcx), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm6
+    vfnmadd231pd %xmm9, %xmm10, %xmm7
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .d_edge4_r6_sub_k
+.d_edge4_r6_sub_store:
+    vmovapd %ymm0, (%rdi)
+    vmovapd %xmm1, 32(%rdi)
+    vmovapd %ymm2, 64(%rdi)
+    vmovapd %xmm3, 96(%rdi)
+    vmovapd %ymm4, 128(%rdi)
+    vmovapd %xmm5, 160(%rdi)
+    vmovapd %ymm6, 192(%rdi)
+    vmovapd %xmm7, 224(%rdi)
+    ret
+
+    .p2align 5
+.d_edge1_r6_add:
+    vmovapd (%rsi), %ymm0
+    vmovapd 32(%rsi), %xmm1
+    testq %r8, %r8
+    je .d_edge1_r6_add_store
+.d_edge1_r6_add_k:
+    vmovapd (%rdx), %ymm8
+    vmovapd 32(%rdx), %xmm9
+    vbroadcastsd (%rcx), %ymm10
+    vfmadd231pd %ymm8, %ymm10, %ymm0
+    vfmadd231pd %xmm9, %xmm10, %xmm1
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .d_edge1_r6_add_k
+.d_edge1_r6_add_store:
+    vmovapd %ymm0, (%rdi)
+    vmovapd %xmm1, 32(%rdi)
+    ret
+
+    .p2align 5
+.d_edge1_r6_sub:
+    vmovapd (%rsi), %ymm0
+    vmovapd 32(%rsi), %xmm1
+    testq %r8, %r8
+    je .d_edge1_r6_sub_store
+.d_edge1_r6_sub_k:
+    vmovapd (%rdx), %ymm8
+    vmovapd 32(%rdx), %xmm9
+    vbroadcastsd (%rcx), %ymm10
+    vfnmadd231pd %ymm8, %ymm10, %ymm0
+    vfnmadd231pd %xmm9, %xmm10, %xmm1
+    addq $64, %rdx
+    addq $64, %rcx
+    decq %r8
+    jne .d_edge1_r6_sub_k
+.d_edge1_r6_sub_store:
+    vmovapd %ymm0, (%rdi)
+    vmovapd %xmm1, 32(%rdi)
+    ret
+
 # rdi=dst, rsi=B, rdx=A, rcx=n, r8=k, r9=0 add / nonzero subtract
     .p2align 5
 .d_generic_driver:
@@ -2613,6 +3663,8 @@ d_synrk_nt_8x4_th8:
     cmpq %r9, %r10
     jg .d_generic_next_bi
     movq $0, 40(%rsp)
+    cmpq %r10, %r9
+    je .d_generic_diag_col
 .d_generic_col:
     movq 24(%rsp), %rax
     movq 8(%rsp), %r10
@@ -2626,6 +3678,10 @@ d_synrk_nt_8x4_th8:
     cmpq $4, %rax
     jb .d_generic_one_col
 
+    call .d_generic_row_count
+    cmpq $8, %rax
+    jb .d_generic_partial_col4
+
     call .d_generic_make_args
     cmpq $0, 32(%rsp)
     jne .d_generic_call_sub4
@@ -2637,7 +3693,69 @@ d_synrk_nt_8x4_th8:
     addq $4, 40(%rsp)
     jmp .d_generic_col
 
+.d_generic_partial_col4:
+    movq $0, 48(%rsp)
+.d_generic_partial_col4_row:
+    movq 48(%rsp), %r11
+    call .d_generic_row_count
+    cmpq %rax, %r11
+    jae .d_generic_after_col4
+    subq %r11, %rax
+    movq %rax, %r10
+    call .d_generic_make_args_row
+    cmpq $6, %r10
+    ja .d_generic_partial_col4_full
+    cmpq $4, %r10
+    ja .d_generic_partial_col4_r6
+    cmpq $2, %r10
+    ja .d_generic_partial_col4_r4
+    cmpq $0, 32(%rsp)
+    jne .d_generic_partial_call_sub4_r2
+    call .d_edge4_r2_add
+    movq $2, %r10
+    jmp .d_generic_partial_after_row4
+.d_generic_partial_call_sub4_r2:
+    call .d_edge4_r2_sub
+    movq $2, %r10
+    jmp .d_generic_partial_after_row4
+.d_generic_partial_col4_r4:
+    cmpq $0, 32(%rsp)
+    jne .d_generic_partial_call_sub4_r4
+    call .d_edge4_r4_add
+    movq $4, %r10
+    jmp .d_generic_partial_after_row4
+.d_generic_partial_call_sub4_r4:
+    call .d_edge4_r4_sub
+    movq $4, %r10
+    jmp .d_generic_partial_after_row4
+.d_generic_partial_col4_r6:
+    cmpq $0, 32(%rsp)
+    jne .d_generic_partial_call_sub4_r6
+    call .d_edge4_r6_add
+    movq $6, %r10
+    jmp .d_generic_partial_after_row4
+.d_generic_partial_call_sub4_r6:
+    call .d_edge4_r6_sub
+    movq $6, %r10
+    jmp .d_generic_partial_after_row4
+.d_generic_partial_col4_full:
+    cmpq $0, 32(%rsp)
+    jne .d_generic_partial_call_sub4_full
+    call d_syrk_subtile_add_8x4_th8
+    movq $8, %r10
+    jmp .d_generic_partial_after_row4
+.d_generic_partial_call_sub4_full:
+    call d_syrk_subtile_sub_8x4_th8
+    movq $8, %r10
+.d_generic_partial_after_row4:
+    addq %r10, 48(%rsp)
+    jmp .d_generic_partial_col4_row
+
 .d_generic_one_col:
+    call .d_generic_row_count
+    cmpq $8, %rax
+    jb .d_generic_partial_col1
+
     call .d_generic_make_args
     cmpq $0, 32(%rsp)
     jne .d_generic_call_sub1
@@ -2648,6 +3766,200 @@ d_synrk_nt_8x4_th8:
 .d_generic_after_col1:
     incq 40(%rsp)
     jmp .d_generic_col
+
+.d_generic_partial_col1:
+    movq $0, 48(%rsp)
+.d_generic_partial_col1_row:
+    movq 48(%rsp), %r11
+    call .d_generic_row_count
+    cmpq %rax, %r11
+    jae .d_generic_after_col1
+    subq %r11, %rax
+    movq %rax, %r10
+    call .d_generic_make_args_row
+    cmpq $6, %r10
+    ja .d_generic_partial_col1_full
+    cmpq $4, %r10
+    ja .d_generic_partial_col1_r6
+    cmpq $2, %r10
+    ja .d_generic_partial_col1_r4
+    cmpq $0, 32(%rsp)
+    jne .d_generic_partial_call_sub1_r2
+    call .d_edge1_r2_add
+    movq $2, %r10
+    jmp .d_generic_partial_after_row1
+.d_generic_partial_call_sub1_r2:
+    call .d_edge1_r2_sub
+    movq $2, %r10
+    jmp .d_generic_partial_after_row1
+.d_generic_partial_col1_r4:
+    cmpq $0, 32(%rsp)
+    jne .d_generic_partial_call_sub1_r4
+    call .d_edge1_r4_add
+    movq $4, %r10
+    jmp .d_generic_partial_after_row1
+.d_generic_partial_call_sub1_r4:
+    call .d_edge1_r4_sub
+    movq $4, %r10
+    jmp .d_generic_partial_after_row1
+.d_generic_partial_col1_r6:
+    cmpq $0, 32(%rsp)
+    jne .d_generic_partial_call_sub1_r6
+    call .d_edge1_r6_add
+    movq $6, %r10
+    jmp .d_generic_partial_after_row1
+.d_generic_partial_call_sub1_r6:
+    call .d_edge1_r6_sub
+    movq $6, %r10
+    jmp .d_generic_partial_after_row1
+.d_generic_partial_col1_full:
+    cmpq $0, 32(%rsp)
+    jne .d_generic_partial_call_sub1_full
+    call .d_edge1_add
+    movq $8, %r10
+    jmp .d_generic_partial_after_row1
+.d_generic_partial_call_sub1_full:
+    call .d_edge1_sub
+    movq $8, %r10
+.d_generic_partial_after_row1:
+    addq %r10, 48(%rsp)
+    jmp .d_generic_partial_col1_row
+
+.d_generic_diag_col:
+    movq 24(%rsp), %rax
+    movq 8(%rsp), %r10
+    shlq $3, %r10
+    subq %r10, %rax
+    movq $8, %r11
+    cmpq $8, %rax
+    cmovaq %r11, %rax
+    subq 40(%rsp), %rax
+    jbe .d_generic_diag_mirror
+    cmpq $4, %rax
+    jb .d_generic_diag_one_col
+
+    movq 40(%rsp), %rax
+    movq %rax, 48(%rsp)
+.d_generic_diag_col4_row:
+    movq 48(%rsp), %r11
+    call .d_generic_row_count
+    cmpq %rax, %r11
+    jae .d_generic_diag_after_col4
+    subq %r11, %rax
+    movq %rax, %r10
+    call .d_generic_make_args_row
+    cmpq $6, %r10
+    ja .d_generic_diag_col4_full
+    cmpq $4, %r10
+    ja .d_generic_diag_col4_r6
+    cmpq $2, %r10
+    ja .d_generic_diag_col4_r4
+    cmpq $0, 32(%rsp)
+    jne .d_generic_diag_call_sub4_r2
+    call .d_edge4_r2_add
+    movq $2, %r10
+    jmp .d_generic_diag_after_row4
+.d_generic_diag_call_sub4_r2:
+    call .d_edge4_r2_sub
+    movq $2, %r10
+    jmp .d_generic_diag_after_row4
+.d_generic_diag_col4_r4:
+    cmpq $0, 32(%rsp)
+    jne .d_generic_diag_call_sub4_r4
+    call .d_edge4_r4_add
+    movq $4, %r10
+    jmp .d_generic_diag_after_row4
+.d_generic_diag_call_sub4_r4:
+    call .d_edge4_r4_sub
+    movq $4, %r10
+    jmp .d_generic_diag_after_row4
+.d_generic_diag_col4_r6:
+    cmpq $0, 32(%rsp)
+    jne .d_generic_diag_call_sub4_r6
+    call .d_edge4_r6_add
+    movq $6, %r10
+    jmp .d_generic_diag_after_row4
+.d_generic_diag_call_sub4_r6:
+    call .d_edge4_r6_sub
+    movq $6, %r10
+    jmp .d_generic_diag_after_row4
+.d_generic_diag_col4_full:
+    cmpq $0, 32(%rsp)
+    jne .d_generic_diag_call_sub4_full
+    call d_syrk_subtile_add_8x4_th8
+    movq $8, %r10
+    jmp .d_generic_diag_after_row4
+.d_generic_diag_call_sub4_full:
+    call d_syrk_subtile_sub_8x4_th8
+    movq $8, %r10
+.d_generic_diag_after_row4:
+    addq %r10, 48(%rsp)
+    jmp .d_generic_diag_col4_row
+.d_generic_diag_after_col4:
+    addq $4, 40(%rsp)
+    jmp .d_generic_diag_col
+
+.d_generic_diag_one_col:
+    movq 40(%rsp), %rax
+    movq %rax, 48(%rsp)
+.d_generic_diag_col1_row:
+    movq 48(%rsp), %r11
+    call .d_generic_row_count
+    cmpq %rax, %r11
+    jae .d_generic_diag_after_col1
+    subq %r11, %rax
+    movq %rax, %r10
+    call .d_generic_make_args_row
+    cmpq $6, %r10
+    ja .d_generic_diag_col1_full
+    cmpq $4, %r10
+    ja .d_generic_diag_col1_r6
+    cmpq $2, %r10
+    ja .d_generic_diag_col1_r4
+    cmpq $0, 32(%rsp)
+    jne .d_generic_diag_call_sub1_r2
+    call .d_edge1_r2_add
+    movq $2, %r10
+    jmp .d_generic_diag_after_row1
+.d_generic_diag_call_sub1_r2:
+    call .d_edge1_r2_sub
+    movq $2, %r10
+    jmp .d_generic_diag_after_row1
+.d_generic_diag_col1_r4:
+    cmpq $0, 32(%rsp)
+    jne .d_generic_diag_call_sub1_r4
+    call .d_edge1_r4_add
+    movq $4, %r10
+    jmp .d_generic_diag_after_row1
+.d_generic_diag_call_sub1_r4:
+    call .d_edge1_r4_sub
+    movq $4, %r10
+    jmp .d_generic_diag_after_row1
+.d_generic_diag_col1_r6:
+    cmpq $0, 32(%rsp)
+    jne .d_generic_diag_call_sub1_r6
+    call .d_edge1_r6_add
+    movq $6, %r10
+    jmp .d_generic_diag_after_row1
+.d_generic_diag_call_sub1_r6:
+    call .d_edge1_r6_sub
+    movq $6, %r10
+    jmp .d_generic_diag_after_row1
+.d_generic_diag_col1_full:
+    cmpq $0, 32(%rsp)
+    jne .d_generic_diag_call_sub1_full
+    call .d_edge1_add
+    movq $8, %r10
+    jmp .d_generic_diag_after_row1
+.d_generic_diag_call_sub1_full:
+    call .d_edge1_sub
+    movq $8, %r10
+.d_generic_diag_after_row1:
+    addq %r10, 48(%rsp)
+    jmp .d_generic_diag_col1_row
+.d_generic_diag_after_col1:
+    incq 40(%rsp)
+    jmp .d_generic_diag_col
 
 .d_generic_after_block:
     movq (%rsp), %r9
@@ -2695,6 +4007,44 @@ d_synrk_nt_8x4_th8:
     movq 40(%rsp), %r10
     leaq (%rcx, %r10, 8), %rcx
     movq 16(%rsp), %r8
+    ret
+
+.d_generic_make_args_row:
+    movq (%rsp), %rax
+    imulq %r15, %rax
+    movq 8(%rsp), %r10
+    shlq $9, %r10
+    addq %r10, %rax
+    movq 40(%rsp), %r10
+    shlq $6, %r10
+    addq %r10, %rax
+    movq 48(%rsp), %r10
+    leaq (%r12, %rax), %rdi
+    leaq (%r13, %rax), %rsi
+    leaq (%rdi, %r10, 8), %rdi
+    leaq (%rsi, %r10, 8), %rsi
+
+    movq (%rsp), %rdx
+    imulq %rbx, %rdx
+    addq %r14, %rdx
+    leaq (%rdx, %r10, 8), %rdx
+
+    movq 8(%rsp), %rcx
+    imulq %rbx, %rcx
+    addq %r14, %rcx
+    movq 40(%rsp), %r10
+    leaq (%rcx, %r10, 8), %rcx
+    movq 16(%rsp), %r8
+    ret
+
+.d_generic_row_count:
+    movq 24(%rsp), %rax
+    movq (%rsp), %r10
+    shlq $3, %r10
+    subq %r10, %rax
+    movq $8, %r11
+    cmpq $8, %rax
+    cmovaq %r11, %rax
     ret
 
 .d_generic_offdiag_mirror:
