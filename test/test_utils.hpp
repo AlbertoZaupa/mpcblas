@@ -13,6 +13,12 @@ real_t myabs(real_t a) {
     return a > 0 ? a : -a;
 }
 
+template <typename real_t>
+real_t myrandom(u32 scale, real_t u) {
+    real_t r = (real_t) rand() / scale;
+    return r > u ? u : r;
+}
+
 template<typename real_t>
 void equal_within_tol(real_t* x, real_t* y, u32 n, u32 m, u32 TH, i32 &row, i32 &col) {
     for (u32 i=0; i<n; ++i)

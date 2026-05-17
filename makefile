@@ -111,7 +111,7 @@ trsm: test/trsm.cpp $(BUILD_DIR)/trsm.o $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/uti
 # Rule 9b: trsv (L' x = y benchmark)
 trsv: test/trsv.cpp $(BUILD_DIR)/asm_trsv.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/misc.o
 	@mkdir -p $(BUILD_DIR)
-	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
+	$(CXX) $(CXXFLAGS) -I test $^ -o $(BUILD_DIR)/$@.out
 
 # Rule 10: spdinv_UUt (U*U' benchmark)
 spdinv_UUt: test/spdinv_UUt.cpp $(BUILD_DIR)/spdinv.o $(BUILD_DIR)/asm_spdinv.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/trsm.o $(BUILD_DIR)/intrins_cholesky.o $(BUILD_DIR)/intrins_trsm.o $(BUILD_DIR)/misc.o $(BUILD_DIR)/asm_misc.o
@@ -121,7 +121,7 @@ spdinv_UUt: test/spdinv_UUt.cpp $(BUILD_DIR)/spdinv.o $(BUILD_DIR)/asm_spdinv.o 
 # Rule 11: spdinv (full matrix inverse benchmark)
 spdinv: test/spdinv.cpp $(BUILD_DIR)/spdinv.o $(BUILD_DIR)/asm_spdinv.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/trsm.o $(BUILD_DIR)/intrins_cholesky.o $(BUILD_DIR)/intrins_trsm.o $(BUILD_DIR)/misc.o $(BUILD_DIR)/asm_misc.o
 	@mkdir -p $(BUILD_DIR)
-	$(CXX) $(CXXFLAGS) $^ -o $(BUILD_DIR)/$@.out
+	$(CXX) $(CXXFLAGS) -I test $^ -o $(BUILD_DIR)/$@.out
 
 # Rule 12: transpose benchmark
 transpose: test/transpose.cpp $(BUILD_DIR)/asm_misc.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/misc.o

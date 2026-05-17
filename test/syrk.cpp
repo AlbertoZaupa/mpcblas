@@ -9,12 +9,6 @@
 
 using namespace std;
 
-template <typename real_t>
-real_t myrandom(u32 scale, real_t u) {
-    real_t r = (real_t) rand() / scale;
-    return r > u ? u : r;
-}
-
 const char* kernel_names[] = {
     "s_synrk_nt_16x4_th16",
     "s_syrk_nt_16x4_th16",

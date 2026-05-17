@@ -481,10 +481,11 @@ s_spdinv_UUt_kernel_th16:
     pushq %rbp
 
     # Stack: same layout as nosym + extra for transpose
-    subq $80, %rsp
+    subq $96, %rsp
 
     movq %rdi, 0(%rsp)
     movq %rsi, 8(%rsp)
+    movq %rdx, 80(%rsp)       # n
     movq %rdx, %rax
     shl $6, %rax
     movq %rax, 16(%rsp)       # tile_stride
@@ -645,7 +646,168 @@ s_spdinv_UUt_kernel_th16:
     jmp .sym_loop_bi
 
 .sym_done:
-    addq $80, %rsp
+    movq 80(%rsp), %r8        # n
+    movq %r8, %r9
+    andq $15, %r9             # rem = n % 16
+    testq %r9, %r9
+    jz .sym_restore
+    movq 24(%rsp), %r10
+    shlq $4, %r10             # n_full = floor(n/16) * 16
+    testq %r10, %r10
+    jz .s_edge_tail_rows
+
+    # Add tail-column contributions to full rows/columns:
+    # dst[i,j] += sum_{k=n_full}^{n-1} U[i,k] * U[j,k], mirrored.
+    xorq %r11, %r11           # i
+.s_edge_full_i:
+    cmpq %r10, %r11
+    jge .s_edge_tail_rows
+    xorq %r12, %r12           # j
+.s_edge_full_j:
+    cmpq %r11, %r12
+    jg .s_edge_full_i_next
+
+    movq %r11, %rax
+    shrq $4, %rax
+    imulq 16(%rsp), %rax
+    movq 0(%rsp), %r13
+    addq %rax, %r13
+    movq %r12, %rbx
+    shlq $6, %rbx
+    addq %rbx, %r13
+    movq %r11, %rbp
+    andq $15, %rbp
+    leaq (%r13,%rbp,4), %r13  # dst(i,j)
+    vmovss (%r13), %xmm0
+
+    movq %r11, %rax
+    shrq $4, %rax
+    imulq 16(%rsp), %rax
+    movq 8(%rsp), %r14
+    addq %rax, %r14
+    movq %r10, %rcx
+    shlq $6, %rcx
+    addq %rcx, %r14
+    leaq (%r14,%rbp,4), %r14  # U(i,n_full)
+
+    movq %r12, %rax
+    shrq $4, %rax
+    imulq 16(%rsp), %rax
+    movq 8(%rsp), %r15
+    addq %rax, %r15
+    addq %rcx, %r15
+    movq %r12, %rbx
+    andq $15, %rbx
+    leaq (%r15,%rbx,4), %r15  # U(j,n_full)
+
+    movq %r9, %rdx
+.s_edge_full_k:
+    vmovss (%r14), %xmm1
+    vmovss (%r15), %xmm2
+    vfmadd231ss %xmm1, %xmm2, %xmm0
+    addq $64, %r14
+    addq $64, %r15
+    decq %rdx
+    jnz .s_edge_full_k
+
+    vmovss %xmm0, (%r13)
+    cmpq %r12, %r11
+    je .s_edge_full_no_mirror
+    movq %r12, %rax
+    shrq $4, %rax
+    imulq 16(%rsp), %rax
+    movq 0(%rsp), %r14
+    addq %rax, %r14
+    movq %r11, %rcx
+    shlq $6, %rcx
+    addq %rcx, %r14
+    leaq (%r14,%rbx,4), %r14  # dst(j,i)
+    vmovss %xmm0, (%r14)
+.s_edge_full_no_mirror:
+    incq %r12
+    jmp .s_edge_full_j
+
+.s_edge_full_i_next:
+    incq %r11
+    jmp .s_edge_full_i
+
+    # Compute the final partial row tile and mirror it into tail columns.
+.s_edge_tail_rows:
+    movq %r10, %r11           # i = n_full
+.s_edge_tail_i:
+    cmpq %r8, %r11
+    jge .sym_restore
+    xorq %r12, %r12           # j
+.s_edge_tail_j:
+    cmpq %r11, %r12
+    jg .s_edge_tail_i_next
+
+    vxorps %xmm0, %xmm0, %xmm0
+    movq %r11, %rax
+    shrq $4, %rax
+    imulq 16(%rsp), %rax
+    movq 8(%rsp), %r14
+    addq %rax, %r14
+    movq %r11, %rcx
+    shlq $6, %rcx
+    addq %rcx, %r14
+    movq %r11, %rbp
+    andq $15, %rbp
+    leaq (%r14,%rbp,4), %r14  # U(i,i)
+
+    movq %r12, %rax
+    shrq $4, %rax
+    imulq 16(%rsp), %rax
+    movq 8(%rsp), %r15
+    addq %rax, %r15
+    addq %rcx, %r15
+    movq %r12, %rbx
+    andq $15, %rbx
+    leaq (%r15,%rbx,4), %r15  # U(j,i)
+
+    movq %r8, %rdx
+    subq %r11, %rdx
+.s_edge_tail_k:
+    vmovss (%r14), %xmm1
+    vmovss (%r15), %xmm2
+    vfmadd231ss %xmm1, %xmm2, %xmm0
+    addq $64, %r14
+    addq $64, %r15
+    decq %rdx
+    jnz .s_edge_tail_k
+
+    movq %r11, %rax
+    shrq $4, %rax
+    imulq 16(%rsp), %rax
+    movq 0(%rsp), %r13
+    addq %rax, %r13
+    movq %r12, %rcx
+    shlq $6, %rcx
+    addq %rcx, %r13
+    leaq (%r13,%rbp,4), %r13  # dst(i,j)
+    vmovss %xmm0, (%r13)
+    cmpq %r12, %r11
+    je .s_edge_tail_no_mirror
+    movq %r12, %rax
+    shrq $4, %rax
+    imulq 16(%rsp), %rax
+    movq 0(%rsp), %r14
+    addq %rax, %r14
+    movq %r11, %rcx
+    shlq $6, %rcx
+    addq %rcx, %r14
+    leaq (%r14,%rbx,4), %r14  # dst(j,i)
+    vmovss %xmm0, (%r14)
+.s_edge_tail_no_mirror:
+    incq %r12
+    jmp .s_edge_tail_j
+
+.s_edge_tail_i_next:
+    incq %r11
+    jmp .s_edge_tail_i
+
+.sym_restore:
+    addq $96, %rsp
     popq %rbp
     popq %rbx
     popq %r15
@@ -866,10 +1028,11 @@ d_spdinv_UUt_kernel_th8:
     # [rsp+56] = B_base
     # [rsp+64] = num_k_blocks
     # [rsp+72] = dst_block_ptr
-    subq $80, %rsp
+    subq $96, %rsp
 
     movq %rdi, 0(%rsp)
     movq %rsi, 8(%rsp)
+    movq %rdx, 80(%rsp)
     movq %rdx, %rax
     shlq $6, %rax
     movq %rax, 16(%rsp)
@@ -1019,7 +1182,167 @@ d_spdinv_UUt_kernel_th8:
     jmp .d_spdinv_loop_bi
 
 .d_spdinv_done:
-    addq $80, %rsp
+    movq 80(%rsp), %r8        # n
+    movq %r8, %r9
+    andq $7, %r9              # rem = n % 8
+    testq %r9, %r9
+    jz .d_spdinv_restore
+    movq 24(%rsp), %r10
+    shlq $3, %r10             # n_full = floor(n/8) * 8
+    testq %r10, %r10
+    jz .d_edge_tail_rows
+
+    # Add tail-column contributions to full rows/columns.
+    xorq %r11, %r11           # i
+.d_edge_full_i:
+    cmpq %r10, %r11
+    jge .d_edge_tail_rows
+    xorq %r12, %r12           # j
+.d_edge_full_j:
+    cmpq %r11, %r12
+    jg .d_edge_full_i_next
+
+    movq %r11, %rax
+    shrq $3, %rax
+    imulq 16(%rsp), %rax
+    movq 0(%rsp), %r13
+    addq %rax, %r13
+    movq %r12, %rbx
+    shlq $6, %rbx
+    addq %rbx, %r13
+    movq %r11, %rbp
+    andq $7, %rbp
+    leaq (%r13,%rbp,8), %r13  # dst(i,j)
+    vmovsd (%r13), %xmm0
+
+    movq %r11, %rax
+    shrq $3, %rax
+    imulq 16(%rsp), %rax
+    movq 8(%rsp), %r14
+    addq %rax, %r14
+    movq %r10, %rcx
+    shlq $6, %rcx
+    addq %rcx, %r14
+    leaq (%r14,%rbp,8), %r14  # U(i,n_full)
+
+    movq %r12, %rax
+    shrq $3, %rax
+    imulq 16(%rsp), %rax
+    movq 8(%rsp), %r15
+    addq %rax, %r15
+    addq %rcx, %r15
+    movq %r12, %rbx
+    andq $7, %rbx
+    leaq (%r15,%rbx,8), %r15  # U(j,n_full)
+
+    movq %r9, %rdx
+.d_edge_full_k:
+    vmovsd (%r14), %xmm1
+    vmovsd (%r15), %xmm2
+    vfmadd231sd %xmm1, %xmm2, %xmm0
+    addq $64, %r14
+    addq $64, %r15
+    decq %rdx
+    jnz .d_edge_full_k
+
+    vmovsd %xmm0, (%r13)
+    cmpq %r12, %r11
+    je .d_edge_full_no_mirror
+    movq %r12, %rax
+    shrq $3, %rax
+    imulq 16(%rsp), %rax
+    movq 0(%rsp), %r14
+    addq %rax, %r14
+    movq %r11, %rcx
+    shlq $6, %rcx
+    addq %rcx, %r14
+    leaq (%r14,%rbx,8), %r14  # dst(j,i)
+    vmovsd %xmm0, (%r14)
+.d_edge_full_no_mirror:
+    incq %r12
+    jmp .d_edge_full_j
+
+.d_edge_full_i_next:
+    incq %r11
+    jmp .d_edge_full_i
+
+    # Compute the final partial row tile and mirror it into tail columns.
+.d_edge_tail_rows:
+    movq %r10, %r11           # i = n_full
+.d_edge_tail_i:
+    cmpq %r8, %r11
+    jge .d_spdinv_restore
+    xorq %r12, %r12           # j
+.d_edge_tail_j:
+    cmpq %r11, %r12
+    jg .d_edge_tail_i_next
+
+    vxorpd %xmm0, %xmm0, %xmm0
+    movq %r11, %rax
+    shrq $3, %rax
+    imulq 16(%rsp), %rax
+    movq 8(%rsp), %r14
+    addq %rax, %r14
+    movq %r11, %rcx
+    shlq $6, %rcx
+    addq %rcx, %r14
+    movq %r11, %rbp
+    andq $7, %rbp
+    leaq (%r14,%rbp,8), %r14  # U(i,i)
+
+    movq %r12, %rax
+    shrq $3, %rax
+    imulq 16(%rsp), %rax
+    movq 8(%rsp), %r15
+    addq %rax, %r15
+    addq %rcx, %r15
+    movq %r12, %rbx
+    andq $7, %rbx
+    leaq (%r15,%rbx,8), %r15  # U(j,i)
+
+    movq %r8, %rdx
+    subq %r11, %rdx
+.d_edge_tail_k:
+    vmovsd (%r14), %xmm1
+    vmovsd (%r15), %xmm2
+    vfmadd231sd %xmm1, %xmm2, %xmm0
+    addq $64, %r14
+    addq $64, %r15
+    decq %rdx
+    jnz .d_edge_tail_k
+
+    movq %r11, %rax
+    shrq $3, %rax
+    imulq 16(%rsp), %rax
+    movq 0(%rsp), %r13
+    addq %rax, %r13
+    movq %r12, %rcx
+    shlq $6, %rcx
+    addq %rcx, %r13
+    leaq (%r13,%rbp,8), %r13  # dst(i,j)
+    vmovsd %xmm0, (%r13)
+    cmpq %r12, %r11
+    je .d_edge_tail_no_mirror
+    movq %r12, %rax
+    shrq $3, %rax
+    imulq 16(%rsp), %rax
+    movq 0(%rsp), %r14
+    addq %rax, %r14
+    movq %r11, %rcx
+    shlq $6, %rcx
+    addq %rcx, %r14
+    leaq (%r14,%rbx,8), %r14  # dst(j,i)
+    vmovsd %xmm0, (%r14)
+.d_edge_tail_no_mirror:
+    incq %r12
+    jmp .d_edge_tail_j
+
+.d_edge_tail_i_next:
+    incq %r11
+    jmp .d_edge_tail_i
+
+.d_spdinv_restore:
+    addq $96, %rsp
     popq %rbp
     popq %rbx
     popq %r15
