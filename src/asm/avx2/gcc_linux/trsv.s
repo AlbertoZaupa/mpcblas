@@ -1,7 +1,7 @@
 .section .text
 
 # ============================================================================
-# s_trsv_lower_t_th16(y, x, L, n)
+# s_trsv_lt_th16(y, x, L, n)
 # Solves L^T x = y for TH=16.
 #
 # Inputs:
@@ -10,8 +10,8 @@
 #   rdx = L (lower triangular matrix, tiled format with TH=16)
 #   rcx = n (multiple of 16)
 # ============================================================================
-    .global s_trsv_lower_t_th16
-    .type s_trsv_lower_t_th16, @function
+    .global s_trsv_lt_th16
+    .type s_trsv_lt_th16, @function
 
     .macro TRSV16_DIAG_STEP_16 k
         vmovss ((\k)*4)(%rdx), %xmm0
@@ -546,7 +546,7 @@
         vmovups %ymm0, \xmem
     .endm
 
-s_trsv_lower_t_th16:
+s_trsv_lt_th16:
     pushq %rbx
     pushq %rbp
     pushq %r12
@@ -646,15 +646,15 @@ s_trsv_lower_t_th16:
     popq %rbp
     popq %rbx
     ret
-    .size s_trsv_lower_t_th16, .-s_trsv_lower_t_th16
+    .size s_trsv_lt_th16, .-s_trsv_lt_th16
 
 # ============================================================================
-# s_trsv_lower_n_th16(y, x, L, n)
+# s_trsv_ln_th16(y, x, L, n)
 # Solves L x = y for TH=16.
 # ============================================================================
-    .global s_trsv_lower_n_th16
-    .type s_trsv_lower_n_th16, @function
-s_trsv_lower_n_th16:
+    .global s_trsv_ln_th16
+    .type s_trsv_ln_th16, @function
+s_trsv_ln_th16:
     pushq %rbx
     pushq %rbp
     pushq %r12
@@ -785,7 +785,7 @@ s_trsv_lower_n_th16:
     popq %rbp
     popq %rbx
     ret
-    .size s_trsv_lower_n_th16, .-s_trsv_lower_n_th16
+    .size s_trsv_ln_th16, .-s_trsv_ln_th16
 
 # ============================================================================
 # kernel_strsv_lt_inv_8_noedge(k, A, sda, z)
@@ -995,12 +995,12 @@ kernel_strsv_lt_inv_8_noedge:
     .size kernel_strsv_lt_inv_8_noedge, .-kernel_strsv_lt_inv_8_noedge
 
 # ============================================================================
-# s_trsv_lower_t_th8(y, x, L, n)
+# s_trsv_lt_th8(y, x, L, n)
 # BLASFEO-like TH8 path; inverse diagonal is read from L diagonal entries.
 # ============================================================================
-    .global s_trsv_lower_t_th8
-    .type s_trsv_lower_t_th8, @function
-s_trsv_lower_t_th8:
+    .global s_trsv_lt_th8
+    .type s_trsv_lt_th8, @function
+s_trsv_lt_th8:
     pushq %rbp
     pushq %rbx
     pushq %r12
@@ -1069,15 +1069,15 @@ s_trsv_lower_t_th8:
     popq %rbx
     popq %rbp
     ret
-    .size s_trsv_lower_t_th8, .-s_trsv_lower_t_th8
+    .size s_trsv_lt_th8, .-s_trsv_lt_th8
 
 # ============================================================================
-# s_trsv_lower_n_th8(y, x, L, n)
+# s_trsv_ln_th8(y, x, L, n)
 # Solves L x = y for TH=8.
 # ============================================================================
-    .global s_trsv_lower_n_th8
-    .type s_trsv_lower_n_th8, @function
-s_trsv_lower_n_th8:
+    .global s_trsv_ln_th8
+    .type s_trsv_ln_th8, @function
+s_trsv_ln_th8:
     pushq %rbx
     pushq %rbp
     pushq %r12
@@ -1171,10 +1171,10 @@ s_trsv_lower_n_th8:
     popq %rbp
     popq %rbx
     ret
-    .size s_trsv_lower_n_th8, .-s_trsv_lower_n_th8
+    .size s_trsv_ln_th8, .-s_trsv_ln_th8
 
 # ============================================================================
-# d_trsv_lower_n_th8(y, x, L, n)
+# d_trsv_ln_th8(y, x, L, n)
 # Solves L x = y for TH=8.
 # ============================================================================
     .macro DTRSV8N_DIAG_STEP k
@@ -1191,9 +1191,9 @@ s_trsv_lower_n_th8:
         vmovsd %xmm0, ((\k)*8)(%rdx)
     .endm
 
-    .global d_trsv_lower_n_th8
-    .type d_trsv_lower_n_th8, @function
-d_trsv_lower_n_th8:
+    .global d_trsv_ln_th8
+    .type d_trsv_ln_th8, @function
+d_trsv_ln_th8:
     pushq %rbx
     pushq %rbp
     pushq %r12
@@ -1295,10 +1295,10 @@ d_trsv_lower_n_th8:
     popq %rbp
     popq %rbx
     ret
-    .size d_trsv_lower_n_th8, .-d_trsv_lower_n_th8
+    .size d_trsv_ln_th8, .-d_trsv_ln_th8
 
 # ============================================================================
-# d_trsv_lower_t_th8(y, x, L, n)
+# d_trsv_lt_th8(y, x, L, n)
 # Solves L^T x = y for TH=8.
 # ============================================================================
     .macro DTRSV8T_DIAG_STEP k
@@ -1458,9 +1458,9 @@ kernel_dtrsv_lt_inv_8_noedge:
     ret
     .size kernel_dtrsv_lt_inv_8_noedge, .-kernel_dtrsv_lt_inv_8_noedge
 
-    .global d_trsv_lower_t_th8
-    .type d_trsv_lower_t_th8, @function
-d_trsv_lower_t_th8:
+    .global d_trsv_lt_th8
+    .type d_trsv_lt_th8, @function
+d_trsv_lt_th8:
     pushq %rbp
     pushq %rbx
     pushq %r12
@@ -1529,6 +1529,6 @@ d_trsv_lower_t_th8:
     popq %rbx
     popq %rbp
     ret
-    .size d_trsv_lower_t_th8, .-d_trsv_lower_t_th8
+    .size d_trsv_lt_th8, .-d_trsv_lt_th8
 
 .section .note.GNU-stack,"",@progbits

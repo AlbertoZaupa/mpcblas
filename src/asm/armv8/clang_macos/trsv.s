@@ -1,10 +1,10 @@
 .text
-    .globl _s_trsv_lower_n_th16
-    .globl _s_trsv_lower_t_th16
-    .globl _s_trsv_lower_n_th8
-    .globl _s_trsv_lower_t_th8
-    .globl _d_trsv_lower_n_th8
-    .globl _d_trsv_lower_t_th8
+    .globl _s_trsv_ln_th16
+    .globl _s_trsv_lt_th16
+    .globl _s_trsv_ln_th8
+    .globl _s_trsv_lt_th8
+    .globl _d_trsv_ln_th8
+    .globl _d_trsv_lt_th8
     .p2align 2
 
 // -----------------------------------------------------------------------------
@@ -489,9 +489,9 @@
 .endm
 
 // -----------------------------------------------------------------------------
-// _s_trsv_lower_n_th16(y, x, L, n)
+// _s_trsv_ln_th16(y, x, L, n)
 // -----------------------------------------------------------------------------
-_s_trsv_lower_n_th16:
+_s_trsv_ln_th16:
     cbz x3, L_trsvn16_done
 
     lsr x4, x3, #4              // ntiles = n / 16
@@ -609,9 +609,9 @@ L_trsvn16_done:
     ret
 
 // -----------------------------------------------------------------------------
-// _s_trsv_lower_t_th16(y, x, L, n)
+// _s_trsv_lt_th16(y, x, L, n)
 // -----------------------------------------------------------------------------
-_s_trsv_lower_t_th16:
+_s_trsv_lt_th16:
     cbz x3, L_trsvt16_done
 
     lsr x4, x3, #4              // ntiles = n / 16
@@ -683,9 +683,9 @@ L_trsvt16_done:
     ret
 
 // -----------------------------------------------------------------------------
-// _s_trsv_lower_n_th8(y, x, L, n)
+// _s_trsv_ln_th8(y, x, L, n)
 // -----------------------------------------------------------------------------
-_s_trsv_lower_n_th8:
+_s_trsv_ln_th8:
     cbz x3, L_trsvn8_done
 
     lsr x4, x3, #3              // ntiles = n / 8
@@ -777,9 +777,9 @@ L_trsvn8_done:
     ret
 
 // -----------------------------------------------------------------------------
-// _s_trsv_lower_t_th8(y, x, L, n)
+// _s_trsv_lt_th8(y, x, L, n)
 // -----------------------------------------------------------------------------
-_s_trsv_lower_t_th8:
+_s_trsv_lt_th8:
     cbz x3, L_trsvt8_done
 
     lsr x4, x3, #3              // ntiles = n / 8
@@ -838,9 +838,9 @@ L_trsvt8_done:
 
 
 // -----------------------------------------------------------------------------
-// _d_trsv_lower_n_th8(y, x, L, n)
+// _d_trsv_ln_th8(y, x, L, n)
 // -----------------------------------------------------------------------------
-_d_trsv_lower_n_th8:
+_d_trsv_ln_th8:
     cbz x3, L_dtrsvn8_done
 
     lsr x4, x3, #3              // ntiles = n / 8
@@ -1037,9 +1037,9 @@ L_dtrsvn8_done:
 
 
 // -----------------------------------------------------------------------------
-// _d_trsv_lower_t_th8(y, x, L, n)
+// _d_trsv_lt_th8(y, x, L, n)
 // -----------------------------------------------------------------------------
-_d_trsv_lower_t_th8:
+_d_trsv_lt_th8:
     cbz x3, L_dtrsvt8_done
 
     lsr x4, x3, #3              // ntiles = n / 8

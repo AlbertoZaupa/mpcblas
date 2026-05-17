@@ -197,46 +197,30 @@ void trsm_rlt_ref(real_t* B, real_t* X, real_t* L, u64 n, u64 m, u64 th) {
 }
 
 // Solves L^T x = y, where L is lower triangular and stored in tiled format
-// with tile height th. For transpose handling we interpret memory as an
-// horizontal stacking of vertical tiles of L^T, each tile being n x th in
-// row-major order.
+// with tile height th.
 // Diagonal elements are assumed to store their inverse.
 // This routine updates y in place during the blocked back-substitution.
 template<typename real_t>
 void trsv_lt_ref(real_t* y, real_t* x, real_t* L, u64 n, u64 th) {
-    if (n == 0 || th == 0) return;
+    for (i32 i=n-1; i>=0; --i) {
+        // solve
+        x[i] = y[i] * L[to_tiled_idx(th, n, i, i)];
+        
+        // update right-hand side
+        for (i32 j=i-1; j>=0; --j) 
+            y[j] -= L[to_tiled_idx(th, n, i, j)] * x[i];
+    }
+}
 
-    u64 ntiles = n / th;
+template<typename real_t>
+void trsv_ln_ref(real_t* y, real_t* x, real_t* L, u64 n, u64 th) {
+    for (u32 i=0; i<n; ++i) {
+        // solve (L stores inverse of diag)
+        x[i] = y[i] * L[to_tiled_idx(th, n, i, i)];
 
-    for (u64 b = ntiles; b-- > 0;) {
-        u64 start = b * th;
-
-        // One vertical tile-strip of L^T: dimensions n x th, row-major.
-        real_t* strip = L + b * (n * th);
-        real_t* x_local = x + start;
-
-        // Solve the diagonal th x th block (upper-triangular in L^T view).
-        for (i64 kk = (i64)th - 1; kk >= 0; --kk) {
-            u64 k = (u64)kk;
-            real_t acc = y[start + k];
-            real_t* row_k = strip + (start + k) * th;
-
-            for (u64 j = k + 1; j < th; ++j) {
-                acc -= row_k[j] * x_local[j];
-            }
-
-            x_local[k] = acc * row_k[k];
-        }
-
-        // Update previous rows: y_top -= U_top * x_local
-        for (u64 r = 0; r < start; ++r) {
-            real_t* row_r = strip + r * th;
-            real_t acc = y[r];
-            for (u64 j = 0; j < th; ++j) {
-                acc -= row_r[j] * x_local[j];
-            }
-            y[r] = acc;
-        }
+        // update right-hand side
+        for (u32 j=i+1; j<n; j++) 
+            y[j] -= x[i] * L[to_tiled_idx(th, n, j, i)];
     }
 }
 
