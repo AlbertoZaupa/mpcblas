@@ -202,16 +202,24 @@ L_s_add_done:
 // ============================================================================
 // _s_materialize_identity_th16
 // Write TH=16 tiled identity matrix.
-// x0 = f32* dst, x1 = u64 n (must be multiple of 16)
-// Block size = 16x16 = 1024 bytes
+// x0 = f32* dst, x1 = u64 n
+// Storage is ceil(n / 16) row tiles, each 16 x n elements.
 // ============================================================================
     .p2align 2
 _s_materialize_identity_th16:
-    // Zero register
+    cbz x1, L_s_id16_done
+
     movi v0.4s, #0
+    mov x8, x0
 
-    // Write first 16x16 identity block (1024 bytes of zeros + diagonal 1.0f)
-    // Zero out 1024 bytes = 64 q-regs worth, but we use 32 stp pairs
+    add x2, x1, #15
+    lsr x2, x2, #4            // x2 = ceil(n / 16)
+    mul x2, x2, x1            // x2 = number of 64-byte column chunks
+
+    .p2align 4
+    lsr x3, x2, #2            // 4 chunks = 256 bytes per main iteration
+    cbz x3, L_s_id16_zero_tail
+L_s_id16_zero_256:
     stp q0, q0, [x0]
     stp q0, q0, [x0, #32]
     stp q0, q0, [x0, #64]
@@ -220,184 +228,44 @@ _s_materialize_identity_th16:
     stp q0, q0, [x0, #160]
     stp q0, q0, [x0, #192]
     stp q0, q0, [x0, #224]
-    stp q0, q0, [x0, #256]
-    stp q0, q0, [x0, #288]
-    stp q0, q0, [x0, #320]
-    stp q0, q0, [x0, #352]
-    stp q0, q0, [x0, #384]
-    stp q0, q0, [x0, #416]
-    stp q0, q0, [x0, #448]
-    stp q0, q0, [x0, #480]
-    stp q0, q0, [x0, #512]
-    stp q0, q0, [x0, #544]
-    stp q0, q0, [x0, #576]
-    stp q0, q0, [x0, #608]
-    stp q0, q0, [x0, #640]
-    stp q0, q0, [x0, #672]
-    stp q0, q0, [x0, #704]
-    stp q0, q0, [x0, #736]
-    stp q0, q0, [x0, #768]
-    stp q0, q0, [x0, #800]
-    stp q0, q0, [x0, #832]
-    stp q0, q0, [x0, #864]
-    stp q0, q0, [x0, #896]
-    stp q0, q0, [x0, #928]
-    stp q0, q0, [x0, #960]
-    stp q0, q0, [x0, #992]
+    add x0, x0, #256
+    subs x3, x3, #1
+    b.ne L_s_id16_zero_256
 
-    // Store 1.0f on the diagonal
-    // Element (i,i) is at byte offset i*(TH*4 + 4) = i*68
+L_s_id16_zero_tail:
+    and x2, x2, #3
+    cbz x2, L_s_id16_diag
+L_s_id16_zero_64:
+    stp q0, q0, [x0]
+    stp q0, q0, [x0, #32]
+    add x0, x0, #64
+    subs x2, x2, #1
+    b.ne L_s_id16_zero_64
+
+L_s_id16_diag:
     mov w2, #0x3f800000       // IEEE-754 1.0f
-    str w2, [x0]              // (0,0)
-    str w2, [x0, #68]         // (1,1)
-    str w2, [x0, #136]        // (2,2)
-    str w2, [x0, #204]        // (3,3)
-    str w2, [x0, #272]        // (4,4)
-    str w2, [x0, #340]        // (5,5)
-    str w2, [x0, #408]        // (6,6)
-    str w2, [x0, #476]        // (7,7)
-    str w2, [x0, #544]        // (8,8)
-    str w2, [x0, #612]        // (9,9)
-    str w2, [x0, #680]        // (10,10)
-    str w2, [x0, #748]        // (11,11)
-    str w2, [x0, #816]        // (12,12)
-    str w2, [x0, #884]        // (13,13)
-    str w2, [x0, #952]        // (14,14)
-    str w2, [x0, #1020]       // (15,15)
+    mov x0, x8
+    mov x3, x1
+    mov x4, #0                // row index within the current tile
+    lsl x5, x1, #6
+    add x5, x5, #4            // stride from row 15 to row 16 on the diagonal
 
-    // Save reference pointer & advance dst
-    mov x8, x0                // x8 = pointer to reference identity block
-    add x0, x0, #1024         // advance past first block
+L_s_id16_diag_loop:
+    str w2, [x0]
+    subs x3, x3, #1
+    b.eq L_s_id16_done
+    cmp x4, #15
+    b.eq L_s_id16_diag_next_tile
+    add x0, x0, #68
+    add x4, x4, #1
+    b L_s_id16_diag_loop
 
-    // Compute loop bounds
-    lsr x9, x1, #4            // x9 = n/16 (blocks per tile row)
+L_s_id16_diag_next_tile:
+    add x0, x0, x5
+    mov x4, #0
+    b L_s_id16_diag_loop
 
-    sub x10, x9, #1           // x10 = n/16 - 1 (outer loop count)
-    cbz x10, L_done_th16      // if n == 16, done
-
-    .p2align 4
-L_outer_th16:
-    // Write n/16 zero blocks (inner loop)
-    mov x3, x9                // inner loop counter
-
-    .p2align 4
-L_s_zero_block_th16:
-    stp q0, q0, [x0]
-    stp q0, q0, [x0, #32]
-    stp q0, q0, [x0, #64]
-    stp q0, q0, [x0, #96]
-    stp q0, q0, [x0, #128]
-    stp q0, q0, [x0, #160]
-    stp q0, q0, [x0, #192]
-    stp q0, q0, [x0, #224]
-    stp q0, q0, [x0, #256]
-    stp q0, q0, [x0, #288]
-    stp q0, q0, [x0, #320]
-    stp q0, q0, [x0, #352]
-    stp q0, q0, [x0, #384]
-    stp q0, q0, [x0, #416]
-    stp q0, q0, [x0, #448]
-    stp q0, q0, [x0, #480]
-    stp q0, q0, [x0, #512]
-    stp q0, q0, [x0, #544]
-    stp q0, q0, [x0, #576]
-    stp q0, q0, [x0, #608]
-    stp q0, q0, [x0, #640]
-    stp q0, q0, [x0, #672]
-    stp q0, q0, [x0, #704]
-    stp q0, q0, [x0, #736]
-    stp q0, q0, [x0, #768]
-    stp q0, q0, [x0, #800]
-    stp q0, q0, [x0, #832]
-    stp q0, q0, [x0, #864]
-    stp q0, q0, [x0, #896]
-    stp q0, q0, [x0, #928]
-    stp q0, q0, [x0, #960]
-    stp q0, q0, [x0, #992]
-    add x0, x0, #1024
-    sub x3, x3, #1
-    cbnz x3, L_s_zero_block_th16
-
-    // Copy reference identity block (1024 bytes)
-    // Use 8 q-regs at a time, 4 rounds
-    // Round 1: bytes 0-255
-    ldp q1, q2, [x8]
-    ldp q3, q4, [x8, #32]
-    ldp q5, q6, [x8, #64]
-    ldp q7, q16, [x8, #96]
-    ldp q17, q18, [x8, #128]
-    ldp q19, q20, [x8, #160]
-    ldp q21, q22, [x8, #192]
-    ldp q23, q24, [x8, #224]
-    stp q1, q2, [x0]
-    stp q3, q4, [x0, #32]
-    stp q5, q6, [x0, #64]
-    stp q7, q16, [x0, #96]
-    stp q17, q18, [x0, #128]
-    stp q19, q20, [x0, #160]
-    stp q21, q22, [x0, #192]
-    stp q23, q24, [x0, #224]
-
-    // Round 2: bytes 256-511
-    ldp q1, q2, [x8, #256]
-    ldp q3, q4, [x8, #288]
-    ldp q5, q6, [x8, #320]
-    ldp q7, q16, [x8, #352]
-    ldp q17, q18, [x8, #384]
-    ldp q19, q20, [x8, #416]
-    ldp q21, q22, [x8, #448]
-    ldp q23, q24, [x8, #480]
-    stp q1, q2, [x0, #256]
-    stp q3, q4, [x0, #288]
-    stp q5, q6, [x0, #320]
-    stp q7, q16, [x0, #352]
-    stp q17, q18, [x0, #384]
-    stp q19, q20, [x0, #416]
-    stp q21, q22, [x0, #448]
-    stp q23, q24, [x0, #480]
-
-    // Round 3: bytes 512-767
-    ldp q1, q2, [x8, #512]
-    ldp q3, q4, [x8, #544]
-    ldp q5, q6, [x8, #576]
-    ldp q7, q16, [x8, #608]
-    ldp q17, q18, [x8, #640]
-    ldp q19, q20, [x8, #672]
-    ldp q21, q22, [x8, #704]
-    ldp q23, q24, [x8, #736]
-    stp q1, q2, [x0, #512]
-    stp q3, q4, [x0, #544]
-    stp q5, q6, [x0, #576]
-    stp q7, q16, [x0, #608]
-    stp q17, q18, [x0, #640]
-    stp q19, q20, [x0, #672]
-    stp q21, q22, [x0, #704]
-    stp q23, q24, [x0, #736]
-
-    // Round 4: bytes 768-1023
-    ldp q1, q2, [x8, #768]
-    ldp q3, q4, [x8, #800]
-    ldp q5, q6, [x8, #832]
-    ldp q7, q16, [x8, #864]
-    ldp q17, q18, [x8, #896]
-    ldp q19, q20, [x8, #928]
-    ldp q21, q22, [x8, #960]
-    ldp q23, q24, [x8, #992]
-    stp q1, q2, [x0, #768]
-    stp q3, q4, [x0, #800]
-    stp q5, q6, [x0, #832]
-    stp q7, q16, [x0, #864]
-    stp q17, q18, [x0, #896]
-    stp q19, q20, [x0, #928]
-    stp q21, q22, [x0, #960]
-    stp q23, q24, [x0, #992]
-
-    add x0, x0, #1024
-
-    sub x10, x10, #1
-    cbnz x10, L_outer_th16
-
-L_done_th16:
+L_s_id16_done:
     ret
 
 
@@ -1156,51 +1024,23 @@ L_d_scalar_mul_done:
 // ============================================================================
 // _d_materialize_identity_th8
 // Write TH=8 tiled identity matrix for fp64.
-// x0 = f64* dst, x1 = u64 n (multiple of 8)
-// Block size = 8x8 = 512 bytes
+// x0 = f64* dst, x1 = u64 n
+// Storage is ceil(n / 8) row tiles, each 8 x n elements.
 // ============================================================================
 _d_materialize_identity_th8:
+    cbz x1, L_d_id_done
+
     movi v0.2d, #0
-
-    // First 8x8 identity reference block.
-    stp q0, q0, [x0]
-    stp q0, q0, [x0, #32]
-    stp q0, q0, [x0, #64]
-    stp q0, q0, [x0, #96]
-    stp q0, q0, [x0, #128]
-    stp q0, q0, [x0, #160]
-    stp q0, q0, [x0, #192]
-    stp q0, q0, [x0, #224]
-    stp q0, q0, [x0, #256]
-    stp q0, q0, [x0, #288]
-    stp q0, q0, [x0, #320]
-    stp q0, q0, [x0, #352]
-    stp q0, q0, [x0, #384]
-    stp q0, q0, [x0, #416]
-    stp q0, q0, [x0, #448]
-    stp q0, q0, [x0, #480]
-
-    fmov d1, #1.0
-    str d1, [x0]
-    str d1, [x0, #72]
-    str d1, [x0, #144]
-    str d1, [x0, #216]
-    str d1, [x0, #288]
-    str d1, [x0, #360]
-    str d1, [x0, #432]
-    str d1, [x0, #504]
-
     mov x8, x0
-    add x0, x0, #512
 
-    lsr x9, x1, #3            // n/8 blocks per tile row
-    sub x10, x9, #1
-    cbz x10, L_d_id_done
+    add x2, x1, #7
+    lsr x2, x2, #3            // x2 = ceil(n / 8)
+    mul x2, x2, x1            // x2 = number of 64-byte column chunks
 
-L_d_id_outer:
-    mov x3, x9
-
-L_d_id_zero_blocks:
+    .p2align 4
+    lsr x3, x2, #2            // 4 chunks = 256 bytes per main iteration
+    cbz x3, L_d_id_zero_tail
+L_d_id_zero_256:
     stp q0, q0, [x0]
     stp q0, q0, [x0, #32]
     stp q0, q0, [x0, #64]
@@ -1209,55 +1049,42 @@ L_d_id_zero_blocks:
     stp q0, q0, [x0, #160]
     stp q0, q0, [x0, #192]
     stp q0, q0, [x0, #224]
-    stp q0, q0, [x0, #256]
-    stp q0, q0, [x0, #288]
-    stp q0, q0, [x0, #320]
-    stp q0, q0, [x0, #352]
-    stp q0, q0, [x0, #384]
-    stp q0, q0, [x0, #416]
-    stp q0, q0, [x0, #448]
-    stp q0, q0, [x0, #480]
-    add x0, x0, #512
+    add x0, x0, #256
     subs x3, x3, #1
-    b.ne L_d_id_zero_blocks
+    b.ne L_d_id_zero_256
 
-    // Copy reference identity block.
-    ldp q1, q2, [x8]
-    stp q1, q2, [x0]
-    ldp q1, q2, [x8, #32]
-    stp q1, q2, [x0, #32]
-    ldp q1, q2, [x8, #64]
-    stp q1, q2, [x0, #64]
-    ldp q1, q2, [x8, #96]
-    stp q1, q2, [x0, #96]
-    ldp q1, q2, [x8, #128]
-    stp q1, q2, [x0, #128]
-    ldp q1, q2, [x8, #160]
-    stp q1, q2, [x0, #160]
-    ldp q1, q2, [x8, #192]
-    stp q1, q2, [x0, #192]
-    ldp q1, q2, [x8, #224]
-    stp q1, q2, [x0, #224]
-    ldp q1, q2, [x8, #256]
-    stp q1, q2, [x0, #256]
-    ldp q1, q2, [x8, #288]
-    stp q1, q2, [x0, #288]
-    ldp q1, q2, [x8, #320]
-    stp q1, q2, [x0, #320]
-    ldp q1, q2, [x8, #352]
-    stp q1, q2, [x0, #352]
-    ldp q1, q2, [x8, #384]
-    stp q1, q2, [x0, #384]
-    ldp q1, q2, [x8, #416]
-    stp q1, q2, [x0, #416]
-    ldp q1, q2, [x8, #448]
-    stp q1, q2, [x0, #448]
-    ldp q1, q2, [x8, #480]
-    stp q1, q2, [x0, #480]
-    add x0, x0, #512
+L_d_id_zero_tail:
+    and x2, x2, #3
+    cbz x2, L_d_id_diag
+L_d_id_zero_64:
+    stp q0, q0, [x0]
+    stp q0, q0, [x0, #32]
+    add x0, x0, #64
+    subs x2, x2, #1
+    b.ne L_d_id_zero_64
 
-    subs x10, x10, #1
-    b.ne L_d_id_outer
+L_d_id_diag:
+    fmov d1, #1.0
+    mov x0, x8
+    mov x3, x1
+    mov x4, #0                // row index within the current tile
+    lsl x5, x1, #6
+    add x5, x5, #8            // stride from row 7 to row 8 on the diagonal
+
+L_d_id_diag_loop:
+    str d1, [x0]
+    subs x3, x3, #1
+    b.eq L_d_id_done
+    cmp x4, #7
+    b.eq L_d_id_diag_next_tile
+    add x0, x0, #72
+    add x4, x4, #1
+    b L_d_id_diag_loop
+
+L_d_id_diag_next_tile:
+    add x0, x0, x5
+    mov x4, #0
+    b L_d_id_diag_loop
 
 L_d_id_done:
     ret

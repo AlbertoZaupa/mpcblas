@@ -2,207 +2,109 @@
 #include <iostream>
 #include <cstring>
 #include <linalg.h>
-#include <utils.h>
+#include <parser.hpp>
+#include <test_utils.hpp>
+#include <mempool.h>
+#include <vector>
 
 using namespace std;
 
-using spdinv_f32_kernel = void (*)(f32*, f32*, u64);
-using spdinv_f64_kernel = void (*)(f64*, f64*, u64);
-
-struct KernelInfo {
-    const char* name;
-    spdinv_f32_kernel kernel_f32;
-    spdinv_f64_kernel kernel_f64;
-    u64 th;
-    bool is_f64;
+const char* kernel_names[] = {
+    "s_spdinv_th16",
+    "d_spdinv_th8",
+};
+const u32 n_kernels = sizeof(kernel_names) / sizeof(kernel_names[0]);
+void* kernels[] = {
+    (void*) s_spdinv_th16,
+    (void*) d_spdinv_th8,
 };
 
-static KernelInfo kernels[] = {
-    {"spdinv_th16 (f32)", s_spdinv_th16, nullptr, 16, false},
-#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
-    {"spdinv_th8 (f64)", nullptr, d_spdinv_th8, 8, true},
-#endif
-};
+bool is_f64_id(u32 id) {
+    return id == 1;
+}
 
-static const int NUM_KERNELS = sizeof(kernels) / sizeof(kernels[0]);
+u32 TH_id(u32 id) {
+    return id == 0 ? 16 : 8;
+}
 
 void printUsage(const char* progName) {
     cout << "Usage: " << progName << " [options]\n"
          << "Options:\n"
-          << "  --n <uint>      (log2 of) matrix dimension\n"
-          << "  --N <uint>      Direct matrix dimension (must be multiple of th)\n"
-         << "  --th <uint>     Legacy selector (16=f32, 8=f64 on arm64/AVX2)\n"
-         << "  --id <uint>     Kernel ID (0-" << (NUM_KERNELS - 1) << ")\n"
+         << "  --id <uint>     kernel id\n"
+         << "  --n <uint>      matrix dimension\n"
          << "  --nreps <uint>  (log2 of) repetitions for timing\n"
          << "  --check <0/1>   Enable correctness check (default: 1)\n"
-         << "  --help          Show this message\n"
-         << "\nKernel IDs:\n";
-    for (int i = 0; i < NUM_KERNELS; ++i) {
-        cout << "  " << i << ": " << kernels[i].name << "\n";
+         << "  --help          Show this message\n";
+}
+const std::string valid_opts[] = {
+    "--id", "--n", "--nreps", "--check", "--help",
+};
+const u32 n_valid_opts = sizeof(valid_opts) / sizeof(valid_opts[0]);
+
+template<typename real_t>
+void run_benchmark_and_test(u64 n, u32 nreps, u32 TH, bool check, void* kernel_ptr) {
+    using kernel_t = void (*)(real_t*, real_t*, u64);
+    kernel_t kernel = (kernel_t) kernel_ptr;
+    u32 P_numel = get_mat_numel(n, n, TH);
+    u32 nbytes = sizeof(real_t)*4*P_numel;
+    mempool pool;
+    mempool_init(&pool, nbytes + 4*64, 1);
+
+    real_t* P = (real_t*) mempool_alloc(&pool, P_numel*sizeof(real_t));
+    real_t* P_inv = (real_t*) mempool_alloc(&pool, P_numel*sizeof(real_t));
+    real_t* P_ref = (real_t*) mempool_alloc(&pool, P_numel*sizeof(real_t));
+    real_t* P_ref_inv = (real_t*) mempool_alloc(&pool, P_numel*sizeof(real_t));
+    build_spd_mat<real_t>(P, n, TH);
+    memcpy((void*)P_ref, (void*)P, P_numel*sizeof(real_t));
+
+    if (check) {
+        kernel(P_inv, P, n);
+        spdinv_ref<real_t>(P_ref_inv, P_ref, n, TH);
+        check_equal_within_tol<real_t>(P_inv, P_ref_inv, n, n, TH, "spdinv");
     }
+
+    auto start = std::chrono::high_resolution_clock::now();
+    for (u32 r=0; r<nreps; ++r) kernel(P_inv, P, n);
+    auto end = std::chrono::high_resolution_clock::now();
+    f64 spdinv_us = std::chrono::duration<f64, std::micro>(end - start).count() / nreps;
+
+    std::cout << "Spdinv average time: " << spdinv_us << " us\n";
+    mempool_free(&pool);
+    std::cout << "\n";
 }
 
 int main(int argc, char** argv) {
-    u64 n = 32;
-    u64 nreps = 1 << 20;
-    u64 th = 16;
-    i32 kernel_id = -1;
-    bool check_correctness = true;
+    enable_ftz_daz();
 
-    for (int i = 1; i < argc; ++i) {
-        string arg = argv[i];
-        if (arg == "--help") { printUsage(argv[0]); return 0; }
-        else if (arg == "--n" && i + 1 < argc) n = 1 << stoi(argv[++i]);
-        else if (arg == "--N" && i + 1 < argc) n = stoi(argv[++i]);
-        else if (arg == "--th" && i + 1 < argc) th = stoi(argv[++i]);
-        else if (arg == "--id" && i + 1 < argc) kernel_id = stoi(argv[++i]);
-        else if (arg == "--nreps" && i + 1 < argc) nreps = ((u64)1) << ((u64)stoi(argv[++i]));
-        else if (arg == "--check" && i + 1 < argc) check_correctness = stoi(argv[++i]) != 0;
-        else { cerr << "Unknown argument: " << arg << "\n"; printUsage(argv[0]); return 1; }
+    vector<u64> nvec = {32};
+    vector<u64> reps = {1 << 21};
+    bool check = true;
+    u32 id = 0;
+
+    test_parser::ParsedArgs args = test_parser::parse_and_validate(
+        argc, argv, printUsage, valid_opts, n_valid_opts,
+        {{"--n"}, {"--nreps"}}
+    );
+
+    id = args.u64_value("--id", id);
+    check = args.bool_value("--check", check);
+    nvec = args.u64_list("--n", nvec);
+    reps = args.u64_list("--nreps", reps, test_parser::ValueMode::log2);
+    check_valid_id(n_kernels, id, "spdinv");
+    u32 TH = TH_id(id);
+    bool is_f64 = is_f64_id(id);
+    void* kernel = kernels[id];
+    void (*runner)(u64, u32, u32, bool, void*) = is_f64 ?
+        run_benchmark_and_test<f64> :
+        run_benchmark_and_test<f32>;
+    
+    std::cout << "Running benchmark on " << kernel_names[id] << "\n";
+    for (u32 run=0; run<nvec.size(); ++run) {
+        u64 n = nvec[run];
+        u32 nreps = reps[run];
+        std::cout << "n = " << n << ", nreps = " << nreps << "\n";
+        runner(n, nreps, TH, check, kernel); 
     }
 
-    if (kernel_id < -1 || kernel_id >= NUM_KERNELS) {
-        cerr << "Error: invalid kernel id.\n";
-        return 1;
-    }
-
-    if (kernel_id < 0) {
-        if (th == 16) kernel_id = 0;
-#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
-        else if (th == 8) kernel_id = 1;
-#endif
-        else {
-            cerr << "Error: unsupported --th " << th << ".\n";
-            return 1;
-        }
-    }
-
-    KernelInfo& info = kernels[kernel_id];
-    if (n % info.th != 0) {
-        cerr << "Error: n must be a multiple of th (" << info.th << "), got " << n << "\n";
-        return 1;
-    }
-
-    cout << "=== spdinv Benchmark ===\n";
-    cout << "kernel = " << info.name << "\n";
-    cout << "n = " << n << ", th = " << info.th << ", nreps = " << nreps << "\n\n";
-
-    u64 nn = n * n;
-
-    if (!info.is_f64) {
-        mempool pool;
-        mempool_init(&pool, nn * 8 * sizeof(f32), 1);
-
-        f32* H      = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
-        f32* P      = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
-        f32* P_copy = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
-        f32* dst    = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
-        f32* ref    = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
-        f32* tmp    = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
-
-        for (u64 i = 0; i < nn; ++i) H[i] = (f32) rand() / RAND_MAX - 0.5f;
-
-        s_materialize_identity_th16(P, n);
-        s_fma_mm_nt_baseline(P, P, H, H, n, n, n, info.th);
-        memcpy(P_copy, P, nn * sizeof(f32));
-
-        if (check_correctness) {
-            cout << "Checking correctness ... ";
-
-            f32* P_ref = (f32*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f32));
-            memcpy(P_ref, P_copy, nn * sizeof(f32));
-            s_spdinv_reference(ref, P_ref, tmp, n, info.th);
-
-            memcpy(P, P_copy, nn * sizeof(f32));
-            info.kernel_f32(dst, P, n);
-
-            i32 mismatch_idx = equal_within_tol(ref, dst, nn);
-            if (mismatch_idx >= 0) {
-                cerr << "FAILED!\n";
-                u64 row, col;
-                linear_tiled_idx_to_row_major(info.th, n, (u64)mismatch_idx, &row, &col);
-                cerr << "  First mismatch at row=" << row << " col=" << col << "\n";
-                cerr << "  got " << dst[mismatch_idx] << " expected " << ref[mismatch_idx] << "\n";
-                mempool_free(&pool);
-                return 1;
-            }
-            cout << "OK!\n";
-        }
-
-        memcpy(P, P_copy, nn * sizeof(f32));
-        info.kernel_f32(dst, P, n);
-
-        auto start = chrono::high_resolution_clock::now();
-        for (u64 r = 0; r < nreps; ++r) info.kernel_f32(dst, P, n);
-        auto end = chrono::high_resolution_clock::now();
-
-        f64 total_ns = chrono::duration<f64, nano>(end - start).count();
-        f64 avg_time_ns = total_ns / nreps;
-        f64 ops = (f64) n * n * n;
-
-        cout << "Average time: " << avg_time_ns / 1e3 << " us\n";
-        cout << "Estimated GFLOPS / s: " << ops / avg_time_ns << "\n";
-        mempool_free(&pool);
-        return 0;
-    }
-
-#if defined(__aarch64__) || defined(__arm64__) || defined(__AVX2__)
-    mempool pool;
-    mempool_init(&pool, nn * 8 * sizeof(f64), 1);
-
-    f64* H      = (f64*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f64));
-    f64* P      = (f64*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f64));
-    f64* P_copy = (f64*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f64));
-    f64* dst    = (f64*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f64));
-    f64* ref    = (f64*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f64));
-    f64* tmp    = (f64*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f64));
-
-    for (u64 i = 0; i < nn; ++i) H[i] = (f64) rand() / RAND_MAX - 0.5;
-
-    d_materialize_identity_th8(P, n);
-    d_fma_mm_nt_baseline(P, P, H, H, n, n, n, info.th);
-    memcpy(P_copy, P, nn * sizeof(f64));
-
-    if (check_correctness) {
-        cout << "Checking correctness ... ";
-
-        f64* P_ref = (f64*) mempool_alloc_64B_aligned(&pool, nn * sizeof(f64));
-        memcpy(P_ref, P_copy, nn * sizeof(f64));
-        d_spdinv_reference(ref, P_ref, tmp, n, info.th);
-
-        memcpy(P, P_copy, nn * sizeof(f64));
-        info.kernel_f64(dst, P, n);
-
-        i32 mismatch_idx = equal_within_tol_d(ref, dst, nn);
-        if (mismatch_idx >= 0) {
-            cerr << "FAILED!\n";
-            u64 row, col;
-            linear_tiled_idx_to_row_major(info.th, n, (u64)mismatch_idx, &row, &col);
-            cerr << "  First mismatch at row=" << row << " col=" << col << "\n";
-            cerr << "  got " << dst[mismatch_idx] << " expected " << ref[mismatch_idx] << "\n";
-            mempool_free(&pool);
-            return 1;
-        }
-        cout << "OK!\n";
-    }
-
-    memcpy(P, P_copy, nn * sizeof(f64));
-    info.kernel_f64(dst, P, n);
-
-    auto start = chrono::high_resolution_clock::now();
-    for (u64 r = 0; r < nreps; ++r) info.kernel_f64(dst, P, n);
-    auto end = chrono::high_resolution_clock::now();
-
-    f64 total_ns = chrono::duration<f64, nano>(end - start).count();
-    f64 avg_time_ns = total_ns / nreps;
-    f64 ops = (f64) n * n * n;
-
-    cout << "Average time: " << avg_time_ns / 1e3 << " us\n";
-    cout << "Estimated GFLOPS / s: " << ops / avg_time_ns << "\n";
-    mempool_free(&pool);
     return 0;
-#else
-    cerr << "Error: selected kernel requires arm64 or AVX2 build support.\n";
-    return 1;
-#endif
 }

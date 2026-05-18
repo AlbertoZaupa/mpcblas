@@ -126,85 +126,25 @@ s_materialize_identity_th8:
     .type s_materialize_identity_th16, @function
 s_materialize_identity_th16:
     # rdi = f32* dst
-    # rsi = u64 n  (must be multiple of 16)
+    # rsi = u64 n
 
-    # ----- Zero register --------------------------------------------------
+    testq %rsi, %rsi
+    je .Ldone_th16
+
     vxorps %ymm0, %ymm0, %ymm0
+    movq %rdi, %r8                  # r8 = dst base
 
-    # ----- Write first 16x16 identity block (1024 bytes) ------------------
-    # Zero out 16 columns (16 x 64 bytes = 1024 bytes = 32 ymm stores)
-    vmovups %ymm0,    0(%rdi)
-    vmovups %ymm0,   32(%rdi)
-    vmovups %ymm0,   64(%rdi)
-    vmovups %ymm0,   96(%rdi)
-    vmovups %ymm0,  128(%rdi)
-    vmovups %ymm0,  160(%rdi)
-    vmovups %ymm0,  192(%rdi)
-    vmovups %ymm0,  224(%rdi)
-    vmovups %ymm0,  256(%rdi)
-    vmovups %ymm0,  288(%rdi)
-    vmovups %ymm0,  320(%rdi)
-    vmovups %ymm0,  352(%rdi)
-    vmovups %ymm0,  384(%rdi)
-    vmovups %ymm0,  416(%rdi)
-    vmovups %ymm0,  448(%rdi)
-    vmovups %ymm0,  480(%rdi)
-    vmovups %ymm0,  512(%rdi)
-    vmovups %ymm0,  544(%rdi)
-    vmovups %ymm0,  576(%rdi)
-    vmovups %ymm0,  608(%rdi)
-    vmovups %ymm0,  640(%rdi)
-    vmovups %ymm0,  672(%rdi)
-    vmovups %ymm0,  704(%rdi)
-    vmovups %ymm0,  736(%rdi)
-    vmovups %ymm0,  768(%rdi)
-    vmovups %ymm0,  800(%rdi)
-    vmovups %ymm0,  832(%rdi)
-    vmovups %ymm0,  864(%rdi)
-    vmovups %ymm0,  896(%rdi)
-    vmovups %ymm0,  928(%rdi)
-    vmovups %ymm0,  960(%rdi)
-    vmovups %ymm0,  992(%rdi)
-
-    # Store 1.0f on the diagonal.
-    # Element (i,i) is at byte offset i*(TH*4 + 4) = i*68.
-    movl $0x3f800000, %eax          # IEEE-754 1.0f
-    movl %eax,    0(%rdi)           # ( 0, 0)
-    movl %eax,   68(%rdi)           # ( 1, 1)
-    movl %eax,  136(%rdi)           # ( 2, 2)
-    movl %eax,  204(%rdi)           # ( 3, 3)
-    movl %eax,  272(%rdi)           # ( 4, 4)
-    movl %eax,  340(%rdi)           # ( 5, 5)
-    movl %eax,  408(%rdi)           # ( 6, 6)
-    movl %eax,  476(%rdi)           # ( 7, 7)
-    movl %eax,  544(%rdi)           # ( 8, 8)
-    movl %eax,  612(%rdi)           # ( 9, 9)
-    movl %eax,  680(%rdi)           # (10,10)
-    movl %eax,  748(%rdi)           # (11,11)
-    movl %eax,  816(%rdi)           # (12,12)
-    movl %eax,  884(%rdi)           # (13,13)
-    movl %eax,  952(%rdi)           # (14,14)
-    movl %eax, 1020(%rdi)           # (15,15)
-
-    # ----- Save reference pointer & advance dst ---------------------------
-    movq %rdi, %r8                  # r8 = pointer to reference identity block
-    addq $1024, %rdi                # advance past first block
-
-    # ----- Compute loop bounds --------------------------------------------
     movq %rsi, %r9
-    shrq $4,   %r9                  # r9 = n/16 (blocks per tile row)
+    addq $15, %r9
+    shrq $4, %r9                    # r9 = ceil(n / 16)
+    imulq %rsi, %r9                 # r9 = number of 64-byte column chunks
 
-    movq %r9,  %r10
-    decq %r10                       # r10 = n/16 - 1 (outer loop count)
-    jz .Ldone_th16                  # if n == 16 only one block, we are done
-
-    .p2align 4
-.Louter_th16:
-    # --- Write n/16 s_zero blocks (inner loop) -------------------------------
-    movq %r9, %rcx                  # rcx = inner loop counter (n/16)
+    movq %r9, %rcx
+    shrq $2, %rcx                   # 4 chunks = 256 bytes per main iteration
+    jz .Lzero_tail_th16
 
     .p2align 4
-.Lzero_block_th16:
+.Lzero_256_th16:
     vmovups %ymm0,    0(%rdi)
     vmovups %ymm0,   32(%rdi)
     vmovups %ymm0,   64(%rdi)
@@ -213,112 +153,44 @@ s_materialize_identity_th16:
     vmovups %ymm0,  160(%rdi)
     vmovups %ymm0,  192(%rdi)
     vmovups %ymm0,  224(%rdi)
-    vmovups %ymm0,  256(%rdi)
-    vmovups %ymm0,  288(%rdi)
-    vmovups %ymm0,  320(%rdi)
-    vmovups %ymm0,  352(%rdi)
-    vmovups %ymm0,  384(%rdi)
-    vmovups %ymm0,  416(%rdi)
-    vmovups %ymm0,  448(%rdi)
-    vmovups %ymm0,  480(%rdi)
-    vmovups %ymm0,  512(%rdi)
-    vmovups %ymm0,  544(%rdi)
-    vmovups %ymm0,  576(%rdi)
-    vmovups %ymm0,  608(%rdi)
-    vmovups %ymm0,  640(%rdi)
-    vmovups %ymm0,  672(%rdi)
-    vmovups %ymm0,  704(%rdi)
-    vmovups %ymm0,  736(%rdi)
-    vmovups %ymm0,  768(%rdi)
-    vmovups %ymm0,  800(%rdi)
-    vmovups %ymm0,  832(%rdi)
-    vmovups %ymm0,  864(%rdi)
-    vmovups %ymm0,  896(%rdi)
-    vmovups %ymm0,  928(%rdi)
-    vmovups %ymm0,  960(%rdi)
-    vmovups %ymm0,  992(%rdi)
-    addq $1024, %rdi
+    addq $256, %rdi
     decq %rcx
-    jnz .Lzero_block_th16
+    jnz .Lzero_256_th16
 
-    # --- Copy reference identity block (1024 bytes) in 4 rounds of 8 ------
+.Lzero_tail_th16:
+    andq $3, %r9
+    jz .Ldiag_th16
 
-    # Round 1: bytes 0..255
-    vmovups   0(%r8), %ymm1
-    vmovups  32(%r8), %ymm2
-    vmovups  64(%r8), %ymm3
-    vmovups  96(%r8), %ymm4
-    vmovups 128(%r8), %ymm5
-    vmovups 160(%r8), %ymm6
-    vmovups 192(%r8), %ymm7
-    vmovups 224(%r8), %ymm8
-    vmovups %ymm1,   0(%rdi)
-    vmovups %ymm2,  32(%rdi)
-    vmovups %ymm3,  64(%rdi)
-    vmovups %ymm4,  96(%rdi)
-    vmovups %ymm5, 128(%rdi)
-    vmovups %ymm6, 160(%rdi)
-    vmovups %ymm7, 192(%rdi)
-    vmovups %ymm8, 224(%rdi)
+.Lzero_64_th16:
+    vmovups %ymm0,   0(%rdi)
+    vmovups %ymm0,  32(%rdi)
+    addq $64, %rdi
+    decq %r9
+    jnz .Lzero_64_th16
 
-    # Round 2: bytes 256..511
-    vmovups 256(%r8), %ymm1
-    vmovups 288(%r8), %ymm2
-    vmovups 320(%r8), %ymm3
-    vmovups 352(%r8), %ymm4
-    vmovups 384(%r8), %ymm5
-    vmovups 416(%r8), %ymm6
-    vmovups 448(%r8), %ymm7
-    vmovups 480(%r8), %ymm8
-    vmovups %ymm1, 256(%rdi)
-    vmovups %ymm2, 288(%rdi)
-    vmovups %ymm3, 320(%rdi)
-    vmovups %ymm4, 352(%rdi)
-    vmovups %ymm5, 384(%rdi)
-    vmovups %ymm6, 416(%rdi)
-    vmovups %ymm7, 448(%rdi)
-    vmovups %ymm8, 480(%rdi)
+.Ldiag_th16:
+    movl $0x3f800000, %eax          # IEEE-754 1.0f
+    movq %r8, %rdi
+    movq %rsi, %rcx
+    xorl %r9d, %r9d                 # row index within the current tile
+    movq %rsi, %r10
+    shlq $6, %r10
+    addq $4, %r10                   # stride from row 15 to row 16 on the diagonal
 
-    # Round 3: bytes 512..767
-    vmovups 512(%r8), %ymm1
-    vmovups 544(%r8), %ymm2
-    vmovups 576(%r8), %ymm3
-    vmovups 608(%r8), %ymm4
-    vmovups 640(%r8), %ymm5
-    vmovups 672(%r8), %ymm6
-    vmovups 704(%r8), %ymm7
-    vmovups 736(%r8), %ymm8
-    vmovups %ymm1, 512(%rdi)
-    vmovups %ymm2, 544(%rdi)
-    vmovups %ymm3, 576(%rdi)
-    vmovups %ymm4, 608(%rdi)
-    vmovups %ymm5, 640(%rdi)
-    vmovups %ymm6, 672(%rdi)
-    vmovups %ymm7, 704(%rdi)
-    vmovups %ymm8, 736(%rdi)
+.Ldiag_loop_th16:
+    movl %eax, (%rdi)
+    decq %rcx
+    jz .Ldone_th16
+    cmpq $15, %r9
+    je .Ldiag_next_tile_th16
+    addq $68, %rdi
+    incq %r9
+    jmp .Ldiag_loop_th16
 
-    # Round 4: bytes 768..1023
-    vmovups 768(%r8), %ymm1
-    vmovups 800(%r8), %ymm2
-    vmovups 832(%r8), %ymm3
-    vmovups 864(%r8), %ymm4
-    vmovups 896(%r8), %ymm5
-    vmovups 928(%r8), %ymm6
-    vmovups 960(%r8), %ymm7
-    vmovups 992(%r8), %ymm8
-    vmovups %ymm1, 768(%rdi)
-    vmovups %ymm2, 800(%rdi)
-    vmovups %ymm3, 832(%rdi)
-    vmovups %ymm4, 864(%rdi)
-    vmovups %ymm5, 896(%rdi)
-    vmovups %ymm6, 928(%rdi)
-    vmovups %ymm7, 960(%rdi)
-    vmovups %ymm8, 992(%rdi)
-
-    addq $1024, %rdi
-
-    decq %r10
-    jnz .Louter_th16
+.Ldiag_next_tile_th16:
+    addq %r10, %rdi
+    xorl %r9d, %r9d
+    jmp .Ldiag_loop_th16
 
 .Ldone_th16:
     vzeroupper
@@ -1279,7 +1151,7 @@ d_scalar_multiply:
 # d_materialize_identity_th8
 #
 # Materializes an n x n fp64 identity matrix in TH=8 tiled format.
-# n must be a multiple of 8.
+# Storage is ceil(n / 8) row tiles, each 8 x n elements.
 # ============================================================================
     .global d_materialize_identity_th8
     .type d_materialize_identity_th8, @function
@@ -1289,52 +1161,22 @@ d_materialize_identity_th8:
     # rdi = f64* dst
     # rsi = u64 n
 
+    testq %rsi, %rsi
+    je .Ld_id_done
+
     vxorpd %ymm0, %ymm0, %ymm0
-
-    # First 8x8 identity reference block (512 bytes).
-    vmovupd %ymm0,    0(%rdi)
-    vmovupd %ymm0,   32(%rdi)
-    vmovupd %ymm0,   64(%rdi)
-    vmovupd %ymm0,   96(%rdi)
-    vmovupd %ymm0,  128(%rdi)
-    vmovupd %ymm0,  160(%rdi)
-    vmovupd %ymm0,  192(%rdi)
-    vmovupd %ymm0,  224(%rdi)
-    vmovupd %ymm0,  256(%rdi)
-    vmovupd %ymm0,  288(%rdi)
-    vmovupd %ymm0,  320(%rdi)
-    vmovupd %ymm0,  352(%rdi)
-    vmovupd %ymm0,  384(%rdi)
-    vmovupd %ymm0,  416(%rdi)
-    vmovupd %ymm0,  448(%rdi)
-    vmovupd %ymm0,  480(%rdi)
-
-    movabsq $0x3ff0000000000000, %rax
-    movq %rax,   0(%rdi)
-    movq %rax,  72(%rdi)
-    movq %rax, 144(%rdi)
-    movq %rax, 216(%rdi)
-    movq %rax, 288(%rdi)
-    movq %rax, 360(%rdi)
-    movq %rax, 432(%rdi)
-    movq %rax, 504(%rdi)
-
-    movq %rdi, %r8                  # r8 = reference identity block
-    addq $512, %rdi
-
+    movq %rdi, %r8                  # r8 = dst base
     movq %rsi, %r9
-    shrq $3, %r9                    # r9 = n/8 blocks per tile row
+    addq $7, %r9
+    shrq $3, %r9                    # r9 = ceil(n / 8)
+    imulq %rsi, %r9                 # r9 = number of 64-byte column chunks
 
-    movq %r9, %r10
-    decq %r10                       # r10 = n/8 - 1
-    jz .Ld_id_done
-
-    .p2align 4
-.Ld_id_outer:
     movq %r9, %rcx
+    shrq $2, %rcx                   # 4 chunks = 256 bytes per main iteration
+    jz .Ld_id_zero_tail
 
     .p2align 4
-.Ld_id_zero_block:
+.Ld_id_zero_256:
     vmovupd %ymm0,    0(%rdi)
     vmovupd %ymm0,   32(%rdi)
     vmovupd %ymm0,   64(%rdi)
@@ -1343,55 +1185,44 @@ d_materialize_identity_th8:
     vmovupd %ymm0,  160(%rdi)
     vmovupd %ymm0,  192(%rdi)
     vmovupd %ymm0,  224(%rdi)
-    vmovupd %ymm0,  256(%rdi)
-    vmovupd %ymm0,  288(%rdi)
-    vmovupd %ymm0,  320(%rdi)
-    vmovupd %ymm0,  352(%rdi)
-    vmovupd %ymm0,  384(%rdi)
-    vmovupd %ymm0,  416(%rdi)
-    vmovupd %ymm0,  448(%rdi)
-    vmovupd %ymm0,  480(%rdi)
-    addq $512, %rdi
+    addq $256, %rdi
     decq %rcx
-    jnz .Ld_id_zero_block
+    jnz .Ld_id_zero_256
 
-    vmovupd    0(%r8), %ymm1
-    vmovupd   32(%r8), %ymm2
-    vmovupd   64(%r8), %ymm3
-    vmovupd   96(%r8), %ymm4
-    vmovupd  128(%r8), %ymm5
-    vmovupd  160(%r8), %ymm6
-    vmovupd  192(%r8), %ymm7
-    vmovupd  224(%r8), %ymm8
-    vmovupd %ymm1,    0(%rdi)
-    vmovupd %ymm2,   32(%rdi)
-    vmovupd %ymm3,   64(%rdi)
-    vmovupd %ymm4,   96(%rdi)
-    vmovupd %ymm5,  128(%rdi)
-    vmovupd %ymm6,  160(%rdi)
-    vmovupd %ymm7,  192(%rdi)
-    vmovupd %ymm8,  224(%rdi)
+.Ld_id_zero_tail:
+    andq $3, %r9
+    jz .Ld_id_diag
 
-    vmovupd  256(%r8), %ymm1
-    vmovupd  288(%r8), %ymm2
-    vmovupd  320(%r8), %ymm3
-    vmovupd  352(%r8), %ymm4
-    vmovupd  384(%r8), %ymm5
-    vmovupd  416(%r8), %ymm6
-    vmovupd  448(%r8), %ymm7
-    vmovupd  480(%r8), %ymm8
-    vmovupd %ymm1,  256(%rdi)
-    vmovupd %ymm2,  288(%rdi)
-    vmovupd %ymm3,  320(%rdi)
-    vmovupd %ymm4,  352(%rdi)
-    vmovupd %ymm5,  384(%rdi)
-    vmovupd %ymm6,  416(%rdi)
-    vmovupd %ymm7,  448(%rdi)
-    vmovupd %ymm8,  480(%rdi)
+.Ld_id_zero_64:
+    vmovupd %ymm0,   0(%rdi)
+    vmovupd %ymm0,  32(%rdi)
+    addq $64, %rdi
+    decq %r9
+    jnz .Ld_id_zero_64
 
-    addq $512, %rdi
-    decq %r10
-    jnz .Ld_id_outer
+.Ld_id_diag:
+    movabsq $0x3ff0000000000000, %rax
+    movq %r8, %rdi
+    movq %rsi, %rcx
+    xorl %r9d, %r9d                 # row index within the current tile
+    movq %rsi, %r10
+    shlq $6, %r10
+    addq $8, %r10                   # stride from row 7 to row 8 on the diagonal
+
+.Ld_id_diag_loop:
+    movq %rax, (%rdi)
+    decq %rcx
+    jz .Ld_id_done
+    cmpq $7, %r9
+    je .Ld_id_diag_next_tile
+    addq $72, %rdi
+    incq %r9
+    jmp .Ld_id_diag_loop
+
+.Ld_id_diag_next_tile:
+    addq %r10, %rdi
+    xorl %r9d, %r9d
+    jmp .Ld_id_diag_loop
 
 .Ld_id_done:
     vzeroupper

@@ -246,7 +246,7 @@ void spdinv_UUt_ref(real_t* dst, real_t* U, u64 n, u64 th) {
 // Uses scratch buffer (tmp) which must be n*n floats, 64-byte aligned.
 // P is destroyed during the computation.
 template<typename real_t>
-void spdinv_ref(real_t* dst, real_t* P, real_t* tmp, u64 n, u64 th) {
+void spdinv_ref(real_t* dst, real_t* P, u64 n, u64 th) {
     u64 numel = get_mat_numel(n, n, th);
 
     // Step 1: Cholesky factorization P = L L'
@@ -257,12 +257,12 @@ void spdinv_ref(real_t* dst, real_t* P, real_t* tmp, u64 n, u64 th) {
     // Step 2: Solve X L' = I  =>  X = L^{-1}
     // Materialize identity into tmp, then solve into tmp.
     // We build identity manually in tiled format.
-    for (u64 i=0; i<numel; ++i) tmp[i] = 0.0f;
+    for (u64 i=0; i<numel; ++i) P[i] = 0.0f;
     for (u64 i = 0; i < n; i++) {
-        tmp[to_tiled_idx(th, n, i, i)] = 1.0f;
+        P[to_tiled_idx(th, n, i, i)] = 1.0f;
     }
     // tmp = I, dst = L. Solve X L' = I => X into P (reuse as scratch)
-    trsm_rlt_ref<real_t>(tmp, P, dst, n, n, th);
+    trsm_rlt_ref<real_t>(P, P, dst, n, n, th);
     // Now P = L^{-1} = X (an upper triangular matrix)
 
     // Step 3: dst = X * X' = P^{-1}

@@ -1,7 +1,8 @@
 #include <iostream>
 #include <cstring>
 #include <linalg.h>
-#include <utils.h>
+#include <mempool.h>
+#include <test_utils.hpp>
 
 using namespace std;
 
