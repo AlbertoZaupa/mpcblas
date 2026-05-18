@@ -45,8 +45,8 @@ static void printUsage(const char* progName) {
     cout << "Usage: " << progName << " [options]\n"
          << "Options:\n"
          << "  --id <uint>     kernel id\n"
-         << "  --n <uint>      (log2 of) matrix dimension n\n"
-         << "  --k <uint>      (log2 of) inner dimension k\n"
+         << "  --n <uint>      matrix dimension n\n"
+         << "  --k <uint>      inner dimension k\n"
          << "  --nreps <uint>  (log2 of) repetitions for timing\n"
          << "  --check <0/1>   Enable correctness check (default: 1)\n"
          << "  --help          Show this message\n";
@@ -105,6 +105,8 @@ void run_benchmark_and_test(u64 n, u64 k, u32 nreps, u32 TH, u32 id, bool check,
 }
 
 int main(int argc, char** argv) {
+    enable_ftz_daz();
+
     vector<u64> n = {32};
     vector<u64> k = {32};
     vector<u64> nreps = {1 << 20};

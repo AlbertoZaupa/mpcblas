@@ -3,249 +3,126 @@
 #include <cstring>
 #include <cmath>
 #include <linalg.h>
-#include <utils.h>
+#include <vector>
+#include <mempool.h>
+#include <test_utils.hpp>
+#include <parser.hpp>
 
 using namespace std;
 
-/*
-Transpose benchmark utility.
+const char* kernel_names[] = {
+    "s_transpose_th16",
+    "d_transpose_th8",
+};
+void* kernels[] = {
+    (void*) s_transpose_th16,
+    (void*) d_transpose_th8,
+};
+void* memcpy_kernels[] = {
+    (void*) s_memcpy,
+    (void*) d_memcpy,
+};
+const u32 n_kernels = sizeof(kernel_names) / sizeof(kernel_names[0]);
 
-Times the AVX2 s_transpose_th16 or d_transpose_th8 kernel and compares it against
-a simple memory read-write baseline that
-touches the same number of bytes without performing any computation.
+bool is_f64_id(u32 id) {
+    return id == 1;
+}
 
-Usage:
-  transpose.out [options]
-
-Options:
-  --n <uint>      (log2 of) number of rows of the source matrix
-  --m <uint>      (log2 of) number of columns of the source matrix
-  --nreps <uint>  (log2 of) number of repetitions for timing
-  --check <0/1>   Enable correctness check (0=off, 1=on)
-  --th <uint>     Tile height / precision selector (16=f32, 8=f64)
-  --help          Show this message
-
-Note: n and m are provided in log2 domain; nreps likewise.
-*/
+u32 TH_id(u32 id) {
+    return id == 0 ? 16 : 8;
+}
 
 void printUsage(const char* progName) {
     cout << "Usage: " << progName << " [options]\n"
          << "Options:\n"
-         << "  --n <uint>      (log2 of) number of rows\n"
-         << "  --m <uint>      (log2 of) number of columns\n"
+         << "  --id <uint>     kernel id\n"
+         << "  --n <uint>      number of rows\n"
+         << "  --m <uint>      number of columns\n"
          << "  --nreps <uint>  (log2 of) number of repetitions for timing\n"
          << "  --check <0/1>   Enable correctness check (default: 1)\n"
-         << "  --th <uint>     Tile height / precision selector (16=f32, 8=f64)\n"
          << "  --help          Show this message\n";
 }
+const std::string valid_opts[] = {
+    "--id", "--n", "--m", "--nreps", "--check", "--help",
+};
+const u32 n_valid_opts = sizeof(valid_opts) / sizeof(valid_opts[0]);
 
-static void d_transpose_reference_local(f64* dst, f64* src, u64 nrows, u64 ncols, u64 th) {
-    for (u64 i = 0; i < nrows; i++)
-        for (u64 j = 0; j < ncols; j++)
-            dst[to_tiled_idx(th, nrows, j, i)] = src[to_tiled_idx(th, ncols, i, j)];
+template <typename real_t>
+void run_benchmark_and_test(u64 n, u64 m, u32 nreps, u32 TH, bool check, 
+                            void* kernel_ptr, void* memcpy_ptr) 
+{
+    using kernel_t = void (*)(real_t*, real_t*, u64, u64);
+    using memcpy_t = void (*)(real_t*, real_t*, u64);
+    kernel_t kernel = (kernel_t) kernel_ptr;
+    memcpy_t _memcpy = (memcpy_t) memcpy_ptr;
+
+    u32 in_numel = get_mat_numel(n, m, TH);
+    u32 out_numel = get_mat_numel(m, n, TH);
+    u32 nbytes = sizeof(real_t) * (in_numel + 2*out_numel);
+    mempool pool;
+    mempool_init(&pool, nbytes + 3*64, 1);
+
+    real_t* src = (real_t*) mempool_alloc(&pool, sizeof(real_t)*in_numel);
+    real_t* dst = (real_t*) mempool_alloc(&pool, sizeof(real_t)*out_numel);
+    real_t* dst_ref = (real_t*) mempool_alloc(&pool, sizeof(real_t)*out_numel);
+    for (u32 i=0; i<in_numel; ++i) src[i] = myrandom(in_numel, 1e2);
+
+    if (check) {
+        kernel(dst, src, n, m);
+        transpose_ref<real_t>(dst_ref, src, n, m, TH);
+        check_equal_within_tol(dst, dst_ref, m, n, TH, "transpose");
+    }
+
+    auto start = std::chrono::high_resolution_clock::now();
+    for (u32 r=0; r<nreps; ++r) kernel(dst, src, n, m);
+    auto end = std::chrono::high_resolution_clock::now();
+    f64 trns_us = std::chrono::duration<f64, std::micro>(end - start).count() / nreps;
+    std::cout << "Transpose average BW: " << 2 * ((f64)sizeof(real_t)*n*m) / trns_us / 1e3 << " GB/s\n";
+
+    start = std::chrono::high_resolution_clock::now();
+    for (u32 r=0; r<nreps; ++r) _memcpy(dst, src, n*m);
+    end = std::chrono::high_resolution_clock::now();
+    f64 memcpy_us = std::chrono::duration<f64, std::micro>(end - start).count() / nreps;
+    std::cout << "Transpose BW / Memcpy BW: " << memcpy_us / trns_us << "\n";
+
+    mempool_free(&pool);
+    std::cout << "\n";
 }
 
 int main(int argc, char** argv) {
-    u64 n     = 64;
-    u64 m     = 64;
-    u64 nreps = 1 << 24;
-    u64 th    = 16;
-    bool check_correctness = true;
+    enable_ftz_daz();
+    vector<u64> nvec = {64};
+    vector<u64> mvec = {96};
+    vector<u64> reps = {1 << 24};
+    bool check = true;
+    u32 id = 0;
 
-    for (int i = 1; i < argc; ++i) {
-        string arg = argv[i];
-        if (arg == "--help") {
-            printUsage(argv[0]);
-            return 0;
-        } else if (arg == "--n") {
-            if (i + 1 < argc) n = 1 << stoi(argv[++i]);
-        } else if (arg == "--m") {
-            if (i + 1 < argc) m = 1 << stoi(argv[++i]);
-        } else if (arg == "--nreps") {
-            if (i + 1 < argc) nreps = ((u64) 1) << ((u64) stoi(argv[++i]));
-        } else if (arg == "--check") {
-            if (i + 1 < argc) check_correctness = stoi(argv[++i]) != 0;
-        } else if (arg == "--th") {
-            if (i + 1 < argc) th = stoi(argv[++i]);
-        } else {
-            cerr << "Unknown argument: " << arg << "\n";
-            printUsage(argv[0]);
-            return 1;
-        }
-    }
+    test_parser::ParsedArgs args = test_parser::parse_and_validate(
+        argc, argv, printUsage, valid_opts, n_valid_opts,
+        {{"--n"}, {"--m"}, {"--nreps"}}
+    );
+    id = args.u64_value("--id", id);
+    check = args.bool_value("--check", check);
+    nvec = args.u64_list("--n", nvec);
+    mvec = args.u64_list("--m", mvec);
+    reps = args.u64_list("--nreps", reps, test_parser::ValueMode::log2);
+    check_valid_id(n_kernels, id, "transpose");
 
-    cout << "=== Transpose Benchmark (TH=" << th << ") ===\n";
-    cout << "n = " << n << ", m = " << m
-         << ", nreps = " << nreps << ", th = " << th << "\n";
+    bool is_f64 = is_f64_id(id);
+    u32 TH = TH_id(id);
+    void (*runner)(u64, u64, u32, u32, bool, void*, void*) = is_f64 ? 
+            run_benchmark_and_test<f64> :
+            run_benchmark_and_test<f32>;
+    void* kernel = kernels[id];
+    void* _memcpy = memcpy_kernels[id];
 
-    if (th != 16 && th != 8) {
-        cerr << "Error: Only TH=16 (f32) and TH=8 (f64) are supported right now.\n";
-        return 1;
-    }
-    if (n % th != 0) {
-        cerr << "Error: n must be a multiple of TH (" << th << ").\n";
-        return 1;
-    }
-    if (m % th != 0) {
-        cerr << "Error: m must be a multiple of TH (" << th << ").\n";
-        return 1;
-    }
-
-    u64 src_elems = n * m;
-    u64 dst_elems = m * n;  // same count, but conceptually m x n
-
-    if (th == 16) {
-        u64 total_bytes = (src_elems + dst_elems * 2) * sizeof(f32);
-
-        mempool pool;
-        mempool_init(&pool, total_bytes, 1);
-
-        f32* src = (f32*) mempool_alloc_64B_aligned(&pool, src_elems * sizeof(f32));
-        f32* dst = (f32*) mempool_alloc_64B_aligned(&pool, dst_elems * sizeof(f32));
-        f32* dst_baseline = (f32*) mempool_alloc_64B_aligned(&pool, dst_elems * sizeof(f32));
-
-        for (u64 i = 0; i < src_elems; ++i) src[i] = (f32) rand() / RAND_MAX;
-
-        if (check_correctness) {
-            cout << "Checking correctness ... ";
-
-            f32* ref = (f32*) malloc(dst_elems * sizeof(f32));
-            memset(ref, 0, dst_elems * sizeof(f32));
-            s_transpose_reference(ref, src, n, m, th);
-
-            memset(dst, 0, dst_elems * sizeof(f32));
-            s_transpose_th16(dst, src, n, m);
-
-            i32 mismatch_idx = equal_within_tol(ref, dst, dst_elems);
-            if (mismatch_idx >= 0) {
-                cerr << "FAILED!\n";
-                u64 row, col;
-                linear_tiled_idx_to_row_major(th, n, (u64)mismatch_idx, &row, &col);
-                cerr << "First mismatch at linear idx " << mismatch_idx
-                     << " (row=" << row << ", col=" << col << ")\n";
-                cerr << "got " << dst[mismatch_idx]
-                     << " expected " << ref[mismatch_idx] << "\n";
-                free(ref);
-                mempool_free(&pool);
-                return 1;
-            }
-            cout << "OK!\n";
-            free(ref);
-        } else {
-            cout << "Skipping correctness check.\n";
-        }
-
-        u64 total_data_bytes = src_elems * sizeof(f32) * 2;
-
-        {
-            s_memcpy(dst_baseline, src, n*m);
-
-            auto start = chrono::high_resolution_clock::now();
-            for (u64 r = 0; r < nreps; ++r)
-                s_memcpy(dst_baseline, src, n*m);
-            auto end = chrono::high_resolution_clock::now();
-
-            f64 total_ns = chrono::duration<f64, nano>(end - start).count();
-            f64 avg_time_ns = total_ns / nreps;
-
-            cout << "\n--- Memory baseline (read+write, no transpose) ---\n";
-            cout << "  Avg time:  " << avg_time_ns / 1e3 << " us\n";
-            cout << "  Bandwidth: " << (f64)total_data_bytes / avg_time_ns << " GB/s\n";
-        }
-
-        {
-            s_transpose_th16(dst, src, n, m);
-
-            auto start = chrono::high_resolution_clock::now();
-            for (u64 r = 0; r < nreps; ++r)
-                s_transpose_th16(dst, src, n, m);
-            auto end = chrono::high_resolution_clock::now();
-
-            f64 total_ns = chrono::duration<f64, nano>(end - start).count();
-            f64 avg_time_ns = total_ns / nreps;
-
-            cout << "\n--- s_transpose_th16 kernel ---\n";
-            cout << "  Avg time:  " << avg_time_ns / 1e3 << " us\n";
-            cout << "  Bandwidth: " << (f64)total_data_bytes / avg_time_ns << " GB/s\n";
-        }
-
-        mempool_free(&pool);
-    } else {
-        u64 total_bytes = (src_elems + dst_elems * 2) * sizeof(f64);
-
-        mempool pool;
-        mempool_init(&pool, total_bytes, 1);
-
-        f64* src = (f64*) mempool_alloc_64B_aligned(&pool, src_elems * sizeof(f64));
-        f64* dst = (f64*) mempool_alloc_64B_aligned(&pool, dst_elems * sizeof(f64));
-        f64* dst_baseline = (f64*) mempool_alloc_64B_aligned(&pool, dst_elems * sizeof(f64));
-
-        for (u64 i = 0; i < src_elems; ++i) src[i] = (f64) rand() / RAND_MAX;
-
-        if (check_correctness) {
-            cout << "Checking correctness ... ";
-
-            f64* ref = (f64*) malloc(dst_elems * sizeof(f64));
-            memset(ref, 0, dst_elems * sizeof(f64));
-            d_transpose_reference_local(ref, src, n, m, th);
-
-            memset(dst, 0, dst_elems * sizeof(f64));
-            d_transpose_th8(dst, src, n, m);
-
-            i32 mismatch_idx = equal_within_tol_d(ref, dst, dst_elems);
-            if (mismatch_idx >= 0) {
-                cerr << "FAILED!\n";
-                u64 row, col;
-                linear_tiled_idx_to_row_major(th, n, (u64)mismatch_idx, &row, &col);
-                cerr << "First mismatch at linear idx " << mismatch_idx
-                     << " (row=" << row << ", col=" << col << ")\n";
-                cerr << "got " << dst[mismatch_idx]
-                     << " expected " << ref[mismatch_idx] << "\n";
-                free(ref);
-                mempool_free(&pool);
-                return 1;
-            }
-            cout << "OK!\n";
-            free(ref);
-        } else {
-            cout << "Skipping correctness check.\n";
-        }
-
-        u64 total_data_bytes = src_elems * sizeof(f64) * 2;
-
-        {
-            d_memcpy(dst_baseline, src, n*m);
-
-            auto start = chrono::high_resolution_clock::now();
-            for (u64 r = 0; r < nreps; ++r)
-                d_memcpy(dst_baseline, src, n*m);
-            auto end = chrono::high_resolution_clock::now();
-
-            f64 total_ns = chrono::duration<f64, nano>(end - start).count();
-            f64 avg_time_ns = total_ns / nreps;
-
-            cout << "\n--- Memory baseline (read+write, no transpose) ---\n";
-            cout << "  Avg time:  " << avg_time_ns / 1e3 << " us\n";
-            cout << "  Bandwidth: " << (f64)total_data_bytes / avg_time_ns << " GB/s\n";
-        }
-
-        {
-            d_transpose_th8(dst, src, n, m);
-
-            auto start = chrono::high_resolution_clock::now();
-            for (u64 r = 0; r < nreps; ++r)
-                d_transpose_th8(dst, src, n, m);
-            auto end = chrono::high_resolution_clock::now();
-
-            f64 total_ns = chrono::duration<f64, nano>(end - start).count();
-            f64 avg_time_ns = total_ns / nreps;
-
-            cout << "\n--- d_transpose_th8 kernel ---\n";
-            cout << "  Avg time:  " << avg_time_ns / 1e3 << " us\n";
-            cout << "  Bandwidth: " << (f64)total_data_bytes / avg_time_ns << " GB/s\n";
-        }
-
-        mempool_free(&pool);
+    std::cout << "Running benchmark on " << kernel_names[id] << "\n";
+    for (u32 run=0; run<nvec.size(); ++run) {
+        u64 n = nvec[run];
+        u64 m = mvec[run];
+        u64 nreps = reps[run];
+        std::cout << "n = " << n << ", m = " << m << ", nreps = " << nreps << "\n";
+        runner(n, m, nreps, TH, check, kernel, _memcpy);
     }
 
     return 0;

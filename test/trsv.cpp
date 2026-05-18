@@ -43,7 +43,7 @@ void printUsage(const char* progName) {
     std::cout << "Usage: " << progName << " [options]\n"
               << "Options:\n"
               << "  --id <uint      kernel id\n"
-              << "  --n <uint>      (log2 of) vector size\n"
+              << "  --n <uint>      vector size\n"
               << "  --nreps <uint>  (log2 of) number of repetitions for timing\n"
               << "  --check <0/1>   Enable correctness check (0=off, 1=on)\n"
               << "  --help          Show this message\n";

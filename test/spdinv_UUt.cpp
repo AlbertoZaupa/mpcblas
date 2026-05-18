@@ -89,6 +89,8 @@ void run_benchmark_and_test(u64 n, u32 nreps, u32 TH, u32 id, bool check,
 }
 
 int main(int argc, char** argv) {
+    enable_ftz_daz();
+    
     vector<u64> n = {32};
     vector<u64> nreps = {1 << 20};
     bool check= true;
