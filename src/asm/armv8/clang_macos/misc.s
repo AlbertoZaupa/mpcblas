@@ -359,8 +359,8 @@ L_done_th8:
 //
 // x0 = f32* dst
 // x1 = f32* src
-// x2 = u64 nrows (multiple of 16)
-// x3 = u64 ncols (multiple of 16)
+// x2 = u64 nrows
+// x3 = u64 ncols
 // ============================================================================
     .p2align 2
 _s_transpose_th16:
@@ -674,6 +674,156 @@ L_t_next_bi:
     b L_t_loop_bi
 
 L_t_done:
+    // Full 16x16 tiles are complete.  Handle the final partial column tile
+    // for every full source row tile.
+    and x14, x3, #15                // ncols % 16
+    cbz x14, L_s_t_tail_rows
+
+    lsl x15, x7, #4                 // first tail column
+    mov x8, #0                      // bi
+
+L_s_t_tail_col_bi:
+    cmp x8, x6
+    b.ge L_s_t_tail_rows
+
+    madd x10, x8, x4, x13           // src tile-row base
+    mov x9, x15                     // j = first tail column
+
+L_s_t_tail_col_j:
+    cmp x9, x3
+    b.ge L_s_t_tail_col_next_bi
+
+    lsr x14, x9, #4                 // dst tile row = j / 16
+    and x16, x9, #15                // dst row within tile
+    madd x11, x14, x5, x12          // dst tile-row base
+    add x11, x11, x8, lsl #10       // dst column bi*16
+    add x11, x11, x16, lsl #2       // dst row offset
+    add x14, x10, x9, lsl #6        // src column pointer
+
+    ldr s0, [x14]
+    str s0, [x11]
+    ldr s0, [x14, #4]
+    str s0, [x11, #64]
+    ldr s0, [x14, #8]
+    str s0, [x11, #128]
+    ldr s0, [x14, #12]
+    str s0, [x11, #192]
+    ldr s0, [x14, #16]
+    str s0, [x11, #256]
+    ldr s0, [x14, #20]
+    str s0, [x11, #320]
+    ldr s0, [x14, #24]
+    str s0, [x11, #384]
+    ldr s0, [x14, #28]
+    str s0, [x11, #448]
+    ldr s0, [x14, #32]
+    str s0, [x11, #512]
+    ldr s0, [x14, #36]
+    str s0, [x11, #576]
+    ldr s0, [x14, #40]
+    str s0, [x11, #640]
+    ldr s0, [x14, #44]
+    str s0, [x11, #704]
+    ldr s0, [x14, #48]
+    str s0, [x11, #768]
+    ldr s0, [x14, #52]
+    str s0, [x11, #832]
+    ldr s0, [x14, #56]
+    str s0, [x11, #896]
+    ldr s0, [x14, #60]
+    str s0, [x11, #960]
+
+    add x9, x9, #1
+    b L_s_t_tail_col_j
+
+L_s_t_tail_col_next_bi:
+    add x8, x8, #1
+    b L_s_t_tail_col_bi
+
+L_s_t_tail_rows:
+    // Handle the final partial source row tile across all columns.
+    and x17, x2, #15                // nrows % 16
+    cbz x17, L_s_t_all_done
+
+    lsl x8, x6, #4                  // first tail row
+    madd x10, x6, x4, x13           // src tail tile-row base
+    mov x9, #0                      // j
+
+L_s_t_tail_row_j:
+    cmp x9, x3
+    b.ge L_s_t_all_done
+
+    lsr x14, x9, #4                 // dst tile row = j / 16
+    and x16, x9, #15                // dst row within tile
+    madd x11, x14, x5, x12          // dst tile-row base
+    add x11, x11, x8, lsl #6        // dst column = first tail row
+    add x11, x11, x16, lsl #2       // dst row offset
+    add x14, x10, x9, lsl #6        // src column pointer
+
+    ldr s0, [x14]
+    str s0, [x11]
+    cmp x17, #1
+    b.eq L_s_t_tail_row_next_j
+    ldr s0, [x14, #4]
+    str s0, [x11, #64]
+    cmp x17, #2
+    b.eq L_s_t_tail_row_next_j
+    ldr s0, [x14, #8]
+    str s0, [x11, #128]
+    cmp x17, #3
+    b.eq L_s_t_tail_row_next_j
+    ldr s0, [x14, #12]
+    str s0, [x11, #192]
+    cmp x17, #4
+    b.eq L_s_t_tail_row_next_j
+    ldr s0, [x14, #16]
+    str s0, [x11, #256]
+    cmp x17, #5
+    b.eq L_s_t_tail_row_next_j
+    ldr s0, [x14, #20]
+    str s0, [x11, #320]
+    cmp x17, #6
+    b.eq L_s_t_tail_row_next_j
+    ldr s0, [x14, #24]
+    str s0, [x11, #384]
+    cmp x17, #7
+    b.eq L_s_t_tail_row_next_j
+    ldr s0, [x14, #28]
+    str s0, [x11, #448]
+    cmp x17, #8
+    b.eq L_s_t_tail_row_next_j
+    ldr s0, [x14, #32]
+    str s0, [x11, #512]
+    cmp x17, #9
+    b.eq L_s_t_tail_row_next_j
+    ldr s0, [x14, #36]
+    str s0, [x11, #576]
+    cmp x17, #10
+    b.eq L_s_t_tail_row_next_j
+    ldr s0, [x14, #40]
+    str s0, [x11, #640]
+    cmp x17, #11
+    b.eq L_s_t_tail_row_next_j
+    ldr s0, [x14, #44]
+    str s0, [x11, #704]
+    cmp x17, #12
+    b.eq L_s_t_tail_row_next_j
+    ldr s0, [x14, #48]
+    str s0, [x11, #768]
+    cmp x17, #13
+    b.eq L_s_t_tail_row_next_j
+    ldr s0, [x14, #52]
+    str s0, [x11, #832]
+    cmp x17, #14
+    b.eq L_s_t_tail_row_next_j
+    ldr s0, [x14, #56]
+    str s0, [x11, #896]
+
+L_s_t_tail_row_next_j:
+    add x9, x9, #1
+    b L_s_t_tail_row_j
+
+L_s_t_all_done:
     ret
 
 // ====================================================
@@ -1213,6 +1363,108 @@ L_d_t_next_bi:
     b L_d_t_loop_bi
 
 L_d_t_done:
+    // Full 8x8 tiles are complete.  Handle the final partial column tile
+    // for every full source row tile.
+    and x14, x3, #7                 // ncols % 8
+    cbz x14, L_d_t_tail_rows
+
+    lsl x15, x7, #3                 // first tail column
+    mov x8, #0                      // bi
+
+L_d_t_tail_col_bi:
+    cmp x8, x6
+    b.ge L_d_t_tail_rows
+
+    madd x10, x8, x4, x13           // src tile-row base
+    mov x9, x15                     // j = first tail column
+
+L_d_t_tail_col_j:
+    cmp x9, x3
+    b.ge L_d_t_tail_col_next_bi
+
+    lsr x14, x9, #3                 // dst tile row = j / 8
+    and x16, x9, #7                 // dst row within tile
+    madd x11, x14, x5, x12          // dst tile-row base
+    add x11, x11, x8, lsl #9        // dst column bi*8
+    add x11, x11, x16, lsl #3       // dst row offset
+    add x14, x10, x9, lsl #6        // src column pointer
+
+    ldr d0, [x14]
+    str d0, [x11]
+    ldr d0, [x14, #8]
+    str d0, [x11, #64]
+    ldr d0, [x14, #16]
+    str d0, [x11, #128]
+    ldr d0, [x14, #24]
+    str d0, [x11, #192]
+    ldr d0, [x14, #32]
+    str d0, [x11, #256]
+    ldr d0, [x14, #40]
+    str d0, [x11, #320]
+    ldr d0, [x14, #48]
+    str d0, [x11, #384]
+    ldr d0, [x14, #56]
+    str d0, [x11, #448]
+
+    add x9, x9, #1
+    b L_d_t_tail_col_j
+
+L_d_t_tail_col_next_bi:
+    add x8, x8, #1
+    b L_d_t_tail_col_bi
+
+L_d_t_tail_rows:
+    // Handle the final partial source row tile across all columns.
+    and x17, x2, #7                 // nrows % 8
+    cbz x17, L_d_t_all_done
+
+    lsl x8, x6, #3                  // first tail row
+    madd x10, x6, x4, x13           // src tail tile-row base
+    mov x9, #0                      // j
+
+L_d_t_tail_row_j:
+    cmp x9, x3
+    b.ge L_d_t_all_done
+
+    lsr x14, x9, #3                 // dst tile row = j / 8
+    and x16, x9, #7                 // dst row within tile
+    madd x11, x14, x5, x12          // dst tile-row base
+    add x11, x11, x8, lsl #6        // dst column = first tail row
+    add x11, x11, x16, lsl #3       // dst row offset
+    add x14, x10, x9, lsl #6        // src column pointer
+
+    ldr d0, [x14]
+    str d0, [x11]
+    cmp x17, #1
+    b.eq L_d_t_tail_row_next_j
+    ldr d0, [x14, #8]
+    str d0, [x11, #64]
+    cmp x17, #2
+    b.eq L_d_t_tail_row_next_j
+    ldr d0, [x14, #16]
+    str d0, [x11, #128]
+    cmp x17, #3
+    b.eq L_d_t_tail_row_next_j
+    ldr d0, [x14, #24]
+    str d0, [x11, #192]
+    cmp x17, #4
+    b.eq L_d_t_tail_row_next_j
+    ldr d0, [x14, #32]
+    str d0, [x11, #256]
+    cmp x17, #5
+    b.eq L_d_t_tail_row_next_j
+    ldr d0, [x14, #40]
+    str d0, [x11, #320]
+    cmp x17, #6
+    b.eq L_d_t_tail_row_next_j
+    ldr d0, [x14, #48]
+    str d0, [x11, #384]
+
+L_d_t_tail_row_next_j:
+    add x9, x9, #1
+    b L_d_t_tail_row_j
+
+L_d_t_all_done:
     ret
 
 // ============================================================================
