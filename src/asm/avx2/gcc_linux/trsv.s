@@ -13,6 +13,101 @@
     .global s_trsv_lt_th16
     .type s_trsv_lt_th16, @function
 
+    # Scalar fallback used only when n is not a multiple of TH.
+    # The fast full-tile paths below are left unchanged for aligned sizes.
+    .macro X86_TRSV_LN_SCALAR nreg, yreg, xreg, lreg, scale, tileshift, cshift, mask, stride_shift, movop, fmaop, mulop
+        movq \nreg, %r9
+        shlq $\stride_shift, %r9
+        xorq %r8, %r8
+1:
+        cmpq \nreg, %r8
+        jae 4f
+
+        \movop (\yreg,%r8,\scale), %xmm0
+        movq %r8, %rax
+        shrq $\tileshift, %rax
+        imulq %r9, %rax
+        leaq (\lreg,%rax), %r10
+        movq %r8, %rcx
+        andq $\mask, %rcx
+
+        xorq %r11, %r11
+2:
+        cmpq %r8, %r11
+        jae 3f
+        \movop (\xreg,%r11,\scale), %xmm2
+        movq %r11, %rax
+        shlq $\cshift, %rax
+        addq %r10, %rax
+        \movop (%rax,%rcx,\scale), %xmm1
+        \fmaop %xmm1, %xmm2, %xmm0
+        incq %r11
+        jmp 2b
+
+3:
+        movq %r8, %rax
+        shlq $\cshift, %rax
+        addq %r10, %rax
+        \movop (%rax,%rcx,\scale), %xmm1
+        \mulop %xmm1, %xmm0, %xmm0
+        \movop %xmm0, (\xreg,%r8,\scale)
+
+        incq %r8
+        jmp 1b
+4:
+    .endm
+
+    .macro X86_TRSV_LT_SCALAR nreg, yreg, xreg, lreg, scale, tileshift, cshift, mask, stride_shift, movop, fmaop, mulop
+        movq \nreg, %r9
+        shlq $\stride_shift, %r9
+        movq \nreg, %r8
+1:
+        testq %r8, %r8
+        je 5f
+        decq %r8
+
+        \movop (\yreg,%r8,\scale), %xmm0
+        movq %r8, %r11
+        incq %r11
+2:
+        cmpq \nreg, %r11
+        jae 3f
+        \movop (\xreg,%r11,\scale), %xmm2
+
+        movq %r11, %rax
+        shrq $\tileshift, %rax
+        imulq %r9, %rax
+        leaq (\lreg,%rax), %r10
+        movq %r11, %rcx
+        andq $\mask, %rcx
+
+        movq %r8, %rax
+        shlq $\cshift, %rax
+        addq %r10, %rax
+        \movop (%rax,%rcx,\scale), %xmm1
+        \fmaop %xmm1, %xmm2, %xmm0
+
+        incq %r11
+        jmp 2b
+
+3:
+        movq %r8, %rax
+        shrq $\tileshift, %rax
+        imulq %r9, %rax
+        leaq (\lreg,%rax), %r10
+        movq %r8, %rcx
+        andq $\mask, %rcx
+
+        movq %r8, %rax
+        shlq $\cshift, %rax
+        addq %r10, %rax
+        \movop (%rax,%rcx,\scale), %xmm1
+        \mulop %xmm1, %xmm0, %xmm0
+        \movop %xmm0, (\xreg,%r8,\scale)
+        jmp 1b
+5:
+    .endm
+
     .macro TRSV16_DIAG_STEP_16 k
         vmovss ((\k)*4)(%rdx), %xmm0
         .set __j, (\k)+1
@@ -561,6 +656,9 @@ s_trsv_lt_th16:
 
     testq %r12, %r12
     je .Ltrsv16_done
+    movq %r12, %rax
+    andq $15, %rax
+    jnz .Ltrsv16_scalar
 
     # x <- y
     movq %r12, %rax
@@ -636,6 +734,10 @@ s_trsv_lt_th16:
 .Ltrsv16_next_block:
     decq %rbp
     jns .Ltrsv16_block_loop
+    jmp .Ltrsv16_done
+
+.Ltrsv16_scalar:
+    X86_TRSV_LT_SCALAR %r12, %r13, %r14, %r15, 4, 4, 6, 15, 6, vmovss, vfnmadd231ss, vmulss
 
 .Ltrsv16_done:
     vzeroupper
@@ -669,6 +771,9 @@ s_trsv_ln_th16:
 
     testq %r12, %r12
     je .Ltrsvn16_done
+    movq %r12, %rax
+    andq $15, %rax
+    jnz .Ltrsvn16_scalar
 
     movq %r12, %rbp
     shrq $4, %rbp                # ntiles
@@ -775,6 +880,9 @@ s_trsv_ln_th16:
 .Ltrsvn16_next_block:
     incq %rbx
     jmp .Ltrsvn16_block_loop
+
+.Ltrsvn16_scalar:
+    X86_TRSV_LN_SCALAR %r12, %r13, %r14, %r15, 4, 4, 6, 15, 6, vmovss, vfnmadd231ss, vmulss
 
 .Ltrsvn16_done:
     vzeroupper
@@ -1016,6 +1124,9 @@ s_trsv_lt_th8:
 
     testq %rbp, %rbp
     je .Ltrsvt8blk_done
+    movq %rbp, %rax
+    andq $7, %rax
+    jnz .Ltrsvt8blk_scalar
 
     # x <- y
     movq %rbp, %r11
@@ -1058,6 +1169,10 @@ s_trsv_lt_th8:
     addq $8, %rbx
     cmpq %rbp, %rbx
     jb .Ltrsvt8blk_loop
+    jmp .Ltrsvt8blk_done
+
+.Ltrsvt8blk_scalar:
+    X86_TRSV_LT_SCALAR %rbp, %r12, %r13, %r14, 4, 3, 5, 7, 5, vmovss, vfnmadd231ss, vmulss
 
 .Ltrsvt8blk_done:
     vzeroupper
@@ -1092,6 +1207,9 @@ s_trsv_ln_th8:
 
     testq %r12, %r12
     je .Ltrsvn8_done
+    movq %r12, %rax
+    andq $7, %rax
+    jnz .Ltrsvn8_scalar
 
     movq %r12, %rbp
     shrq $3, %rbp                # ntiles
@@ -1162,6 +1280,9 @@ s_trsv_ln_th8:
     incq %rbx
     jmp .Ltrsvn8_block_loop
 
+.Ltrsvn8_scalar:
+    X86_TRSV_LN_SCALAR %r12, %r13, %r14, %r15, 4, 3, 5, 7, 5, vmovss, vfnmadd231ss, vmulss
+
 .Ltrsvn8_done:
     vzeroupper
     popq %r15
@@ -1208,6 +1329,9 @@ d_trsv_ln_th8:
 
     testq %r12, %r12
     je .Ldtrsvn8_done
+    movq %r12, %rax
+    andq $7, %rax
+    jnz .Ldtrsvn8_scalar
 
     movq %r12, %rbp
     shrq $3, %rbp                # ntiles
@@ -1285,6 +1409,9 @@ d_trsv_ln_th8:
 .Ldtrsvn8_next_block:
     incq %rbx
     jmp .Ldtrsvn8_block_loop
+
+.Ldtrsvn8_scalar:
+    X86_TRSV_LN_SCALAR %r12, %r13, %r14, %r15, 8, 3, 6, 7, 6, vmovsd, vfnmadd231sd, vmulsd
 
 .Ldtrsvn8_done:
     vzeroupper
@@ -1476,6 +1603,9 @@ d_trsv_lt_th8:
 
     testq %rbp, %rbp
     je .Ldtrsvt8blk_done
+    movq %rbp, %rax
+    andq $7, %rax
+    jnz .Ldtrsvt8blk_scalar
 
     # x <- y
     movq %rbp, %r11
@@ -1518,6 +1648,10 @@ d_trsv_lt_th8:
     addq $8, %rbx
     cmpq %rbp, %rbx
     jb .Ldtrsvt8blk_loop
+    jmp .Ldtrsvt8blk_done
+
+.Ldtrsvt8blk_scalar:
+    X86_TRSV_LT_SCALAR %rbp, %r12, %r13, %r14, 8, 3, 6, 7, 6, vmovsd, vfnmadd231sd, vmulsd
 
 .Ldtrsvt8blk_done:
     vzeroupper

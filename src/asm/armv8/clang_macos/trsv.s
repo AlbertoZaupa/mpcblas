@@ -488,21 +488,418 @@
     str s4, [\yptr, #28]
 .endm
 
+// Scalar lower solve for a partial final tile.
+// x4 = number of full tiles, x16 = edge rows, x9 = tile stride in bytes.
+.macro STRSV_LN_EDGE cshift, eshift, thlog
+    lsl x6, x4, #\thlog        // start = full_tiles * TH
+    add x7, x1, x6, lsl #\eshift
+    add x8, x0, x6, lsl #\eshift
+    mul x10, x4, x9
+    add x10, x2, x10           // final tile base
+
+    mov x12, xzr               // q = local row in edge tile
+1:
+    cmp x12, x16
+    b.ge 4f
+
+    ldr s0, [x8, x12, lsl #\eshift]
+    add x14, x6, x12           // global row / previous-column limit
+    mov x11, xzr               // c = 0
+2:
+    cmp x11, x14
+    b.ge 3f
+    ldr s1, [x1, x11, lsl #\eshift]
+    add x13, x10, x11, lsl #\cshift
+    add x13, x13, x12, lsl #\eshift
+    ldr s2, [x13]
+    fmsub s0, s2, s1, s0
+    add x11, x11, #1
+    b 2b
+
+3:
+    add x13, x10, x14, lsl #\cshift
+    add x13, x13, x12, lsl #\eshift
+    ldr s2, [x13]
+    fmul s0, s0, s2
+    str s0, [x7, x12, lsl #\eshift]
+
+    add x12, x12, #1
+    b 1b
+4:
+.endm
+
+// Scalar transposed-lower solve for a partial final tile, then update y above it.
+// x4 = number of full tiles, x16 = edge rows, x9 = tile stride in bytes.
+.macro STRSV_LT_EDGE cshift, eshift, thlog
+    lsl x6, x4, #\thlog        // start = full_tiles * TH
+    add x7, x1, x6, lsl #\eshift
+    add x8, x0, x6, lsl #\eshift
+    mul x10, x4, x9
+    add x10, x2, x10           // final tile base
+
+    mov x12, x16               // q = edge rows, decremented before use
+1:
+    cbz x12, 4f
+    sub x12, x12, #1
+    ldr s0, [x8, x12, lsl #\eshift]
+
+    add x14, x12, #1           // k = q + 1
+2:
+    cmp x14, x16
+    b.ge 3f
+    ldr s1, [x7, x14, lsl #\eshift]
+    add x15, x6, x12           // global column q
+    add x13, x10, x15, lsl #\cshift
+    add x13, x13, x14, lsl #\eshift
+    ldr s2, [x13]
+    fmsub s0, s2, s1, s0
+    add x14, x14, #1
+    b 2b
+
+3:
+    add x15, x6, x12
+    add x13, x10, x15, lsl #\cshift
+    add x13, x13, x12, lsl #\eshift
+    ldr s2, [x13]
+    fmul s0, s0, s2
+    str s0, [x7, x12, lsl #\eshift]
+    b 1b
+
+4:
+    cbz x6, 7f
+    mov x11, xzr               // c = row above the edge tile
+5:
+    cmp x11, x6
+    b.ge 7f
+    ldr s0, [x0, x11, lsl #\eshift]
+    mov x12, xzr               // q = 0
+6:
+    cmp x12, x16
+    b.ge 8f
+    ldr s1, [x7, x12, lsl #\eshift]
+    add x13, x10, x11, lsl #\cshift
+    add x13, x13, x12, lsl #\eshift
+    ldr s2, [x13]
+    fmsub s0, s2, s1, s0
+    add x12, x12, #1
+    b 6b
+8:
+    str s0, [x0, x11, lsl #\eshift]
+    add x11, x11, #1
+    b 5b
+7:
+.endm
+
+// f64 variants of the scalar edge helpers.
+.macro DTRSV_LN_EDGE cshift, eshift, thlog
+    lsl x6, x4, #\thlog
+    add x7, x1, x6, lsl #\eshift
+    add x8, x0, x6, lsl #\eshift
+    mul x10, x4, x9
+    add x10, x2, x10
+
+    mov x12, xzr
+1:
+    cmp x12, x16
+    b.ge 4f
+
+    ldr d0, [x8, x12, lsl #\eshift]
+    add x14, x6, x12
+    mov x11, xzr
+2:
+    cmp x11, x14
+    b.ge 3f
+    ldr d1, [x1, x11, lsl #\eshift]
+    add x13, x10, x11, lsl #\cshift
+    add x13, x13, x12, lsl #\eshift
+    ldr d2, [x13]
+    fmsub d0, d2, d1, d0
+    add x11, x11, #1
+    b 2b
+
+3:
+    add x13, x10, x14, lsl #\cshift
+    add x13, x13, x12, lsl #\eshift
+    ldr d2, [x13]
+    fmul d0, d0, d2
+    str d0, [x7, x12, lsl #\eshift]
+
+    add x12, x12, #1
+    b 1b
+4:
+.endm
+
+.macro DTRSV_LT_EDGE cshift, eshift, thlog
+    lsl x6, x4, #\thlog
+    add x7, x1, x6, lsl #\eshift
+    add x8, x0, x6, lsl #\eshift
+    mul x10, x4, x9
+    add x10, x2, x10
+
+    mov x12, x16
+1:
+    cbz x12, 4f
+    sub x12, x12, #1
+    ldr d0, [x8, x12, lsl #\eshift]
+
+    add x14, x12, #1
+2:
+    cmp x14, x16
+    b.ge 3f
+    ldr d1, [x7, x14, lsl #\eshift]
+    add x15, x6, x12
+    add x13, x10, x15, lsl #\cshift
+    add x13, x13, x14, lsl #\eshift
+    ldr d2, [x13]
+    fmsub d0, d2, d1, d0
+    add x14, x14, #1
+    b 2b
+
+3:
+    add x15, x6, x12
+    add x13, x10, x15, lsl #\cshift
+    add x13, x13, x12, lsl #\eshift
+    ldr d2, [x13]
+    fmul d0, d0, d2
+    str d0, [x7, x12, lsl #\eshift]
+    b 1b
+
+4:
+    cbz x6, 7f
+    mov x11, xzr
+5:
+    cmp x11, x6
+    b.ge 7f
+    ldr d0, [x0, x11, lsl #\eshift]
+    mov x12, xzr
+6:
+    cmp x12, x16
+    b.ge 8f
+    ldr d1, [x7, x12, lsl #\eshift]
+    add x13, x10, x11, lsl #\cshift
+    add x13, x13, x12, lsl #\eshift
+    ldr d2, [x13]
+    fmsub d0, d2, d1, d0
+    add x12, x12, #1
+    b 6b
+8:
+    str d0, [x0, x11, lsl #\eshift]
+    add x11, x11, #1
+    b 5b
+7:
+.endm
+
+// TH16 f32 edge path with a vectorized 8-row prefix.
+// Handles x16 in [8, 15]. x4 = full tiles, x9 = n * 64 bytes.
+.macro STRSV_LN_EDGE8PLUS_TH16
+    lsl x6, x4, #4
+    add x7, x1, x6, lsl #2
+    add x8, x0, x6, lsl #2
+    mul x10, x4, x9
+    add x10, x2, x10           // final tile base
+
+    ld1 {v0.4s, v1.4s}, [x8]
+    cbz x6, 3f
+
+    mov x11, xzr
+    lsr x14, x6, #2
+    movi v20.16b, #0
+    movi v21.16b, #0
+1:
+    add x15, x1, x11, lsl #2
+    ldr q24, [x15]
+
+    add x13, x10, x11, lsl #6
+    ldp q16, q17, [x13, #0]
+    fmls v0.4s, v16.4s, v24.s[0]
+    fmls v1.4s, v17.4s, v24.s[0]
+
+    ldp q16, q17, [x13, #64]
+    fmls v20.4s, v16.4s, v24.s[1]
+    fmls v21.4s, v17.4s, v24.s[1]
+
+    ldp q16, q17, [x13, #128]
+    fmls v0.4s, v16.4s, v24.s[2]
+    fmls v1.4s, v17.4s, v24.s[2]
+
+    ldp q16, q17, [x13, #192]
+    fmls v20.4s, v16.4s, v24.s[3]
+    fmls v21.4s, v17.4s, v24.s[3]
+
+    add x11, x11, #4
+    subs x14, x14, #1
+    b.ne 1b
+
+    fadd v0.4s, v0.4s, v20.4s
+    fadd v1.4s, v1.4s, v21.4s
+
+3:
+    st1 {v0.4s, v1.4s}, [x7]
+
+    add x13, x10, x6, lsl #6
+    TRSV8N_SOLVE_COL_STRIDE 64, x7, x13
+
+    cmp x16, #8
+    b.eq 7f
+
+    mov x12, #8
+4:
+    cmp x12, x16
+    b.ge 7f
+
+    ldr s0, [x8, x12, lsl #2]
+    add x14, x6, x12
+    mov x11, xzr
+5:
+    cmp x11, x14
+    b.ge 6f
+    ldr s1, [x1, x11, lsl #2]
+    add x13, x10, x11, lsl #6
+    add x13, x13, x12, lsl #2
+    ldr s2, [x13]
+    fmsub s0, s2, s1, s0
+    add x11, x11, #1
+    b 5b
+
+6:
+    add x13, x10, x14, lsl #6
+    add x13, x13, x12, lsl #2
+    ldr s2, [x13]
+    fmul s0, s0, s2
+    str s0, [x7, x12, lsl #2]
+
+    add x12, x12, #1
+    b 4b
+7:
+.endm
+
+// TH16 f32 transposed edge path with a vectorized 8-row suffix.
+// Handles x16 in [8, 15]. x4 = full tiles, x9 = n * 64 bytes.
+.macro STRSV_LT_EDGE8_TH16
+    lsl x6, x4, #4
+    add x7, x1, x6, lsl #2
+    add x8, x0, x6, lsl #2
+    mul x10, x4, x9
+    add x10, x2, x10           // final tile base
+
+    ld1 {v0.4s, v1.4s}, [x8]
+    st1 {v0.4s, v1.4s}, [x7]
+
+    cmp x16, #8
+    b.eq 8f
+
+    // Solve local rows r-1 down to 8 using scalar back-substitution.
+    mov x12, x16
+1:
+    cmp x12, #8
+    b.eq 4f
+    sub x12, x12, #1
+    ldr s0, [x8, x12, lsl #2]
+
+    add x14, x12, #1
+2:
+    cmp x14, x16
+    b.ge 3f
+    ldr s1, [x7, x14, lsl #2]
+    add x15, x6, x12
+    add x13, x10, x15, lsl #6
+    add x13, x13, x14, lsl #2
+    ldr s2, [x13]
+    fmsub s0, s2, s1, s0
+    add x14, x14, #1
+    b 2b
+
+3:
+    add x15, x6, x12
+    add x13, x10, x15, lsl #6
+    add x13, x13, x12, lsl #2
+    ldr s2, [x13]
+    fmul s0, s0, s2
+    str s0, [x7, x12, lsl #2]
+    b 1b
+
+    // Apply rows 8..r-1 to the first 8 equations before the 8x8 solve.
+4:
+    mov x12, #8
+5:
+    cmp x12, x16
+    b.ge 8f
+    ldr s1, [x7, x12, lsl #2]
+    mov x11, xzr
+6:
+    cmp x11, #8
+    b.ge 7f
+    ldr s0, [x7, x11, lsl #2]
+    add x15, x6, x11
+    add x13, x10, x15, lsl #6
+    add x13, x13, x12, lsl #2
+    ldr s2, [x13]
+    fmsub s0, s2, s1, s0
+    str s0, [x7, x11, lsl #2]
+    add x11, x11, #1
+    b 6b
+7:
+    add x12, x12, #1
+    b 5b
+
+8:
+    add x13, x10, x6, lsl #6
+    TRSV8T_SOLVE_ROW_STRIDE 64, x7, x13
+
+    cbz x6, 13f
+    ld1 {v16.4s, v17.4s}, [x7]
+    mov x11, x6
+    mov x14, x10
+    mov x15, x0
+9:
+    ldp q0, q1, [x14]
+    fmul v2.4s, v0.4s, v16.4s
+    fmla v2.4s, v1.4s, v17.4s
+    faddp v2.4s, v2.4s, v2.4s
+    faddp v2.4s, v2.4s, v2.4s
+    fmov s4, s2
+
+    ldr s6, [x15]
+    fsub s6, s6, s4
+
+    cmp x16, #8
+    b.eq 12f
+
+    mov x12, #8
+10:
+    cmp x12, x16
+    b.ge 12f
+    ldr s1, [x7, x12, lsl #2]
+    add x13, x14, x12, lsl #2
+    ldr s2, [x13]
+    fmsub s6, s2, s1, s6
+    add x12, x12, #1
+    b 10b
+
+12:
+    str s6, [x15]
+
+    add x14, x14, #64
+    add x15, x15, #4
+    subs x11, x11, #1
+    b.ne 9b
+13:
+.endm
+
 // -----------------------------------------------------------------------------
 // _s_trsv_ln_th16(y, x, L, n)
 // -----------------------------------------------------------------------------
 _s_trsv_ln_th16:
     cbz x3, L_trsvn16_done
 
+    and x16, x3, #15            // edge rows
     lsr x4, x3, #4              // ntiles = n / 16
-    cbz x4, L_trsvn16_done
-
     lsl x9, x3, #6              // row-strip stride bytes = n * 64
     mov x5, #0                  // b = 0
 
 L_trsvn16_block_loop:
     cmp x5, x4
-    b.ge L_trsvn16_done
+    b.ge L_trsvn16_after_full
 
     lsl x6, x5, #4              // start = b * 16
     add x7, x1, x6, lsl #2      // x_local
@@ -605,6 +1002,16 @@ L_trsvn16_skip_prev:
     add x5, x5, #1
     b L_trsvn16_block_loop
 
+L_trsvn16_after_full:
+    cbz x16, L_trsvn16_done
+    cmp x16, #8
+    b.lt L_trsvn16_scalar_edge
+    STRSV_LN_EDGE8PLUS_TH16
+    b L_trsvn16_done
+
+L_trsvn16_scalar_edge:
+    STRSV_LN_EDGE 6, 2, 4
+
 L_trsvn16_done:
     ret
 
@@ -614,11 +1021,26 @@ L_trsvn16_done:
 _s_trsv_lt_th16:
     cbz x3, L_trsvt16_done
 
+    and x16, x3, #15            // edge rows
     lsr x4, x3, #4              // ntiles = n / 16
+    lsl x9, x3, #6              // strip stride bytes = n * 64
+
+    cbz x16, L_trsvt16_no_edge
+    cbnz x4, L_trsvt16_check_vector_edge
+    cmp x16, #13
+    b.ge L_trsvt16_scalar_edge
+L_trsvt16_check_vector_edge:
+    cmp x16, #8
+    b.lt L_trsvt16_scalar_edge
+    STRSV_LT_EDGE8_TH16
+    b L_trsvt16_no_edge
+
+L_trsvt16_scalar_edge:
+    STRSV_LT_EDGE 6, 2, 4
+
+L_trsvt16_no_edge:
     cbz x4, L_trsvt16_done
     sub x4, x4, #1              // b = ntiles - 1
-
-    lsl x9, x3, #6              // strip stride bytes = n * 64
 
 L_trsvt16_block_loop:
     lsl x6, x4, #4              // start = b * 16
@@ -688,15 +1110,14 @@ L_trsvt16_done:
 _s_trsv_ln_th8:
     cbz x3, L_trsvn8_done
 
+    and x16, x3, #7             // edge rows
     lsr x4, x3, #3              // ntiles = n / 8
-    cbz x4, L_trsvn8_done
-
     lsl x9, x3, #5              // row-strip stride bytes = n * 32
     mov x5, #0                  // b = 0
 
 L_trsvn8_block_loop:
     cmp x5, x4
-    b.ge L_trsvn8_done
+    b.ge L_trsvn8_after_full
 
     lsl x6, x5, #3              // start = b * 8
     add x7, x1, x6, lsl #2      // x_local
@@ -773,6 +1194,10 @@ L_trsvn8_skip_prev:
     add x5, x5, #1
     b L_trsvn8_block_loop
 
+L_trsvn8_after_full:
+    cbz x16, L_trsvn8_done
+    STRSV_LN_EDGE 5, 2, 3
+
 L_trsvn8_done:
     ret
 
@@ -782,11 +1207,16 @@ L_trsvn8_done:
 _s_trsv_lt_th8:
     cbz x3, L_trsvt8_done
 
+    and x16, x3, #7             // edge rows
     lsr x4, x3, #3              // ntiles = n / 8
+    lsl x9, x3, #5              // strip stride bytes = n * 32
+
+    cbz x16, L_trsvt8_no_edge
+    STRSV_LT_EDGE 5, 2, 3
+
+L_trsvt8_no_edge:
     cbz x4, L_trsvt8_done
     sub x4, x4, #1              // b = ntiles - 1
-
-    lsl x9, x3, #5              // strip stride bytes = n * 32
 
 L_trsvt8_block_loop:
     lsl x6, x4, #3              // start = b * 8
@@ -843,15 +1273,14 @@ L_trsvt8_done:
 _d_trsv_ln_th8:
     cbz x3, L_dtrsvn8_done
 
+    and x16, x3, #7             // edge rows
     lsr x4, x3, #3              // ntiles = n / 8
-    cbz x4, L_dtrsvn8_done
-
     lsl x9, x3, #6              // row-strip stride bytes = n * 64
     mov x5, xzr                 // b = 0
 
 L_dtrsvn8_block_loop:
     cmp x5, x4
-    b.ge L_dtrsvn8_done
+    b.ge L_dtrsvn8_after_full
 
     lsl x6, x5, #3              // start = b * 8
     add x7, x1, x6, lsl #3      // x_local
@@ -1032,6 +1461,10 @@ L_dtrsvn8_next_block:
     add x5, x5, #1
     b L_dtrsvn8_block_loop
 
+L_dtrsvn8_after_full:
+    cbz x16, L_dtrsvn8_done
+    DTRSV_LN_EDGE 6, 3, 3
+
 L_dtrsvn8_done:
     ret
 
@@ -1042,11 +1475,16 @@ L_dtrsvn8_done:
 _d_trsv_lt_th8:
     cbz x3, L_dtrsvt8_done
 
+    and x16, x3, #7             // edge rows
     lsr x4, x3, #3              // ntiles = n / 8
+    lsl x9, x3, #6              // strip stride bytes = n * 64
+
+    cbz x16, L_dtrsvt8_no_edge
+    DTRSV_LT_EDGE 6, 3, 3
+
+L_dtrsvt8_no_edge:
     cbz x4, L_dtrsvt8_done
     sub x4, x4, #1              // b = ntiles - 1
-
-    lsl x9, x3, #6              // strip stride bytes = n * 64
 
 L_dtrsvt8_block_loop:
     lsl x6, x4, #3              // start = b * 8

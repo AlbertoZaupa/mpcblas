@@ -74,7 +74,7 @@ void run_benchmark_and_test(u64 n, u32 nreps, u32 TH, bool is_t, bool check,
 
     if (check) {
         kernel(b, x, L, n);
-        if (is_t) trsv_lt_ref<real_t>(b, x_ref, L, n, TH);
+        if (is_t) trsv_lt_ref<real_t>(b_ref, x_ref, L, n, TH);
         else trsv_ln_ref<real_t>(b_ref, x_ref, L, n, TH);
         check_equal_within_tol<real_t>(x, x_ref, n, 1, TH, "trsv");
     }
@@ -92,6 +92,7 @@ void run_benchmark_and_test(u64 n, u32 nreps, u32 TH, bool is_t, bool check,
 }
 
 int main(int argc, char** argv) {
+    enable_ftz_daz();
     vector<u64> nvec = {64};
     vector<u64> nrvec = {1 << 23};
     bool check = true;
