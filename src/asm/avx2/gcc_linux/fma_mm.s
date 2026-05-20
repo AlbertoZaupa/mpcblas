@@ -9,20 +9,163 @@ s_fma_mm_nt_8x8_th8:
     je .L_s8_avx_ret
     movq 8(%rsp), %rax
     testq %rax, %rax
-    je .L_s8_avx_fallback
+    je .L_s8_avx_hybrid
     movq %r8, %r10
     orq %r9, %r10
     testq $7, %r10
-    jne .L_s8_avx_fallback
-    testq $3, %rax
-    jne .L_s8_avx_fallback
+    jne .L_s8_avx_hybrid
     jmp s_fma_mm_nt_8x8_th8_core
 
 .L_s8_avx_ret:
     ret
 
-.L_s8_avx_fallback:
-    jmp s_fma_mm_nt_edge_th8_c
+.L_s8_avx_hybrid:
+    pushq %rbx
+    pushq %rbp
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
+
+    movq %rdi, %r12        # dst row-tile pointer
+    movq %rsi, %r13        # C row-tile pointer
+    movq %rdx, %r14        # A row-tile pointer
+    movq %rcx, %r15        # B base pointer
+    movq %r8, %rbx         # rows remaining
+    movq %r9, %rbp         # m
+
+.L_s8_h_row:
+    cmpq $8, %rbx
+    jb .L_s8_h_tail_row
+
+    movq %rbp, %r10
+    andq $-8, %r10         # full_m
+    movq 56(%rsp), %r11    # k
+    testq %r11, %r11
+    je .L_s8_h_full_row_edge_all
+    testq %r10, %r10
+    je .L_s8_h_full_row_edge_all
+
+    movq %r12, %rdi
+    movq %r13, %rsi
+    movq %r14, %rdx
+    movq %r15, %rcx
+    movq $8, %r8
+    movq %r10, %r9
+    pushq %r11
+    call s_fma_mm_nt_8x8_th8_core
+    addq $8, %rsp
+
+    movq %rbp, %r10
+    andq $-8, %r10
+    movq 56(%rsp), %r11
+    cmpq %rbp, %r10
+    je .L_s8_h_row_done
+
+    movq %r10, %rax
+    shlq $5, %rax
+    leaq (%r12, %rax), %rdi
+    leaq (%r13, %rax), %rsi
+    movq %r10, %rax
+    imulq %r11, %rax
+    shlq $2, %rax
+    leaq (%r15, %rax), %rcx
+    movq %r14, %rdx
+    movq $8, %r8
+    movq %rbp, %r9
+    subq %r10, %r9
+    pushq %r11
+    call .L_s_fma_mm_nt_edge_th8_avx
+    addq $8, %rsp
+    jmp .L_s8_h_row_done
+
+.L_s8_h_full_row_edge_all:
+    movq %r12, %rdi
+    movq %r13, %rsi
+    movq %r14, %rdx
+    movq %r15, %rcx
+    movq $8, %r8
+    movq %rbp, %r9
+    pushq %r11
+    call .L_s_fma_mm_nt_edge_th8_avx
+    addq $8, %rsp
+
+.L_s8_h_row_done:
+    movq %rbp, %rax
+    shlq $5, %rax
+    addq %rax, %r12
+    addq %rax, %r13
+    movq 56(%rsp), %rax
+    shlq $5, %rax
+    addq %rax, %r14
+    subq $8, %rbx
+    ja .L_s8_h_row
+    jmp .L_s8_h_done
+
+.L_s8_h_tail_row:
+    testq %rbx, %rbx
+    je .L_s8_h_done
+    movq %rbp, %r10
+    andq $-8, %r10
+    movq 56(%rsp), %r11
+    testq %r11, %r11
+    je .L_s8_h_tail_row_edge_all
+    testq %r10, %r10
+    je .L_s8_h_tail_row_edge_all
+
+    movq %r12, %rdi
+    movq %r13, %rsi
+    movq %r14, %rdx
+    movq %r15, %rcx
+    movq $8, %r8
+    movq %r10, %r9
+    pushq %r11
+    call s_fma_mm_nt_8x8_th8_core
+    addq $8, %rsp
+
+    movq %rbp, %r10
+    andq $-8, %r10
+    movq 56(%rsp), %r11
+    cmpq %rbp, %r10
+    je .L_s8_h_done
+
+    movq %r10, %rax
+    shlq $5, %rax
+    leaq (%r12, %rax), %rdi
+    leaq (%r13, %rax), %rsi
+    movq %r10, %rax
+    imulq %r11, %rax
+    shlq $2, %rax
+    leaq (%r15, %rax), %rcx
+    movq %r14, %rdx
+    movq %rbx, %r8
+    movq %rbp, %r9
+    subq %r10, %r9
+    pushq %r11
+    call .L_s_fma_mm_nt_edge_th8_avx
+    addq $8, %rsp
+    jmp .L_s8_h_done
+
+.L_s8_h_tail_row_edge_all:
+    movq %r12, %rdi
+    movq %r13, %rsi
+    movq %r14, %rdx
+    movq %r15, %rcx
+    movq %rbx, %r8
+    movq %rbp, %r9
+    pushq %r11
+    call .L_s_fma_mm_nt_edge_th8_avx
+    addq $8, %rsp
+
+.L_s8_h_done:
+    popq %r15
+    popq %r14
+    popq %r13
+    popq %r12
+    popq %rbp
+    popq %rbx
+    vzeroupper
+    ret
 
 s_fma_mm_nt_8x8_th8_core:
     # rdi = dst
@@ -34,6 +177,8 @@ s_fma_mm_nt_8x8_th8_core:
     # [rsp+8] = k
 
     pushq %r12
+    pushq %r13
+    pushq %r14
 
     # Remap args to legacy register roles; keep additive input pointer in r12
     movq %rsi, %r12
@@ -41,7 +186,7 @@ s_fma_mm_nt_8x8_th8_core:
     movq %rcx, %rdx
     movq %r8, %rcx
     movq %r9, %r8
-    movq 16(%rsp), %r9
+    movq 32(%rsp), %r9
     
     # We will store in rcx the "barrier" pointer
     # for C, and in r8 the barrier pointer for B.
@@ -53,9 +198,12 @@ s_fma_mm_nt_8x8_th8_core:
     shl $2, %r8
     addq %rdx, %r8
 
-    # r9 now contains k * 4. we rescale
-    # k in order to make use of lea and spare
-    # integer registers within the loops.
+    # r13 = full A/B tile stride, r14 = tail k count, r9 = unrolled k bytes.
+    movq %r9, %r13
+    shl $5, %r13
+    movq %r9, %r14
+    andq $3, %r14
+    andq $-4, %r9
     shl $2, %r9
 
     # Loop over rows of C and A.
@@ -81,6 +229,8 @@ s_fma_mm_nt_8x8_th8_core:
     # r11 will hold the pointer to A.
     movq $0, %rax
     movq %rsi, %r11
+    testq %r9, %r9
+    je .Ktail_start_s8
 .Kloop_unrolled_4:
     # Perfmorm ymm[0:7] += A * B'
     vmovaps (%r11), %ymm8
@@ -165,6 +315,37 @@ s_fma_mm_nt_8x8_th8_core:
     cmpq %rax, %r9
     jne .Kloop_unrolled_4 
 
+.Ktail_start_s8:
+    movq %r14, %rax
+    testq %rax, %rax
+    je .Kloop_done_s8
+
+.Ktail_s8:
+    vmovaps (%r11), %ymm8
+    vbroadcastss (%r10), %ymm9
+    vfmadd231ps %ymm8, %ymm9, %ymm0
+    vbroadcastss 4(%r10), %ymm9
+    vfmadd231ps %ymm8, %ymm9, %ymm1
+    vbroadcastss 8(%r10), %ymm9
+    vfmadd231ps %ymm8, %ymm9, %ymm2
+    vbroadcastss 12(%r10), %ymm9
+    vfmadd231ps %ymm8, %ymm9, %ymm3
+    vbroadcastss 16(%r10), %ymm9
+    vfmadd231ps %ymm8, %ymm9, %ymm4
+    vbroadcastss 20(%r10), %ymm9
+    vfmadd231ps %ymm8, %ymm9, %ymm5
+    vbroadcastss 24(%r10), %ymm9
+    vfmadd231ps %ymm8, %ymm9, %ymm6
+    vbroadcastss 28(%r10), %ymm9
+    vfmadd231ps %ymm8, %ymm9, %ymm7
+
+    addq $32, %r10
+    addq $32, %r11
+    decq %rax
+    jne .Ktail_s8
+
+.Kloop_done_s8:
+
     # Exiting the K-loop, we store C and increment
     # it's pointer.
     vmovaps %ymm0, (%rdi)
@@ -185,9 +366,11 @@ s_fma_mm_nt_8x8_th8_core:
 
     # Increment pointer to A, then
     # check if we reached end of C
-    leaq (%rsi, %r9, 8), %rsi
+    addq %r13, %rsi
     cmpq %rdi, %rcx
     jne .RowloopA
+    popq %r14
+    popq %r13
     popq %r12
     vzeroupper
     ret
@@ -218,21 +401,119 @@ s_fma_mm_nt_16x4_th16:
     testq %r9, %r9
     je .L_s16_avx_ret
     movq 8(%rsp), %rax
-    testq %rax, %rax
-    je .L_s16_avx_fallback
     movq %r8, %r10
     orq %r9, %r10
     testq $15, %r10
-    jne .L_s16_avx_fallback
-    testq $3, %rax
-    jne .L_s16_avx_fallback
+    jne .L_s16_avx_hybrid
     jmp s_fma_mm_nt_16x4_th16_core
 
 .L_s16_avx_ret:
     ret
 
-.L_s16_avx_fallback:
-    jmp s_fma_mm_nt_edge_th16_c
+.L_s16_avx_hybrid:
+    pushq %rbx
+    pushq %rbp
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
+
+    movq %rdi, %r12        # dst row-tile pointer
+    movq %rsi, %r13        # C row-tile pointer
+    movq %rdx, %r14        # A row-tile pointer
+    movq %rcx, %r15        # B base pointer
+    movq %r8, %rbx         # rows remaining
+    movq %r9, %rbp         # m
+
+.L_s16_h_row:
+    cmpq $16, %rbx
+    jb .L_s16_h_tail_row
+
+    movq %rbp, %r10
+    andq $-16, %r10        # full_m
+    movq 56(%rsp), %r11    # k
+    testq %r10, %r10
+    je .L_s16_h_full_row_edge_all
+
+    movq %r12, %rdi
+    movq %r13, %rsi
+    movq %r14, %rdx
+    movq %r15, %rcx
+    movq $16, %r8
+    movq %r10, %r9
+    pushq %r11
+    call s_fma_mm_nt_16x4_th16_core
+    addq $8, %rsp
+
+    movq %rbp, %r10
+    andq $-16, %r10
+    movq 56(%rsp), %r11
+    cmpq %rbp, %r10
+    je .L_s16_h_row_done
+
+    movq %r10, %rax
+    shlq $6, %rax
+    leaq (%r12, %rax), %rdi
+    leaq (%r13, %rax), %rsi
+    movq %r10, %rax
+    imulq %r11, %rax
+    shlq $2, %rax
+    leaq (%r15, %rax), %rcx
+    movq %r14, %rdx
+    movq $16, %r8
+    movq %rbp, %r9
+    subq %r10, %r9
+    pushq %r11
+    call .L_s_fma_mm_nt_edge_th16_avx
+    addq $8, %rsp
+    jmp .L_s16_h_row_done
+
+.L_s16_h_full_row_edge_all:
+    movq %r12, %rdi
+    movq %r13, %rsi
+    movq %r14, %rdx
+    movq %r15, %rcx
+    movq $16, %r8
+    movq %rbp, %r9
+    pushq %r11
+    call .L_s_fma_mm_nt_edge_th16_avx
+    addq $8, %rsp
+
+.L_s16_h_row_done:
+    movq %rbp, %rax
+    shlq $6, %rax
+    addq %rax, %r12
+    addq %rax, %r13
+    movq 56(%rsp), %rax
+    shlq $6, %rax
+    addq %rax, %r14
+    subq $16, %rbx
+    ja .L_s16_h_row
+    jmp .L_s16_h_done
+
+.L_s16_h_tail_row:
+    testq %rbx, %rbx
+    je .L_s16_h_done
+    movq 56(%rsp), %r11
+    movq %r12, %rdi
+    movq %r13, %rsi
+    movq %r14, %rdx
+    movq %r15, %rcx
+    movq %rbx, %r8
+    movq %rbp, %r9
+    pushq %r11
+    call .L_s_fma_mm_nt_edge_th16_avx
+    addq $8, %rsp
+
+.L_s16_h_done:
+    popq %r15
+    popq %r14
+    popq %r13
+    popq %r12
+    popq %rbp
+    popq %rbx
+    vzeroupper
+    ret
 
 s_fma_mm_nt_16x4_th16_core:
     # New ABI:
@@ -245,7 +526,7 @@ s_fma_mm_nt_16x4_th16_core:
     pushq %rbx
     
     # rdi = dst, rsi = C, rdx = A, rcx = B, r8 = n, r9 = m, [rsp+8] = k
-    subq $8, %rsp
+    subq $16, %rsp
 
     # Save additive input pointer (C) and remap args to legacy register roles.
     movq %rsi, (%rsp)
@@ -253,11 +534,14 @@ s_fma_mm_nt_16x4_th16_core:
     movq %rcx, %rdx
     movq %r8, %rcx
     movq %r9, %r8
-    movq 56(%rsp), %r9
+    movq 64(%rsp), %r9
     
     # r12 = A tile stride = k * 64 (TH=16, 16 floats per column = 64 bytes)
     movq %r9, %r12
     shl $6, %r12
+    movq %r9, %rax
+    andq $3, %rax
+    movq %rax, 8(%rsp)
     
     # r14 = m (for column loop)
     movq %r8, %r14
@@ -267,8 +551,9 @@ s_fma_mm_nt_16x4_th16_core:
     shl $2, %rcx
     leaq (%rdi, %rcx, 1), %rbx  # rbx = C_end
     
-    # r15 = k * 64 (for K loop comparison)
+    # r15 = floor(k / 4) * 4 * 64 (for the unrolled K loop)
     movq %r9, %r15
+    andq $-4, %r15
     shl $6, %r15
 
 .RowloopA_16x4_th16:
@@ -292,10 +577,12 @@ s_fma_mm_nt_16x4_th16_core:
     vmovaps 192(%rax), %ymm3        # C[0:8, col+3]
     vmovaps 224(%rax), %ymm7        # C[8:16, col+3]
 
-    leaq (%rcx, %r15, 1), %rax       # rax = B end pointer for this subtile
-    movq %rsi, %r13                  # r13 = A pointer
+	    leaq (%rcx, %r15, 1), %rax       # rax = B end pointer for this subtile
+	    movq %rsi, %r13                  # r13 = A pointer
+	    cmpq %rax, %rcx
+	    je .Ktail_16x4_th16_s0_start
 
-.Kloop_16x4_th16_s0:
+	.Kloop_16x4_th16_s0:
     # k + 0
     vmovaps (%r13), %ymm8
     vmovaps 32(%r13), %ymm9
@@ -361,9 +648,36 @@ s_fma_mm_nt_16x4_th16_core:
     vfmadd231ps %ymm9, %ymm10, %ymm7
 
     addq $256, %r13                  # A += 4 * 64
-    addq $256, %rcx                  # B += 4 * 64
-    cmpq %rax, %rcx                  # Compare with B end
-    jb .Kloop_16x4_th16_s0
+	    addq $256, %rcx                  # B += 4 * 64
+	    cmpq %rax, %rcx                  # Compare with B end
+	    jb .Kloop_16x4_th16_s0
+
+.Ktail_16x4_th16_s0_start:
+	    movq 8(%rsp), %rax
+	    testq %rax, %rax
+	    je .Kdone_16x4_th16_s0
+
+.Ktail_16x4_th16_s0:
+	    vmovaps (%r13), %ymm8
+	    vmovaps 32(%r13), %ymm9
+	    vbroadcastss (%rcx), %ymm10
+	    vfmadd231ps %ymm8, %ymm10, %ymm0
+	    vfmadd231ps %ymm9, %ymm10, %ymm4
+	    vbroadcastss 4(%rcx), %ymm10
+	    vfmadd231ps %ymm8, %ymm10, %ymm1
+	    vfmadd231ps %ymm9, %ymm10, %ymm5
+	    vbroadcastss 8(%rcx), %ymm10
+	    vfmadd231ps %ymm8, %ymm10, %ymm2
+	    vfmadd231ps %ymm9, %ymm10, %ymm6
+	    vbroadcastss 12(%rcx), %ymm10
+	    vfmadd231ps %ymm8, %ymm10, %ymm3
+	    vfmadd231ps %ymm9, %ymm10, %ymm7
+	    addq $64, %r13
+	    addq $64, %rcx
+	    decq %rax
+	    jne .Ktail_16x4_th16_s0
+
+.Kdone_16x4_th16_s0:
 
     # Store C
     vmovaps %ymm0, (%r11)
@@ -392,10 +706,12 @@ s_fma_mm_nt_16x4_th16_core:
     vmovaps 192(%rax), %ymm3
     vmovaps 224(%rax), %ymm7
 
-    leaq (%rcx, %r15, 1), %rax
-    movq %rsi, %r13
+	    leaq (%rcx, %r15, 1), %rax
+	    movq %rsi, %r13
+	    cmpq %rax, %rcx
+	    je .Ktail_16x4_th16_s1_start
 
-.Kloop_16x4_th16_s1:
+	.Kloop_16x4_th16_s1:
     vmovaps (%r13), %ymm8
     vmovaps 32(%r13), %ymm9
     vbroadcastss (%rcx), %ymm10
@@ -456,10 +772,37 @@ s_fma_mm_nt_16x4_th16_core:
     vfmadd231ps %ymm8, %ymm10, %ymm3
     vfmadd231ps %ymm9, %ymm10, %ymm7
 
-    addq $256, %r13
-    addq $256, %rcx
-    cmpq %rax, %rcx
-    jb .Kloop_16x4_th16_s1
+	    addq $256, %r13
+	    addq $256, %rcx
+	    cmpq %rax, %rcx
+	    jb .Kloop_16x4_th16_s1
+
+.Ktail_16x4_th16_s1_start:
+	    movq 8(%rsp), %rax
+	    testq %rax, %rax
+	    je .Kdone_16x4_th16_s1
+
+.Ktail_16x4_th16_s1:
+	    vmovaps (%r13), %ymm8
+	    vmovaps 32(%r13), %ymm9
+	    vbroadcastss (%rcx), %ymm10
+	    vfmadd231ps %ymm8, %ymm10, %ymm0
+	    vfmadd231ps %ymm9, %ymm10, %ymm4
+	    vbroadcastss 4(%rcx), %ymm10
+	    vfmadd231ps %ymm8, %ymm10, %ymm1
+	    vfmadd231ps %ymm9, %ymm10, %ymm5
+	    vbroadcastss 8(%rcx), %ymm10
+	    vfmadd231ps %ymm8, %ymm10, %ymm2
+	    vfmadd231ps %ymm9, %ymm10, %ymm6
+	    vbroadcastss 12(%rcx), %ymm10
+	    vfmadd231ps %ymm8, %ymm10, %ymm3
+	    vfmadd231ps %ymm9, %ymm10, %ymm7
+	    addq $64, %r13
+	    addq $64, %rcx
+	    decq %rax
+	    jne .Ktail_16x4_th16_s1
+
+.Kdone_16x4_th16_s1:
 
     vmovaps %ymm0, (%r11)
     vmovaps %ymm4, 32(%r11)
@@ -487,10 +830,12 @@ s_fma_mm_nt_16x4_th16_core:
     vmovaps 192(%rax), %ymm3
     vmovaps 224(%rax), %ymm7
 
-    leaq (%rcx, %r15, 1), %rax
-    movq %rsi, %r13
+	    leaq (%rcx, %r15, 1), %rax
+	    movq %rsi, %r13
+	    cmpq %rax, %rcx
+	    je .Ktail_16x4_th16_s2_start
 
-.Kloop_16x4_th16_s2:
+	.Kloop_16x4_th16_s2:
     vmovaps (%r13), %ymm8
     vmovaps 32(%r13), %ymm9
     vbroadcastss (%rcx), %ymm10
@@ -551,10 +896,37 @@ s_fma_mm_nt_16x4_th16_core:
     vfmadd231ps %ymm8, %ymm10, %ymm3
     vfmadd231ps %ymm9, %ymm10, %ymm7
 
-    addq $256, %r13
-    addq $256, %rcx
-    cmpq %rax, %rcx
-    jb .Kloop_16x4_th16_s2
+	    addq $256, %r13
+	    addq $256, %rcx
+	    cmpq %rax, %rcx
+	    jb .Kloop_16x4_th16_s2
+
+.Ktail_16x4_th16_s2_start:
+	    movq 8(%rsp), %rax
+	    testq %rax, %rax
+	    je .Kdone_16x4_th16_s2
+
+.Ktail_16x4_th16_s2:
+	    vmovaps (%r13), %ymm8
+	    vmovaps 32(%r13), %ymm9
+	    vbroadcastss (%rcx), %ymm10
+	    vfmadd231ps %ymm8, %ymm10, %ymm0
+	    vfmadd231ps %ymm9, %ymm10, %ymm4
+	    vbroadcastss 4(%rcx), %ymm10
+	    vfmadd231ps %ymm8, %ymm10, %ymm1
+	    vfmadd231ps %ymm9, %ymm10, %ymm5
+	    vbroadcastss 8(%rcx), %ymm10
+	    vfmadd231ps %ymm8, %ymm10, %ymm2
+	    vfmadd231ps %ymm9, %ymm10, %ymm6
+	    vbroadcastss 12(%rcx), %ymm10
+	    vfmadd231ps %ymm8, %ymm10, %ymm3
+	    vfmadd231ps %ymm9, %ymm10, %ymm7
+	    addq $64, %r13
+	    addq $64, %rcx
+	    decq %rax
+	    jne .Ktail_16x4_th16_s2
+
+.Kdone_16x4_th16_s2:
 
     vmovaps %ymm0, (%r11)
     vmovaps %ymm4, 32(%r11)
@@ -582,10 +954,12 @@ s_fma_mm_nt_16x4_th16_core:
     vmovaps 192(%rax), %ymm3
     vmovaps 224(%rax), %ymm7
 
-    leaq (%rcx, %r15, 1), %rax
-    movq %rsi, %r13
+	    leaq (%rcx, %r15, 1), %rax
+	    movq %rsi, %r13
+	    cmpq %rax, %rcx
+	    je .Ktail_16x4_th16_s3_start
 
-.Kloop_16x4_th16_s3:
+	.Kloop_16x4_th16_s3:
     vmovaps (%r13), %ymm8
     vmovaps 32(%r13), %ymm9
     vbroadcastss (%rcx), %ymm10
@@ -646,10 +1020,37 @@ s_fma_mm_nt_16x4_th16_core:
     vfmadd231ps %ymm8, %ymm10, %ymm3
     vfmadd231ps %ymm9, %ymm10, %ymm7
 
-    addq $256, %r13
-    addq $256, %rcx
-    cmpq %rax, %rcx
-    jb .Kloop_16x4_th16_s3
+	    addq $256, %r13
+	    addq $256, %rcx
+	    cmpq %rax, %rcx
+	    jb .Kloop_16x4_th16_s3
+
+.Ktail_16x4_th16_s3_start:
+	    movq 8(%rsp), %rax
+	    testq %rax, %rax
+	    je .Kdone_16x4_th16_s3
+
+.Ktail_16x4_th16_s3:
+	    vmovaps (%r13), %ymm8
+	    vmovaps 32(%r13), %ymm9
+	    vbroadcastss (%rcx), %ymm10
+	    vfmadd231ps %ymm8, %ymm10, %ymm0
+	    vfmadd231ps %ymm9, %ymm10, %ymm4
+	    vbroadcastss 4(%rcx), %ymm10
+	    vfmadd231ps %ymm8, %ymm10, %ymm1
+	    vfmadd231ps %ymm9, %ymm10, %ymm5
+	    vbroadcastss 8(%rcx), %ymm10
+	    vfmadd231ps %ymm8, %ymm10, %ymm2
+	    vfmadd231ps %ymm9, %ymm10, %ymm6
+	    vbroadcastss 12(%rcx), %ymm10
+	    vfmadd231ps %ymm8, %ymm10, %ymm3
+	    vfmadd231ps %ymm9, %ymm10, %ymm7
+	    addq $64, %r13
+	    addq $64, %rcx
+	    decq %rax
+	    jne .Ktail_16x4_th16_s3
+
+.Kdone_16x4_th16_s3:
 
     vmovaps %ymm0, (%r11)
     vmovaps %ymm4, 32(%r11)
@@ -676,7 +1077,7 @@ s_fma_mm_nt_16x4_th16_core:
     cmpq %rbx, %rdi                 # Compare C with C_end
     jb .RowloopA_16x4_th16
     
-    addq $8, %rsp
+	    addq $16, %rsp
     popq %rbx
     popq %r15
     popq %r14
@@ -722,20 +1123,163 @@ d_fma_mm_nt_8x4_th8:
     je .L_d8_avx_ret
     movq 8(%rsp), %rax
     testq %rax, %rax
-    je .L_d8_avx_fallback
+    je .L_d8_avx_hybrid
     movq %r8, %r10
     orq %r9, %r10
     testq $7, %r10
-    jne .L_d8_avx_fallback
-    testq $3, %rax
-    jne .L_d8_avx_fallback
+    jne .L_d8_avx_hybrid
     jmp d_fma_mm_nt_8x4_th8_core
 
 .L_d8_avx_ret:
     ret
 
-.L_d8_avx_fallback:
-    jmp d_fma_mm_nt_edge_th8_c
+.L_d8_avx_hybrid:
+    pushq %rbx
+    pushq %rbp
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
+
+    movq %rdi, %r12        # dst row-tile pointer
+    movq %rsi, %r13        # C row-tile pointer
+    movq %rdx, %r14        # A row-tile pointer
+    movq %rcx, %r15        # B base pointer
+    movq %r8, %rbx         # rows remaining
+    movq %r9, %rbp         # m
+
+.L_d8_h_row:
+    cmpq $8, %rbx
+    jb .L_d8_h_tail_row
+
+    movq %rbp, %r10
+    andq $-8, %r10         # full_m
+    movq 56(%rsp), %r11    # k
+    testq %r11, %r11
+    je .L_d8_h_full_row_edge_all
+    testq %r10, %r10
+    je .L_d8_h_full_row_edge_all
+
+    movq %r12, %rdi
+    movq %r13, %rsi
+    movq %r14, %rdx
+    movq %r15, %rcx
+    movq $8, %r8
+    movq %r10, %r9
+    pushq %r11
+    call d_fma_mm_nt_8x4_th8_core
+    addq $8, %rsp
+
+    movq %rbp, %r10
+    andq $-8, %r10
+    movq 56(%rsp), %r11
+    cmpq %rbp, %r10
+    je .L_d8_h_row_done
+
+    movq %r10, %rax
+    shlq $6, %rax
+    leaq (%r12, %rax), %rdi
+    leaq (%r13, %rax), %rsi
+    movq %r10, %rax
+    imulq %r11, %rax
+    shlq $3, %rax
+    leaq (%r15, %rax), %rcx
+    movq %r14, %rdx
+    movq $8, %r8
+    movq %rbp, %r9
+    subq %r10, %r9
+    pushq %r11
+    call .L_d_fma_mm_nt_edge_th8_avx
+    addq $8, %rsp
+    jmp .L_d8_h_row_done
+
+.L_d8_h_full_row_edge_all:
+    movq %r12, %rdi
+    movq %r13, %rsi
+    movq %r14, %rdx
+    movq %r15, %rcx
+    movq $8, %r8
+    movq %rbp, %r9
+    pushq %r11
+    call .L_d_fma_mm_nt_edge_th8_avx
+    addq $8, %rsp
+
+.L_d8_h_row_done:
+    movq %rbp, %rax
+    shlq $6, %rax
+    addq %rax, %r12
+    addq %rax, %r13
+    movq 56(%rsp), %rax
+    shlq $6, %rax
+    addq %rax, %r14
+    subq $8, %rbx
+    ja .L_d8_h_row
+    jmp .L_d8_h_done
+
+.L_d8_h_tail_row:
+    testq %rbx, %rbx
+    je .L_d8_h_done
+    movq %rbp, %r10
+    andq $-8, %r10
+    movq 56(%rsp), %r11
+    testq %r11, %r11
+    je .L_d8_h_tail_row_edge_all
+    testq %r10, %r10
+    je .L_d8_h_tail_row_edge_all
+
+    movq %r12, %rdi
+    movq %r13, %rsi
+    movq %r14, %rdx
+    movq %r15, %rcx
+    movq $8, %r8
+    movq %r10, %r9
+    pushq %r11
+    call d_fma_mm_nt_8x4_th8_core
+    addq $8, %rsp
+
+    movq %rbp, %r10
+    andq $-8, %r10
+    movq 56(%rsp), %r11
+    cmpq %rbp, %r10
+    je .L_d8_h_done
+
+    movq %r10, %rax
+    shlq $6, %rax
+    leaq (%r12, %rax), %rdi
+    leaq (%r13, %rax), %rsi
+    movq %r10, %rax
+    imulq %r11, %rax
+    shlq $3, %rax
+    leaq (%r15, %rax), %rcx
+    movq %r14, %rdx
+    movq %rbx, %r8
+    movq %rbp, %r9
+    subq %r10, %r9
+    pushq %r11
+    call .L_d_fma_mm_nt_edge_th8_avx
+    addq $8, %rsp
+    jmp .L_d8_h_done
+
+.L_d8_h_tail_row_edge_all:
+    movq %r12, %rdi
+    movq %r13, %rsi
+    movq %r14, %rdx
+    movq %r15, %rcx
+    movq %rbx, %r8
+    movq %rbp, %r9
+    pushq %r11
+    call .L_d_fma_mm_nt_edge_th8_avx
+    addq $8, %rsp
+
+.L_d8_h_done:
+    popq %r15
+    popq %r14
+    popq %r13
+    popq %r12
+    popq %rbp
+    popq %rbx
+    vzeroupper
+    ret
 
 d_fma_mm_nt_8x4_th8_core:
     # rdi = dst
@@ -749,12 +1293,13 @@ d_fma_mm_nt_8x4_th8_core:
     pushq %r12
     pushq %r13
     pushq %r14
+    pushq %r15
 
     # Keep C in r12 and remap A/B into the same roles as the f32 kernels.
     movq %rsi, %r12
     movq %rdx, %rsi
     movq %rcx, %rdx
-    movq 32(%rsp), %rax
+    movq 40(%rsp), %rax
 
     # r14 = dst_end = dst + n * m * sizeof(f64)
     movq %r8, %r14
@@ -768,11 +1313,14 @@ d_fma_mm_nt_8x4_th8_core:
     shlq $3, %r8
     addq %rdx, %r8
 
-    # r9 = k in bytes, r13 = one TH=8 tile stride in bytes.
+    # r9 = unrolled k bytes, r13 = one TH=8 tile stride, r15 = tail k count.
+    movq %rax, %r15
+    andq $3, %r15
     movq %rax, %r9
+    andq $-4, %r9
     shlq $3, %r9
-    movq %r9, %r13
-    shlq $3, %r13
+    movq %rax, %r13
+    shlq $6, %r13
 
     .p2align 4
 .L_dmm_rowA:
@@ -780,21 +1328,23 @@ d_fma_mm_nt_8x4_th8_core:
 
     .p2align 4
 .L_dmm_rowB:
-    # ---- Subtile 0: columns 0..3 of the TH=8 B tile ----
-    movq %r10, %rcx
-    movq %rsi, %r11
-    xorq %rax, %rax
+	    # ---- Subtile 0: columns 0..3 of the TH=8 B tile ----
+		    movq %r10, %rcx
+		    movq %rsi, %r11
+		    xorq %rax, %rax
 
-    vmovapd (%r12), %ymm0
-    vmovapd 32(%r12), %ymm1
-    vmovapd 64(%r12), %ymm2
+		    vmovapd (%r12), %ymm0
+	    vmovapd 32(%r12), %ymm1
+	    vmovapd 64(%r12), %ymm2
     vmovapd 96(%r12), %ymm3
     vmovapd 128(%r12), %ymm4
-    vmovapd 160(%r12), %ymm5
-    vmovapd 192(%r12), %ymm6
-    vmovapd 224(%r12), %ymm7
+	    vmovapd 160(%r12), %ymm5
+	    vmovapd 192(%r12), %ymm6
+	    vmovapd 224(%r12), %ymm7
+	    testq %r9, %r9
+	    je .L_dmm_tail_s0_start
 
-    .p2align 4
+	    .p2align 4
 .L_dmm_k_s0:
     DMM_8X4_KSTEP 0, 32, 0, 8, 16, 24
     DMM_8X4_KSTEP 64, 96, 64, 72, 80, 88
@@ -804,8 +1354,22 @@ d_fma_mm_nt_8x4_th8_core:
     addq $256, %r11
     addq $256, %rcx
     addq $32, %rax
-    cmpq %rax, %r9
-    jne .L_dmm_k_s0
+	    cmpq %rax, %r9
+	    jne .L_dmm_k_s0
+
+.L_dmm_tail_s0_start:
+	    movq %r15, %rax
+	    testq %rax, %rax
+	    je .L_dmm_done_s0
+
+.L_dmm_tail_s0:
+	    DMM_8X4_KSTEP 0, 32, 0, 8, 16, 24
+	    addq $64, %r11
+	    addq $64, %rcx
+	    decq %rax
+	    jne .L_dmm_tail_s0
+
+.L_dmm_done_s0:
 
     vmovapd %ymm0, (%rdi)
     vmovapd %ymm1, 32(%rdi)
@@ -816,21 +1380,23 @@ d_fma_mm_nt_8x4_th8_core:
     vmovapd %ymm6, 192(%rdi)
     vmovapd %ymm7, 224(%rdi)
 
-    # ---- Subtile 1: columns 4..7 of the TH=8 B tile ----
-    leaq 32(%r10), %rcx
-    movq %rsi, %r11
-    xorq %rax, %rax
+	    # ---- Subtile 1: columns 4..7 of the TH=8 B tile ----
+		    leaq 32(%r10), %rcx
+		    movq %rsi, %r11
+		    xorq %rax, %rax
 
-    vmovapd 256(%r12), %ymm0
-    vmovapd 288(%r12), %ymm1
-    vmovapd 320(%r12), %ymm2
+		    vmovapd 256(%r12), %ymm0
+	    vmovapd 288(%r12), %ymm1
+	    vmovapd 320(%r12), %ymm2
     vmovapd 352(%r12), %ymm3
     vmovapd 384(%r12), %ymm4
-    vmovapd 416(%r12), %ymm5
-    vmovapd 448(%r12), %ymm6
-    vmovapd 480(%r12), %ymm7
+	    vmovapd 416(%r12), %ymm5
+	    vmovapd 448(%r12), %ymm6
+	    vmovapd 480(%r12), %ymm7
+	    testq %r9, %r9
+	    je .L_dmm_tail_s1_start
 
-    .p2align 4
+	    .p2align 4
 .L_dmm_k_s1:
     DMM_8X4_KSTEP 0, 32, 0, 8, 16, 24
     DMM_8X4_KSTEP 64, 96, 64, 72, 80, 88
@@ -840,8 +1406,22 @@ d_fma_mm_nt_8x4_th8_core:
     addq $256, %r11
     addq $256, %rcx
     addq $32, %rax
-    cmpq %rax, %r9
-    jne .L_dmm_k_s1
+	    cmpq %rax, %r9
+	    jne .L_dmm_k_s1
+
+.L_dmm_tail_s1_start:
+	    movq %r15, %rax
+	    testq %rax, %rax
+	    je .L_dmm_done_s1
+
+.L_dmm_tail_s1:
+	    DMM_8X4_KSTEP 0, 32, 0, 8, 16, 24
+	    addq $64, %r11
+	    addq $64, %rcx
+	    decq %rax
+	    jne .L_dmm_tail_s1
+
+.L_dmm_done_s1:
 
     vmovapd %ymm0, 256(%rdi)
     vmovapd %ymm1, 288(%rdi)
@@ -862,14 +1442,311 @@ d_fma_mm_nt_8x4_th8_core:
     cmpq %rdi, %r14
     jne .L_dmm_rowA
 
+    popq %r15
     popq %r14
     popq %r13
     popq %r12
     vzeroupper
     ret
 
-    .size d_fma_mm_nt_8x4_th8, .-d_fma_mm_nt_8x4_th8
-    .purgem DMM_8X4_KSTEP
+	    .size d_fma_mm_nt_8x4_th8, .-d_fma_mm_nt_8x4_th8
+	    .purgem DMM_8X4_KSTEP
+
+	# Edge kernels operate on one physical row tile and an arbitrary number
+	# of logical columns.  They intentionally write the padded row lanes.
+.L_s_fma_mm_nt_edge_th8_avx:
+	    testq %r8, %r8
+	    je .L_s_edge8_ret_fast
+	    testq %r9, %r9
+	    je .L_s_edge8_ret_fast
+	    pushq %rbx
+	    pushq %rbp
+	    pushq %r12
+	    pushq %r13
+	    pushq %r14
+	    pushq %r15
+
+	    movq %rdi, %r12        # current dst column tile
+	    movq %rsi, %r13        # current C column tile
+	    movq %rdx, %r14        # A row tile
+	    movq %rcx, %r15        # current B row tile
+	    movq %r9, %rbx         # columns remaining
+	    movq 56(%rsp), %rbp    # k
+
+.L_s_edge8_coltile:
+	    movq $8, %r8
+	    cmpq %r8, %rbx
+	    cmovbq %rbx, %r8       # columns in this tile
+	    xorq %r9, %r9          # column within tile
+
+.L_s_edge8_col:
+	    cmpq %r8, %r9
+	    jae .L_s_edge8_next_coltile
+
+	    movq %r9, %rax
+	    shlq $5, %rax
+	    leaq (%r13, %rax), %r10
+	    leaq (%r12, %rax), %r11
+	    leaq (%r15, %r9, 4), %rcx
+
+	    vmovaps (%r10), %ymm0
+	    testq %rbp, %rbp
+	    je .L_s_edge8_store
+	    movq %r14, %rdx
+	    movq %rcx, %rsi
+	    movq %rbp, %rax
+
+.L_s_edge8_k:
+	    vmovaps (%rdx), %ymm1
+	    vbroadcastss (%rsi), %ymm2
+	    vfmadd231ps %ymm1, %ymm2, %ymm0
+	    addq $32, %rdx
+	    addq $32, %rsi
+	    decq %rax
+	    jne .L_s_edge8_k
+
+.L_s_edge8_store:
+	    vmovaps %ymm0, (%r11)
+	    incq %r9
+	    jmp .L_s_edge8_col
+
+.L_s_edge8_next_coltile:
+	    subq %r8, %rbx
+	    je .L_s_edge8_done
+	    addq $256, %r12
+	    addq $256, %r13
+	    movq %rbp, %rax
+	    shlq $5, %rax
+	    addq %rax, %r15
+	    jmp .L_s_edge8_coltile
+
+.L_s_edge8_done:
+	    popq %r15
+	    popq %r14
+	    popq %r13
+	    popq %r12
+	    popq %rbp
+	    popq %rbx
+.L_s_edge8_ret_fast:
+	    ret
+
+.L_d_fma_mm_nt_edge_th8_avx:
+	    testq %r8, %r8
+	    je .L_d_edge8_ret_fast
+	    testq %r9, %r9
+	    je .L_d_edge8_ret_fast
+	    pushq %rbx
+	    pushq %rbp
+	    pushq %r12
+	    pushq %r13
+	    pushq %r14
+	    pushq %r15
+
+	    movq %rdi, %r12
+	    movq %rsi, %r13
+	    movq %rdx, %r14
+	    movq %rcx, %r15
+	    movq %r9, %rbx
+	    movq 56(%rsp), %rbp
+
+.L_d_edge8_coltile:
+	    movq $8, %r8
+	    cmpq %r8, %rbx
+	    cmovbq %rbx, %r8
+	    xorq %r9, %r9
+
+.L_d_edge8_col:
+	    cmpq %r8, %r9
+	    jae .L_d_edge8_next_coltile
+
+	    movq %r9, %rax
+	    shlq $6, %rax
+	    leaq (%r13, %rax), %r10
+	    leaq (%r12, %rax), %r11
+	    leaq (%r15, %r9, 8), %rcx
+
+	    vmovapd (%r10), %ymm0
+	    vmovapd 32(%r10), %ymm1
+	    testq %rbp, %rbp
+	    je .L_d_edge8_store
+	    movq %r14, %rdx
+	    movq %rcx, %rsi
+	    movq %rbp, %rax
+
+.L_d_edge8_k:
+	    vmovapd (%rdx), %ymm2
+	    vmovapd 32(%rdx), %ymm3
+	    vbroadcastsd (%rsi), %ymm4
+	    vfmadd231pd %ymm2, %ymm4, %ymm0
+	    vfmadd231pd %ymm3, %ymm4, %ymm1
+	    addq $64, %rdx
+	    addq $64, %rsi
+	    decq %rax
+	    jne .L_d_edge8_k
+
+.L_d_edge8_store:
+	    vmovapd %ymm0, (%r11)
+	    vmovapd %ymm1, 32(%r11)
+	    incq %r9
+	    jmp .L_d_edge8_col
+
+.L_d_edge8_next_coltile:
+	    subq %r8, %rbx
+	    je .L_d_edge8_done
+	    addq $512, %r12
+	    addq $512, %r13
+	    movq %rbp, %rax
+	    shlq $6, %rax
+	    addq %rax, %r15
+	    jmp .L_d_edge8_coltile
+
+.L_d_edge8_done:
+	    popq %r15
+	    popq %r14
+	    popq %r13
+	    popq %r12
+	    popq %rbp
+	    popq %rbx
+.L_d_edge8_ret_fast:
+	    ret
+
+.L_s_fma_mm_nt_edge_th16_avx:
+	    testq %r8, %r8
+	    je .L_s_edge16_ret_fast
+	    testq %r9, %r9
+	    je .L_s_edge16_ret_fast
+	    pushq %rbx
+	    pushq %rbp
+	    pushq %r12
+	    pushq %r13
+	    pushq %r14
+	    pushq %r15
+
+	    movq %rdi, %r12
+	    movq %rsi, %r13
+	    movq %rdx, %r14
+	    movq %rcx, %r15
+	    movq %r9, %rbx
+	    movq 56(%rsp), %rbp
+
+.L_s_edge16_coltile:
+	    movq $16, %r8
+	    cmpq %r8, %rbx
+	    cmovbq %rbx, %r8       # columns in this tile
+	    xorq %r9, %r9
+
+.L_s_edge16_4col:
+	    movq %r8, %rax
+	    subq %r9, %rax
+	    cmpq $4, %rax
+	    jb .L_s_edge16_1col
+
+	    movq %r9, %rax
+	    shlq $6, %rax
+	    leaq (%r13, %rax), %r10
+	    leaq (%r12, %rax), %r11
+	    leaq (%r15, %r9, 4), %rcx
+
+	    vmovaps (%r10), %ymm0
+	    vmovaps 32(%r10), %ymm4
+	    vmovaps 64(%r10), %ymm1
+	    vmovaps 96(%r10), %ymm5
+	    vmovaps 128(%r10), %ymm2
+	    vmovaps 160(%r10), %ymm6
+	    vmovaps 192(%r10), %ymm3
+	    vmovaps 224(%r10), %ymm7
+	    testq %rbp, %rbp
+	    je .L_s_edge16_store4
+	    movq %r14, %rdx
+	    movq %rcx, %rsi
+	    movq %rbp, %rax
+
+.L_s_edge16_k4:
+	    vmovaps (%rdx), %ymm8
+	    vmovaps 32(%rdx), %ymm9
+	    vbroadcastss (%rsi), %ymm10
+	    vfmadd231ps %ymm8, %ymm10, %ymm0
+	    vfmadd231ps %ymm9, %ymm10, %ymm4
+	    vbroadcastss 4(%rsi), %ymm10
+	    vfmadd231ps %ymm8, %ymm10, %ymm1
+	    vfmadd231ps %ymm9, %ymm10, %ymm5
+	    vbroadcastss 8(%rsi), %ymm10
+	    vfmadd231ps %ymm8, %ymm10, %ymm2
+	    vfmadd231ps %ymm9, %ymm10, %ymm6
+	    vbroadcastss 12(%rsi), %ymm10
+	    vfmadd231ps %ymm8, %ymm10, %ymm3
+	    vfmadd231ps %ymm9, %ymm10, %ymm7
+	    addq $64, %rdx
+	    addq $64, %rsi
+	    decq %rax
+	    jne .L_s_edge16_k4
+
+.L_s_edge16_store4:
+	    vmovaps %ymm0, (%r11)
+	    vmovaps %ymm4, 32(%r11)
+	    vmovaps %ymm1, 64(%r11)
+	    vmovaps %ymm5, 96(%r11)
+	    vmovaps %ymm2, 128(%r11)
+	    vmovaps %ymm6, 160(%r11)
+	    vmovaps %ymm3, 192(%r11)
+	    vmovaps %ymm7, 224(%r11)
+	    addq $4, %r9
+	    jmp .L_s_edge16_4col
+
+.L_s_edge16_1col:
+	    cmpq %r8, %r9
+	    jae .L_s_edge16_next_coltile
+
+	    movq %r9, %rax
+	    shlq $6, %rax
+	    leaq (%r13, %rax), %r10
+	    leaq (%r12, %rax), %r11
+	    leaq (%r15, %r9, 4), %rcx
+
+	    vmovaps (%r10), %ymm0
+	    vmovaps 32(%r10), %ymm1
+	    testq %rbp, %rbp
+	    je .L_s_edge16_store1
+	    movq %r14, %rdx
+	    movq %rcx, %rsi
+	    movq %rbp, %rax
+
+.L_s_edge16_k1:
+	    vmovaps (%rdx), %ymm8
+	    vmovaps 32(%rdx), %ymm9
+	    vbroadcastss (%rsi), %ymm10
+	    vfmadd231ps %ymm8, %ymm10, %ymm0
+	    vfmadd231ps %ymm9, %ymm10, %ymm1
+	    addq $64, %rdx
+	    addq $64, %rsi
+	    decq %rax
+	    jne .L_s_edge16_k1
+
+.L_s_edge16_store1:
+	    vmovaps %ymm0, (%r11)
+	    vmovaps %ymm1, 32(%r11)
+	    incq %r9
+	    jmp .L_s_edge16_1col
+
+.L_s_edge16_next_coltile:
+	    subq %r8, %rbx
+	    je .L_s_edge16_done
+	    addq $1024, %r12
+	    addq $1024, %r13
+	    movq %rbp, %rax
+	    shlq $6, %rax
+	    addq %rax, %r15
+	    jmp .L_s_edge16_coltile
+
+.L_s_edge16_done:
+	    popq %r15
+	    popq %r14
+	    popq %r13
+	    popq %r12
+	    popq %rbp
+	    popq %rbx
+.L_s_edge16_ret_fast:
+	    ret
 
 # void update_block_col_16(float* Bi, const float* Xi, const float* Li, size_t stride_elements, size_t n_blocks);
 

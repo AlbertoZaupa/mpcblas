@@ -3,6 +3,7 @@
 #include <iostream>
 #include <linalg.h>
 #include <cstring>
+#include <cstdlib>
 #include <parser.hpp>
 #include <test_utils.hpp>
 #include <mempool.h>
@@ -49,9 +50,9 @@ void run_benchmark_and_test(u64 n, u64 m, u64 k, u32 TH, u32 nreps, u32 fma_mm_i
     real_t* A = (real_t*) mempool_alloc_64B_aligned(&pool, A_elems * sizeof(real_t));
     real_t* B = (real_t*) mempool_alloc_64B_aligned(&pool, B_elems * sizeof(real_t));
     real_t* cmp = (real_t*) mempool_alloc_64B_aligned(&pool, C_elems * sizeof(real_t));
-    for (u64 i=0; i<C_elems; ++i) C[i] = (real_t) rand() / (C_elems ? C_elems : 1);
-    for (u64 i=0; i<A_elems; ++i) A[i] = (real_t) rand() / (A_elems ? A_elems : 1);
-    for (u64 i=0; i<B_elems; ++i) B[i] = (real_t) rand() / (B_elems ? B_elems : 1);
+    for (u64 i=0; i<C_elems; ++i) C[i] = myrandom<real_t>(C_elems, 1e1);
+    for (u64 i=0; i<A_elems; ++i) A[i] = myrandom<real_t>(A_elems, 1e1);
+    for (u64 i=0; i<B_elems; ++i) B[i] = myrandom<real_t>(B_elems, 1e1);
     memset(dst, 0, C_elems*sizeof(real_t));
     memset(cmp, 0, C_elems*sizeof(real_t));
 
