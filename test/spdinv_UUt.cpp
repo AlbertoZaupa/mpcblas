@@ -62,7 +62,7 @@ void run_benchmark_and_test(u64 n, u32 nreps, u32 TH, u32 id, bool check,
     real_t* ref = (real_t*) mempool_alloc_64B_aligned(&pool, U_numel*sizeof(real_t));
     real_t* zeros = (real_t*) mempool_alloc_64B_aligned(&pool, U_numel*sizeof(real_t));
     for (u32 i=0; i<n; ++i)
-        for (u32 j=i; j<n; ++j) U[to_tiled_idx(TH, n, i, j)] =  ((real_t) rand()) / RAND_MAX;
+        for (u32 j=i; j<n; ++j) U[to_tiled_idx(TH, n, i, j)] =  myrandom<real_t>(U_numel, 5e1);
     memset((void*) zeros, 0, U_numel*sizeof(real_t));
 
     if (check) {

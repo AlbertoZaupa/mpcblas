@@ -71,7 +71,7 @@ void run_benchmark_and_test(u64 n, u64 m, u32 nreps, u32 TH, u32 id, bool check,
     memset((void*)zeros, 0, L_numel*sizeof(real_t));
     build_spd_mat<real_t>(L, m, TH);
     cholesky_ref<real_t>(L, L, m, TH);
-    for (u32 i=0; i<B_numel; ++i) B_ref[i] = B[i] = ((real_t) rand()) / B_numel;
+    for (u32 i=0; i<B_numel; ++i) B_ref[i] = B[i] = myrandom<real_t>(B_numel, 5e1);
 
     if (check) {
         kernel(B, X, L, n, m);

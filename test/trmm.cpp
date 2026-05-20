@@ -69,7 +69,7 @@ void run_benchmark_and_test(u64 n, u64 k, u32 nreps, u32 TH, u32 id, bool check_
     real_t* zeros = (real_t*) mempool_alloc_64B_aligned(&pool, numel_A*sizeof(real_t));
     real_t* L = (real_t*) mempool_alloc_64B_aligned(&pool, numel_L*sizeof(real_t));
 
-    for (u64 i=0; i<numel_A; ++i) A[i] = (real_t) rand() / numel_A;
+    for (u64 i=0; i<numel_A; ++i) A[i] = myrandom<real_t>(numel_A, 5e1);
     build_spd_mat<real_t>(L, k, TH);
     cholesky_ref<real_t>(L, L, k, TH);
     memset((void*)zeros, 0, numel_A*sizeof(real_t));
