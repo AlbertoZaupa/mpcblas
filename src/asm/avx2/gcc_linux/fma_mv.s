@@ -1,5 +1,22 @@
 .section .rodata
     .align 32
+.L_avx2_f32_mask8:
+    .long 0, 0, 0, 0, 0, 0, 0, 0
+    .long -1, 0, 0, 0, 0, 0, 0, 0
+    .long -1, -1, 0, 0, 0, 0, 0, 0
+    .long -1, -1, -1, 0, 0, 0, 0, 0
+    .long -1, -1, -1, -1, 0, 0, 0, 0
+    .long -1, -1, -1, -1, -1, 0, 0, 0
+    .long -1, -1, -1, -1, -1, -1, 0, 0
+    .long -1, -1, -1, -1, -1, -1, -1, 0
+    .long -1, -1, -1, -1, -1, -1, -1, -1
+    .align 32
+.L_avx2_f64_mask4:
+    .quad 0, 0, 0, 0
+    .quad -1, 0, 0, 0
+    .quad -1, -1, 0, 0
+    .quad -1, -1, -1, 0
+    .quad -1, -1, -1, -1
 .section .text
     .global s_fma_mv_n_th16_c4
     .global s_fma_mv_t_th16
@@ -7,12 +24,15 @@
     .global d_fma_mv_t_th8
 
 s_fma_mv_n_th16_c4:
-    # dst = y + A * x. A is rows x cols, TH=16, rows multiple of 16.
-    # Assumption: cols is a multiple of 4.
+    # dst = y + A * x. A is rows x cols, TH=16.
     # Keeps 4 accumulators per output component (column classes mod 4).
     # rdi=dst, rsi=y, rdx=A, rcx=x, r8=rows, r9=cols
 
     pushq %rbp
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
 
     movq %rsi, %r10
     movq %rdx, %rsi
@@ -26,23 +46,22 @@ s_fma_mv_n_th16_c4:
 
     testq %rcx, %rcx
     je .L_s_n_th16_c4_Done
-    testq %r8, %r8
-    je .L_s_n_th16_c4_Edge
-    movq %rcx, %rax
-    andq $15, %rax
-    jne .L_s_n_th16_c4_Edge
-    movq %r8, %rax
-    andq $3, %rax
-    jne .L_s_n_th16_c4_Edge
+    movq %rcx, %r13
+    andq $15, %r13
+    movq %rcx, %r14
+    subq %r13, %r14
+    movq %r8, %r15
+    andq $-4, %r15
 
-    # y end pointer
-    leaq (%rdi, %rcx, 4), %rax
+    leaq (%rdi, %r14, 4), %r12
+    testq %r14, %r14
+    je .L_s_n_th16_c4_TailRows
 
     .p2align 4
-    .L_n_th16_c4_Rloop:
+.L_s_n_th16_c4_Rloop:
     movq %rsi, %r9
-        vmovaps   (%r10), %ymm3
-        vmovaps 32(%r10), %ymm7
+    vmovaps   (%r10), %ymm3
+    vmovaps 32(%r10), %ymm7
     vxorps %ymm0, %ymm0, %ymm0
     vxorps %ymm1, %ymm1, %ymm1
     vxorps %ymm2, %ymm2, %ymm2
@@ -51,8 +70,11 @@ s_fma_mv_n_th16_c4:
     vxorps %ymm6, %ymm6, %ymm6
     xorq %rbp, %rbp
 
+    testq %r15, %r15
+    je .L_s_n_th16_c4_ColTail
+
     .p2align 4
-    .L_n_th16_c4_ColLoop:
+.L_s_n_th16_c4_ColLoop:
     vbroadcastss   (%rdx, %rbp, 4), %ymm15
     vfmadd231ps   (%r9), %ymm15, %ymm0
     vfmadd231ps 32(%r9), %ymm15, %ymm4
@@ -74,9 +96,24 @@ s_fma_mv_n_th16_c4:
     addq $64, %r9
 
     addq $4, %rbp
-    cmpq %r8, %rbp
-    jl .L_n_th16_c4_ColLoop
+    cmpq %r15, %rbp
+    jl .L_s_n_th16_c4_ColLoop
 
+.L_s_n_th16_c4_ColTail:
+    cmpq %r8, %rbp
+    jae .L_s_n_th16_c4_Reduce
+
+    .p2align 4
+.L_s_n_th16_c4_ColTailLoop:
+    vbroadcastss (%rdx, %rbp, 4), %ymm15
+    vfmadd231ps   (%r9), %ymm15, %ymm3
+    vfmadd231ps 32(%r9), %ymm15, %ymm7
+    addq $64, %r9
+    incq %rbp
+    cmpq %r8, %rbp
+    jl .L_s_n_th16_c4_ColTailLoop
+
+.L_s_n_th16_c4_Reduce:
     # Reduce 4 accumulators per vector
     vaddps %ymm1, %ymm0, %ymm0
     vaddps %ymm3, %ymm2, %ymm2
@@ -93,46 +130,100 @@ s_fma_mv_n_th16_c4:
     addq $64, %r10
     addq %r11, %rsi
 
-    cmpq %rax, %rdi
-    jl .L_n_th16_c4_Rloop
+    cmpq %r12, %rdi
+    jl .L_s_n_th16_c4_Rloop
+
+.L_s_n_th16_c4_TailRows:
+    testq %r13, %r13
+    je .L_s_n_th16_c4_Done
+
+    leaq .L_avx2_f32_mask8(%rip), %r12
+    movq %r13, %rax
+    xorq %r14, %r14
+    cmpq $8, %rax
+    jbe .L_s_n_th16_c4_TailMasksReady
+    leaq -8(%rax), %r14
+    movq $8, %rax
+.L_s_n_th16_c4_TailMasksReady:
+    shlq $5, %rax
+    vmovdqa (%r12, %rax), %ymm14
+    movq %r14, %rax
+    shlq $5, %rax
+    vmovdqa (%r12, %rax), %ymm13
+
+    movq %rsi, %r9
+    vmaskmovps   (%r10), %ymm14, %ymm3
+    vmaskmovps 32(%r10), %ymm13, %ymm7
+    vxorps %ymm0, %ymm0, %ymm0
+    vxorps %ymm1, %ymm1, %ymm1
+    vxorps %ymm2, %ymm2, %ymm2
+    vxorps %ymm4, %ymm4, %ymm4
+    vxorps %ymm5, %ymm5, %ymm5
+    vxorps %ymm6, %ymm6, %ymm6
+    xorq %rbp, %rbp
+
+    testq %r15, %r15
+    je .L_s_n_th16_c4_TailColTail
+
+    .p2align 4
+.L_s_n_th16_c4_TailColLoop:
+    vbroadcastss   (%rdx, %rbp, 4), %ymm15
+    vfmadd231ps   (%r9), %ymm15, %ymm0
+    vfmadd231ps 32(%r9), %ymm15, %ymm4
+    addq $64, %r9
+
+    vbroadcastss  4(%rdx, %rbp, 4), %ymm15
+    vfmadd231ps   (%r9), %ymm15, %ymm1
+    vfmadd231ps 32(%r9), %ymm15, %ymm5
+    addq $64, %r9
+
+    vbroadcastss  8(%rdx, %rbp, 4), %ymm15
+    vfmadd231ps   (%r9), %ymm15, %ymm2
+    vfmadd231ps 32(%r9), %ymm15, %ymm6
+    addq $64, %r9
+
+    vbroadcastss 12(%rdx, %rbp, 4), %ymm15
+    vfmadd231ps   (%r9), %ymm15, %ymm3
+    vfmadd231ps 32(%r9), %ymm15, %ymm7
+    addq $64, %r9
+
+    addq $4, %rbp
+    cmpq %r15, %rbp
+    jl .L_s_n_th16_c4_TailColLoop
+
+.L_s_n_th16_c4_TailColTail:
+    cmpq %r8, %rbp
+    jae .L_s_n_th16_c4_TailReduce
+
+    .p2align 4
+.L_s_n_th16_c4_TailColTailLoop:
+    vbroadcastss (%rdx, %rbp, 4), %ymm15
+    vfmadd231ps   (%r9), %ymm15, %ymm3
+    vfmadd231ps 32(%r9), %ymm15, %ymm7
+    addq $64, %r9
+    incq %rbp
+    cmpq %r8, %rbp
+    jl .L_s_n_th16_c4_TailColTailLoop
+
+.L_s_n_th16_c4_TailReduce:
+    vaddps %ymm1, %ymm0, %ymm0
+    vaddps %ymm3, %ymm2, %ymm2
+    vaddps %ymm2, %ymm0, %ymm0
+    vaddps %ymm5, %ymm4, %ymm4
+    vaddps %ymm7, %ymm6, %ymm6
+    vaddps %ymm6, %ymm4, %ymm4
+
+    vmaskmovps %ymm0, %ymm14,   (%rdi)
+    vmaskmovps %ymm4, %ymm13, 32(%rdi)
 
 .L_s_n_th16_c4_Done:
+    popq %r15
+    popq %r14
+    popq %r13
+    popq %r12
     popq %rbp
     vzeroupper
     ret
-
-.L_s_n_th16_c4_Edge:
-    xorq %r9, %r9
-    .p2align 4
-.L_s_n_th16_c4_EdgeRowLoop:
-    cmpq %rcx, %r9
-    jae .L_s_n_th16_c4_Done
-
-    vmovss (%r10, %r9, 4), %xmm0
-    movq %r9, %rax
-    andq $15, %rax
-    movq %r9, %rbp
-    shrq $4, %rbp
-    imulq %r11, %rbp
-    addq %rsi, %rbp
-    leaq (%rbp, %rax, 4), %rbp
-    xorq %rax, %rax
-
-    .p2align 4
-.L_s_n_th16_c4_EdgeColLoop:
-    cmpq %r8, %rax
-    jae .L_s_n_th16_c4_EdgeStore
-    vmovss (%rbp), %xmm1
-    vmulss (%rdx, %rax, 4), %xmm1, %xmm1
-    vaddss %xmm1, %xmm0, %xmm0
-    addq $64, %rbp
-    incq %rax
-    jmp .L_s_n_th16_c4_EdgeColLoop
-
-.L_s_n_th16_c4_EdgeStore:
-    vmovss %xmm0, (%rdi, %r9, 4)
-    incq %r9
-    jmp .L_s_n_th16_c4_EdgeRowLoop
 
 s_fma_mv_t_th16:
     # dst = y + A^T * x.  A is rows x cols, TH=16.
@@ -141,8 +232,11 @@ s_fma_mv_t_th16:
     # Inner loop processes 16 rows (1 tile) per iteration.
     # Stride = cols * 64
 
+    pushq %rbx
     pushq %r12
     pushq %r13
+    pushq %r14
+    pushq %r15
     pushq %rbp
 
     # Remap arguments and keep y source pointer in r13
@@ -158,20 +252,22 @@ s_fma_mv_t_th16:
 
     testq %r8, %r8
     je .L_s_t_th16_Done
-    testq %rcx, %rcx
-    je .L_s_t_th16_Edge
-    movq %rcx, %rax
-    andq $15, %rax
-    jne .L_s_t_th16_Edge
-    movq %r8, %rax
-    andq $7, %rax
-    jne .L_s_t_th16_Edge
+    movq %rcx, %r15
+    andq $15, %r15
+    movq %rcx, %r14
+    subq %r15, %r14
+    movq %r8, %rbp
+    andq $7, %rbp
+    movq %r8, %rbx
+    subq %rbp, %rbx
 
     # Y end pointer
-    leaq (%rdi, %r8, 4), %rax
+    leaq (%rdi, %rbx, 4), %rax
+    testq %rbx, %rbx
+    je .L_s_t_th16_ColTail
 
     .p2align 4
-.L_t_th16_Rloop:
+.L_s_t_th16_Rloop:
     movq %rsi, %r9
     movq %rdx, %r11
     xorq %r10, %r10
@@ -185,8 +281,11 @@ s_fma_mv_t_th16:
     vxorps %ymm6, %ymm6, %ymm6
     vxorps %ymm7, %ymm7, %ymm7
 
+    testq %r14, %r14
+    je .L_s_t_th16_RowTail
+
     .p2align 4
-.L_t_th16_Cloop:
+.L_s_t_th16_Cloop:
     vmovaps   (%r11), %ymm8
     vmovaps 32(%r11), %ymm9
 
@@ -213,9 +312,48 @@ s_fma_mv_t_th16:
     addq %r12, %r9
     addq $16, %r10
     addq $64, %r11
-    cmpq %rcx, %r10
-    jl .L_t_th16_Cloop
+    cmpq %r14, %r10
+    jl .L_s_t_th16_Cloop
 
+.L_s_t_th16_RowTail:
+    testq %r15, %r15
+    je .L_s_t_th16_Reduce
+
+    leaq .L_avx2_f32_mask8(%rip), %r8
+    movq %r15, %r10
+    xorq %rcx, %rcx
+    cmpq $8, %r10
+    jbe .L_s_t_th16_RowTailMasksReady
+    leaq -8(%r10), %rcx
+    movq $8, %r10
+.L_s_t_th16_RowTailMasksReady:
+    shlq $5, %r10
+    vmovdqa (%r8, %r10), %ymm14
+    movq %rcx, %r10
+    shlq $5, %r10
+    vmovdqa (%r8, %r10), %ymm15
+    vmaskmovps   (%r11), %ymm14, %ymm8
+    vmaskmovps 32(%r11), %ymm15, %ymm9
+
+    vfmadd231ps    (%r9), %ymm8, %ymm0
+    vfmadd231ps  64(%r9), %ymm8, %ymm1
+    vfmadd231ps 128(%r9), %ymm8, %ymm2
+    vfmadd231ps 192(%r9), %ymm8, %ymm3
+    vfmadd231ps 256(%r9), %ymm8, %ymm4
+    vfmadd231ps 320(%r9), %ymm8, %ymm5
+    vfmadd231ps 384(%r9), %ymm8, %ymm6
+    vfmadd231ps 448(%r9), %ymm8, %ymm7
+
+    vfmadd231ps  32(%r9), %ymm9, %ymm0
+    vfmadd231ps  96(%r9), %ymm9, %ymm1
+    vfmadd231ps 160(%r9), %ymm9, %ymm2
+    vfmadd231ps 224(%r9), %ymm9, %ymm3
+    vfmadd231ps 288(%r9), %ymm9, %ymm4
+    vfmadd231ps 352(%r9), %ymm9, %ymm5
+    vfmadd231ps 416(%r9), %ymm9, %ymm6
+    vfmadd231ps 480(%r9), %ymm9, %ymm7
+
+.L_s_t_th16_Reduce:
     # Horizontal reduction: 8 lanes -> 4 lanes
     vextractf128 $1, %ymm0, %xmm8
     vaddps %xmm8, %xmm0, %xmm0
@@ -284,57 +422,198 @@ s_fma_mv_t_th16:
     addq $512, %rsi
 
     cmpq %rax, %rdi
-    jl .L_t_th16_Rloop
+    jl .L_s_t_th16_Rloop
+
+.L_s_t_th16_ColTail:
+    testq %rbp, %rbp
+    je .L_s_t_th16_Done
+    cmpq $4, %rbp
+    jb .L_s_t_th16_ColTailLoop
+
+    movq %rsi, %r9
+    movq %rdx, %r11
+    xorq %r10, %r10
+    vxorps %ymm0, %ymm0, %ymm0
+    vxorps %ymm1, %ymm1, %ymm1
+    vxorps %ymm2, %ymm2, %ymm2
+    vxorps %ymm3, %ymm3, %ymm3
+
+    testq %r14, %r14
+    je .L_s_t_th16_ColTail4RowTail
+
+    .p2align 4
+.L_s_t_th16_ColTail4Cloop:
+    vmovaps   (%r11), %ymm8
+    vmovaps 32(%r11), %ymm9
+    vfmadd231ps    (%r9), %ymm8, %ymm0
+    vfmadd231ps  32(%r9), %ymm9, %ymm0
+    vfmadd231ps  64(%r9), %ymm8, %ymm1
+    vfmadd231ps  96(%r9), %ymm9, %ymm1
+    vfmadd231ps 128(%r9), %ymm8, %ymm2
+    vfmadd231ps 160(%r9), %ymm9, %ymm2
+    vfmadd231ps 192(%r9), %ymm8, %ymm3
+    vfmadd231ps 224(%r9), %ymm9, %ymm3
+
+    addq %r12, %r9
+    addq $64, %r11
+    addq $16, %r10
+    cmpq %r14, %r10
+    jl .L_s_t_th16_ColTail4Cloop
+
+.L_s_t_th16_ColTail4RowTail:
+    testq %r15, %r15
+    je .L_s_t_th16_ColTail4Reduce
+
+    leaq .L_avx2_f32_mask8(%rip), %r8
+    movq %r15, %r10
+    xorq %rcx, %rcx
+    cmpq $8, %r10
+    jbe .L_s_t_th16_ColTail4MasksReady
+    leaq -8(%r10), %rcx
+    movq $8, %r10
+.L_s_t_th16_ColTail4MasksReady:
+    shlq $5, %r10
+    vmovdqa (%r8, %r10), %ymm14
+    movq %rcx, %r10
+    shlq $5, %r10
+    vmovdqa (%r8, %r10), %ymm15
+    vmaskmovps   (%r11), %ymm14, %ymm8
+    vmaskmovps 32(%r11), %ymm15, %ymm9
+
+    vfmadd231ps    (%r9), %ymm8, %ymm0
+    vfmadd231ps  32(%r9), %ymm9, %ymm0
+    vfmadd231ps  64(%r9), %ymm8, %ymm1
+    vfmadd231ps  96(%r9), %ymm9, %ymm1
+    vfmadd231ps 128(%r9), %ymm8, %ymm2
+    vfmadd231ps 160(%r9), %ymm9, %ymm2
+    vfmadd231ps 192(%r9), %ymm8, %ymm3
+    vfmadd231ps 224(%r9), %ymm9, %ymm3
+
+.L_s_t_th16_ColTail4Reduce:
+    vextractf128 $1, %ymm0, %xmm8
+    vaddps %xmm8, %xmm0, %xmm0
+    vmovhlps %xmm0, %xmm0, %xmm8
+    vaddps %xmm8, %xmm0, %xmm0
+    vshufps $0x55, %xmm0, %xmm0, %xmm8
+    vaddss %xmm8, %xmm0, %xmm0
+    vaddss   (%r13), %xmm0, %xmm0
+    vmovss %xmm0,   (%rdi)
+
+    vextractf128 $1, %ymm1, %xmm8
+    vaddps %xmm8, %xmm1, %xmm1
+    vmovhlps %xmm1, %xmm1, %xmm8
+    vaddps %xmm8, %xmm1, %xmm1
+    vshufps $0x55, %xmm1, %xmm1, %xmm8
+    vaddss %xmm8, %xmm1, %xmm1
+    vaddss  4(%r13), %xmm1, %xmm1
+    vmovss %xmm1,  4(%rdi)
+
+    vextractf128 $1, %ymm2, %xmm8
+    vaddps %xmm8, %xmm2, %xmm2
+    vmovhlps %xmm2, %xmm2, %xmm8
+    vaddps %xmm8, %xmm2, %xmm2
+    vshufps $0x55, %xmm2, %xmm2, %xmm8
+    vaddss %xmm8, %xmm2, %xmm2
+    vaddss  8(%r13), %xmm2, %xmm2
+    vmovss %xmm2,  8(%rdi)
+
+    vextractf128 $1, %ymm3, %xmm8
+    vaddps %xmm8, %xmm3, %xmm3
+    vmovhlps %xmm3, %xmm3, %xmm8
+    vaddps %xmm8, %xmm3, %xmm3
+    vshufps $0x55, %xmm3, %xmm3, %xmm8
+    vaddss %xmm8, %xmm3, %xmm3
+    vaddss 12(%r13), %xmm3, %xmm3
+    vmovss %xmm3, 12(%rdi)
+
+    addq $16, %rdi
+    addq $16, %r13
+    addq $256, %rsi
+    subq $4, %rbp
+    je .L_s_t_th16_Done
+
+    .p2align 4
+.L_s_t_th16_ColTailLoop:
+    movq %rsi, %r9
+    movq %rdx, %r11
+    xorq %r10, %r10
+    vxorps %ymm0, %ymm0, %ymm0
+
+    testq %r14, %r14
+    je .L_s_t_th16_ColTailRowTail
+
+    .p2align 4
+.L_s_t_th16_ColTailCloop:
+    vmovaps   (%r11), %ymm8
+    vmovaps 32(%r11), %ymm9
+    vfmadd231ps   (%r9), %ymm8, %ymm0
+    vfmadd231ps 32(%r9), %ymm9, %ymm0
+
+    addq %r12, %r9
+    addq $64, %r11
+    addq $16, %r10
+    cmpq %r14, %r10
+    jl .L_s_t_th16_ColTailCloop
+
+.L_s_t_th16_ColTailRowTail:
+    testq %r15, %r15
+    je .L_s_t_th16_ColTailReduce
+
+    leaq .L_avx2_f32_mask8(%rip), %r8
+    movq %r15, %r10
+    xorq %rcx, %rcx
+    cmpq $8, %r10
+    jbe .L_s_t_th16_ColTailMasksReady
+    leaq -8(%r10), %rcx
+    movq $8, %r10
+.L_s_t_th16_ColTailMasksReady:
+    shlq $5, %r10
+    vmovdqa (%r8, %r10), %ymm14
+    movq %rcx, %r10
+    shlq $5, %r10
+    vmovdqa (%r8, %r10), %ymm15
+    vmaskmovps   (%r11), %ymm14, %ymm8
+    vmaskmovps 32(%r11), %ymm15, %ymm9
+
+    vfmadd231ps   (%r9), %ymm8, %ymm0
+    vfmadd231ps 32(%r9), %ymm9, %ymm0
+
+.L_s_t_th16_ColTailReduce:
+    vextractf128 $1, %ymm0, %xmm8
+    vaddps %xmm8, %xmm0, %xmm0
+    vmovhlps %xmm0, %xmm0, %xmm8
+    vaddps %xmm8, %xmm0, %xmm0
+    vshufps $0x55, %xmm0, %xmm0, %xmm8
+    vaddss %xmm8, %xmm0, %xmm0
+    vaddss (%r13), %xmm0, %xmm0
+    vmovss %xmm0, (%rdi)
+
+    addq $4, %rdi
+    addq $4, %r13
+    addq $64, %rsi
+    decq %rbp
+    jne .L_s_t_th16_ColTailLoop
 
 .L_s_t_th16_Done:
     popq %rbp
+    popq %r15
+    popq %r14
     popq %r13
     popq %r12
+    popq %rbx
     vzeroupper
     ret
-
-.L_s_t_th16_Edge:
-    xorq %r9, %r9
-    .p2align 4
-.L_s_t_th16_EdgeColLoop:
-    cmpq %r8, %r9
-    jae .L_s_t_th16_Done
-
-    vmovss (%r13, %r9, 4), %xmm0
-    movq %r9, %r11
-    shlq $6, %r11
-    xorq %r10, %r10
-
-    .p2align 4
-.L_s_t_th16_EdgeRowLoop:
-    cmpq %rcx, %r10
-    jae .L_s_t_th16_EdgeStore
-
-    movq %r10, %rax
-    andq $15, %rax
-    movq %r10, %rbp
-    shrq $4, %rbp
-    imulq %r12, %rbp
-    addq %rsi, %rbp
-    addq %r11, %rbp
-    vmovss (%rbp, %rax, 4), %xmm1
-    vmulss (%rdx, %r10, 4), %xmm1, %xmm1
-    vaddss %xmm1, %xmm0, %xmm0
-    incq %r10
-    jmp .L_s_t_th16_EdgeRowLoop
-
-.L_s_t_th16_EdgeStore:
-    vmovss %xmm0, (%rdi, %r9, 4)
-    incq %r9
-    jmp .L_s_t_th16_EdgeColLoop
 
 d_fma_mv_t_th8:
     # dst = y + A^T * x. A is rows x cols, TH=8, f64.
     # rdi=dst, rsi=y, rdx=A, rcx=x, r8=rows, r9=cols
     # Processes 8 output columns per outer iteration.
 
+    pushq %rbx
     pushq %r12
     pushq %r13
+    pushq %r14
+    pushq %r15
     pushq %rbp
 
     movq %rsi, %r13
@@ -349,16 +628,18 @@ d_fma_mv_t_th8:
 
     testq %r8, %r8
     je .L_d_t_th8_Done
-    testq %rcx, %rcx
-    je .L_d_t_th8_Edge
-    movq %rcx, %rax
-    andq $7, %rax
-    jne .L_d_t_th8_Edge
-    movq %r8, %rax
-    andq $7, %rax
-    jne .L_d_t_th8_Edge
+    movq %rcx, %r15
+    andq $7, %r15
+    movq %rcx, %r14
+    subq %r15, %r14
+    movq %r8, %rbp
+    andq $7, %rbp
+    movq %r8, %rbx
+    subq %rbp, %rbx
 
-    leaq (%rdi, %r8, 8), %rax
+    leaq (%rdi, %rbx, 8), %rax
+    testq %rbx, %rbx
+    je .L_d_t_th8_ColTail
 
     .p2align 4
 .L_d_t_th8_Rloop:
@@ -374,6 +655,9 @@ d_fma_mv_t_th8:
     vxorpd %ymm5, %ymm5, %ymm5
     vxorpd %ymm6, %ymm6, %ymm6
     vxorpd %ymm7, %ymm7, %ymm7
+
+    testq %r14, %r14
+    je .L_d_t_th8_RowTail
 
     .p2align 4
 .L_d_t_th8_Cloop:
@@ -400,9 +684,47 @@ d_fma_mv_t_th8:
     addq %r12, %r9
     addq $64, %r11
     addq $8, %r10
-    cmpq %rcx, %r10
+    cmpq %r14, %r10
     jl .L_d_t_th8_Cloop
 
+.L_d_t_th8_RowTail:
+    testq %r15, %r15
+    je .L_d_t_th8_Reduce
+
+    leaq .L_avx2_f64_mask4(%rip), %r8
+    movq %r15, %r10
+    xorq %rcx, %rcx
+    cmpq $4, %r10
+    jbe .L_d_t_th8_RowTailMasksReady
+    leaq -4(%r10), %rcx
+    movq $4, %r10
+.L_d_t_th8_RowTailMasksReady:
+    shlq $5, %r10
+    vmovdqa (%r8, %r10), %ymm14
+    movq %rcx, %r10
+    shlq $5, %r10
+    vmovdqa (%r8, %r10), %ymm15
+    vmaskmovpd   (%r11), %ymm14, %ymm8
+    vmaskmovpd 32(%r11), %ymm15, %ymm9
+
+    vfmadd231pd    (%r9), %ymm8, %ymm0
+    vfmadd231pd  32(%r9), %ymm9, %ymm0
+    vfmadd231pd  64(%r9), %ymm8, %ymm1
+    vfmadd231pd  96(%r9), %ymm9, %ymm1
+    vfmadd231pd 128(%r9), %ymm8, %ymm2
+    vfmadd231pd 160(%r9), %ymm9, %ymm2
+    vfmadd231pd 192(%r9), %ymm8, %ymm3
+    vfmadd231pd 224(%r9), %ymm9, %ymm3
+    vfmadd231pd 256(%r9), %ymm8, %ymm4
+    vfmadd231pd 288(%r9), %ymm9, %ymm4
+    vfmadd231pd 320(%r9), %ymm8, %ymm5
+    vfmadd231pd 352(%r9), %ymm9, %ymm5
+    vfmadd231pd 384(%r9), %ymm8, %ymm6
+    vfmadd231pd 416(%r9), %ymm9, %ymm6
+    vfmadd231pd 448(%r9), %ymm8, %ymm7
+    vfmadd231pd 480(%r9), %ymm9, %ymm7
+
+.L_d_t_th8_Reduce:
     # Horizontal reductions, then add y and store 8 scalar outputs.
     vextractf128 $1, %ymm0, %xmm8
     vaddpd %xmm8, %xmm0, %xmm0
@@ -467,56 +789,185 @@ d_fma_mv_t_th8:
     cmpq %rax, %rdi
     jl .L_d_t_th8_Rloop
 
+.L_d_t_th8_ColTail:
+    testq %rbp, %rbp
+    je .L_d_t_th8_Done
+    cmpq $4, %rbp
+    jb .L_d_t_th8_ColTailLoop
+
+    movq %rsi, %r9
+    movq %rdx, %r11
+    xorq %r10, %r10
+    vxorpd %ymm0, %ymm0, %ymm0
+    vxorpd %ymm1, %ymm1, %ymm1
+    vxorpd %ymm2, %ymm2, %ymm2
+    vxorpd %ymm3, %ymm3, %ymm3
+
+    testq %r14, %r14
+    je .L_d_t_th8_ColTail4RowTail
+
+    .p2align 4
+.L_d_t_th8_ColTail4Cloop:
+    vmovapd   (%r11), %ymm8
+    vmovapd 32(%r11), %ymm9
+    vfmadd231pd    (%r9), %ymm8, %ymm0
+    vfmadd231pd  32(%r9), %ymm9, %ymm0
+    vfmadd231pd  64(%r9), %ymm8, %ymm1
+    vfmadd231pd  96(%r9), %ymm9, %ymm1
+    vfmadd231pd 128(%r9), %ymm8, %ymm2
+    vfmadd231pd 160(%r9), %ymm9, %ymm2
+    vfmadd231pd 192(%r9), %ymm8, %ymm3
+    vfmadd231pd 224(%r9), %ymm9, %ymm3
+
+    addq %r12, %r9
+    addq $64, %r11
+    addq $8, %r10
+    cmpq %r14, %r10
+    jl .L_d_t_th8_ColTail4Cloop
+
+.L_d_t_th8_ColTail4RowTail:
+    testq %r15, %r15
+    je .L_d_t_th8_ColTail4Reduce
+
+    leaq .L_avx2_f64_mask4(%rip), %r8
+    movq %r15, %r10
+    xorq %rcx, %rcx
+    cmpq $4, %r10
+    jbe .L_d_t_th8_ColTail4MasksReady
+    leaq -4(%r10), %rcx
+    movq $4, %r10
+.L_d_t_th8_ColTail4MasksReady:
+    shlq $5, %r10
+    vmovdqa (%r8, %r10), %ymm14
+    movq %rcx, %r10
+    shlq $5, %r10
+    vmovdqa (%r8, %r10), %ymm15
+    vmaskmovpd   (%r11), %ymm14, %ymm8
+    vmaskmovpd 32(%r11), %ymm15, %ymm9
+
+    vfmadd231pd    (%r9), %ymm8, %ymm0
+    vfmadd231pd  32(%r9), %ymm9, %ymm0
+    vfmadd231pd  64(%r9), %ymm8, %ymm1
+    vfmadd231pd  96(%r9), %ymm9, %ymm1
+    vfmadd231pd 128(%r9), %ymm8, %ymm2
+    vfmadd231pd 160(%r9), %ymm9, %ymm2
+    vfmadd231pd 192(%r9), %ymm8, %ymm3
+    vfmadd231pd 224(%r9), %ymm9, %ymm3
+
+.L_d_t_th8_ColTail4Reduce:
+    vextractf128 $1, %ymm0, %xmm8
+    vaddpd %xmm8, %xmm0, %xmm0
+    vpermilpd $0x1, %xmm0, %xmm8
+    vaddsd %xmm8, %xmm0, %xmm0
+    vaddsd   (%r13), %xmm0, %xmm0
+    vmovsd %xmm0,   (%rdi)
+
+    vextractf128 $1, %ymm1, %xmm8
+    vaddpd %xmm8, %xmm1, %xmm1
+    vpermilpd $0x1, %xmm1, %xmm8
+    vaddsd %xmm8, %xmm1, %xmm1
+    vaddsd  8(%r13), %xmm1, %xmm1
+    vmovsd %xmm1,  8(%rdi)
+
+    vextractf128 $1, %ymm2, %xmm8
+    vaddpd %xmm8, %xmm2, %xmm2
+    vpermilpd $0x1, %xmm2, %xmm8
+    vaddsd %xmm8, %xmm2, %xmm2
+    vaddsd 16(%r13), %xmm2, %xmm2
+    vmovsd %xmm2, 16(%rdi)
+
+    vextractf128 $1, %ymm3, %xmm8
+    vaddpd %xmm8, %xmm3, %xmm3
+    vpermilpd $0x1, %xmm3, %xmm8
+    vaddsd %xmm8, %xmm3, %xmm3
+    vaddsd 24(%r13), %xmm3, %xmm3
+    vmovsd %xmm3, 24(%rdi)
+
+    addq $32, %rdi
+    addq $32, %r13
+    addq $256, %rsi
+    subq $4, %rbp
+    je .L_d_t_th8_Done
+
+    .p2align 4
+.L_d_t_th8_ColTailLoop:
+    movq %rsi, %r9
+    movq %rdx, %r11
+    xorq %r10, %r10
+    vxorpd %ymm0, %ymm0, %ymm0
+
+    testq %r14, %r14
+    je .L_d_t_th8_ColTailRowTail
+
+    .p2align 4
+.L_d_t_th8_ColTailCloop:
+    vmovapd   (%r11), %ymm8
+    vmovapd 32(%r11), %ymm9
+    vfmadd231pd   (%r9), %ymm8, %ymm0
+    vfmadd231pd 32(%r9), %ymm9, %ymm0
+
+    addq %r12, %r9
+    addq $64, %r11
+    addq $8, %r10
+    cmpq %r14, %r10
+    jl .L_d_t_th8_ColTailCloop
+
+.L_d_t_th8_ColTailRowTail:
+    testq %r15, %r15
+    je .L_d_t_th8_ColTailReduce
+
+    leaq .L_avx2_f64_mask4(%rip), %r8
+    movq %r15, %r10
+    xorq %rcx, %rcx
+    cmpq $4, %r10
+    jbe .L_d_t_th8_ColTailMasksReady
+    leaq -4(%r10), %rcx
+    movq $4, %r10
+.L_d_t_th8_ColTailMasksReady:
+    shlq $5, %r10
+    vmovdqa (%r8, %r10), %ymm14
+    movq %rcx, %r10
+    shlq $5, %r10
+    vmovdqa (%r8, %r10), %ymm15
+    vmaskmovpd   (%r11), %ymm14, %ymm8
+    vmaskmovpd 32(%r11), %ymm15, %ymm9
+    vfmadd231pd   (%r9), %ymm8, %ymm0
+    vfmadd231pd 32(%r9), %ymm9, %ymm0
+
+.L_d_t_th8_ColTailReduce:
+    vextractf128 $1, %ymm0, %xmm8
+    vaddpd %xmm8, %xmm0, %xmm0
+    vpermilpd $0x1, %xmm0, %xmm8
+    vaddsd %xmm8, %xmm0, %xmm0
+    vaddsd (%r13), %xmm0, %xmm0
+    vmovsd %xmm0, (%rdi)
+
+    addq $8, %rdi
+    addq $8, %r13
+    addq $64, %rsi
+    decq %rbp
+    jne .L_d_t_th8_ColTailLoop
+
 .L_d_t_th8_Done:
     popq %rbp
+    popq %r15
+    popq %r14
     popq %r13
     popq %r12
+    popq %rbx
     vzeroupper
     ret
 
-.L_d_t_th8_Edge:
-    xorq %r9, %r9
-    .p2align 4
-.L_d_t_th8_EdgeColLoop:
-    cmpq %r8, %r9
-    jae .L_d_t_th8_Done
-
-    vmovsd (%r13, %r9, 8), %xmm0
-    movq %r9, %r11
-    shlq $6, %r11
-    xorq %r10, %r10
-
-    .p2align 4
-.L_d_t_th8_EdgeRowLoop:
-    cmpq %rcx, %r10
-    jae .L_d_t_th8_EdgeStore
-
-    movq %r10, %rax
-    andq $7, %rax
-    movq %r10, %rbp
-    shrq $3, %rbp
-    imulq %r12, %rbp
-    addq %rsi, %rbp
-    addq %r11, %rbp
-    vmovsd (%rbp, %rax, 8), %xmm1
-    vmulsd (%rdx, %r10, 8), %xmm1, %xmm1
-    vaddsd %xmm1, %xmm0, %xmm0
-    incq %r10
-    jmp .L_d_t_th8_EdgeRowLoop
-
-.L_d_t_th8_EdgeStore:
-    vmovsd %xmm0, (%rdi, %r9, 8)
-    incq %r9
-    jmp .L_d_t_th8_EdgeColLoop
-
 d_fma_mv_n_th8_c4:
     # dst = y + A * x. A is rows x cols, TH=8, f64.
-    # Assumption: cols is a multiple of 4.
     # rdi=dst, rsi=y, rdx=A, rcx=x, r8=rows, r9=cols
 
     pushq %rbp
+    pushq %rbx
     pushq %r12
     pushq %r13
+    pushq %r14
+    pushq %r15
 
     movq %rsi, %r10
     movq %rdx, %rsi
@@ -749,42 +1200,180 @@ d_fma_mv_n_th8_c4:
     jmp .L_d_n_th8_c4_Done
 
 .L_d_n_th8_c4_Edge:
-    xorq %r9, %r9
-    .p2align 4
-.L_d_n_th8_c4_EdgeRowLoop:
-    cmpq %r12, %r9
-    jae .L_d_n_th8_c4_Done
+    movq %r12, %rbx
+    andq $7, %rbx
+    movq %r12, %r14
+    subq %rbx, %r14
+    movq %r8, %r15
+    andq $-4, %r15
 
-    vmovsd (%r10, %r9, 8), %xmm0
-    movq %r9, %rax
-    andq $7, %rax
-    movq %r9, %rbp
-    shrq $3, %rbp
-    imulq %r11, %rbp
-    addq %rsi, %rbp
-    leaq (%rbp, %rax, 8), %rbp
-    xorq %rax, %rax
+    testq %r14, %r14
+    je .L_d_n_th8_c4_EdgeTailRows
 
     .p2align 4
-.L_d_n_th8_c4_EdgeColLoop:
-    cmpq %r8, %rax
-    jae .L_d_n_th8_c4_EdgeStore
-    vmovsd (%rbp), %xmm1
-    vmulsd (%rdx, %rax, 8), %xmm1, %xmm1
-    vaddsd %xmm1, %xmm0, %xmm0
-    addq $64, %rbp
-    incq %rax
-    jmp .L_d_n_th8_c4_EdgeColLoop
+.L_d_n_th8_c4_EdgeRloop:
+    movq %rsi, %r9
 
-.L_d_n_th8_c4_EdgeStore:
-    vmovsd %xmm0, (%rdi, %r9, 8)
-    incq %r9
-    jmp .L_d_n_th8_c4_EdgeRowLoop
+    vxorpd %ymm0, %ymm0, %ymm0
+    vxorpd %ymm1, %ymm1, %ymm1
+    vxorpd %ymm2, %ymm2, %ymm2
+    vmovapd   (%r10), %ymm3
+    vxorpd %ymm4, %ymm4, %ymm4
+    vxorpd %ymm5, %ymm5, %ymm5
+    vxorpd %ymm6, %ymm6, %ymm6
+    vmovapd 32(%r10), %ymm7
+    xorq %rbp, %rbp
+
+    testq %r15, %r15
+    je .L_d_n_th8_c4_EdgeColTail
+
+    .p2align 4
+.L_d_n_th8_c4_EdgeCloop:
+    vbroadcastsd   (%rdx, %rbp, 8), %ymm15
+    vfmadd231pd   (%r9), %ymm15, %ymm0
+    vfmadd231pd 32(%r9), %ymm15, %ymm4
+    addq $64, %r9
+
+    vbroadcastsd  8(%rdx, %rbp, 8), %ymm15
+    vfmadd231pd   (%r9), %ymm15, %ymm1
+    vfmadd231pd 32(%r9), %ymm15, %ymm5
+    addq $64, %r9
+
+    vbroadcastsd 16(%rdx, %rbp, 8), %ymm15
+    vfmadd231pd   (%r9), %ymm15, %ymm2
+    vfmadd231pd 32(%r9), %ymm15, %ymm6
+    addq $64, %r9
+
+    vbroadcastsd 24(%rdx, %rbp, 8), %ymm15
+    vfmadd231pd   (%r9), %ymm15, %ymm3
+    vfmadd231pd 32(%r9), %ymm15, %ymm7
+    addq $64, %r9
+
+    addq $4, %rbp
+    cmpq %r15, %rbp
+    jl .L_d_n_th8_c4_EdgeCloop
+
+.L_d_n_th8_c4_EdgeColTail:
+    cmpq %r8, %rbp
+    jae .L_d_n_th8_c4_EdgeReduce
+
+    .p2align 4
+.L_d_n_th8_c4_EdgeColTailLoop:
+    vbroadcastsd (%rdx, %rbp, 8), %ymm15
+    vfmadd231pd   (%r9), %ymm15, %ymm3
+    vfmadd231pd 32(%r9), %ymm15, %ymm7
+    addq $64, %r9
+    incq %rbp
+    cmpq %r8, %rbp
+    jl .L_d_n_th8_c4_EdgeColTailLoop
+
+.L_d_n_th8_c4_EdgeReduce:
+    vaddpd %ymm1, %ymm0, %ymm0
+    vaddpd %ymm3, %ymm2, %ymm2
+    vaddpd %ymm2, %ymm0, %ymm0
+    vaddpd %ymm5, %ymm4, %ymm4
+    vaddpd %ymm7, %ymm6, %ymm6
+    vaddpd %ymm6, %ymm4, %ymm4
+
+    vmovapd %ymm0,   (%rdi)
+    vmovapd %ymm4, 32(%rdi)
+
+    addq $64, %rdi
+    addq $64, %r10
+    addq %r11, %rsi
+    subq $8, %r14
+    jne .L_d_n_th8_c4_EdgeRloop
+
+.L_d_n_th8_c4_EdgeTailRows:
+    testq %rbx, %rbx
+    je .L_d_n_th8_c4_Done
+
+    leaq .L_avx2_f64_mask4(%rip), %r12
+    movq %rbx, %rax
+    xorq %r14, %r14
+    cmpq $4, %rax
+    jbe .L_d_n_th8_c4_EdgeTailMasksReady
+    leaq -4(%rax), %r14
+    movq $4, %rax
+.L_d_n_th8_c4_EdgeTailMasksReady:
+    shlq $5, %rax
+    vmovdqa (%r12, %rax), %ymm14
+    movq %r14, %rax
+    shlq $5, %rax
+    vmovdqa (%r12, %rax), %ymm13
+
+    movq %rsi, %r9
+    vxorpd %ymm0, %ymm0, %ymm0
+    vxorpd %ymm1, %ymm1, %ymm1
+    vxorpd %ymm2, %ymm2, %ymm2
+    vmaskmovpd   (%r10), %ymm14, %ymm3
+    vxorpd %ymm4, %ymm4, %ymm4
+    vxorpd %ymm5, %ymm5, %ymm5
+    vxorpd %ymm6, %ymm6, %ymm6
+    vmaskmovpd 32(%r10), %ymm13, %ymm7
+    xorq %rbp, %rbp
+
+    testq %r15, %r15
+    je .L_d_n_th8_c4_EdgeTailColTail
+
+    .p2align 4
+.L_d_n_th8_c4_EdgeTailCloop:
+    vbroadcastsd   (%rdx, %rbp, 8), %ymm15
+    vfmadd231pd   (%r9), %ymm15, %ymm0
+    vfmadd231pd 32(%r9), %ymm15, %ymm4
+    addq $64, %r9
+
+    vbroadcastsd  8(%rdx, %rbp, 8), %ymm15
+    vfmadd231pd   (%r9), %ymm15, %ymm1
+    vfmadd231pd 32(%r9), %ymm15, %ymm5
+    addq $64, %r9
+
+    vbroadcastsd 16(%rdx, %rbp, 8), %ymm15
+    vfmadd231pd   (%r9), %ymm15, %ymm2
+    vfmadd231pd 32(%r9), %ymm15, %ymm6
+    addq $64, %r9
+
+    vbroadcastsd 24(%rdx, %rbp, 8), %ymm15
+    vfmadd231pd   (%r9), %ymm15, %ymm3
+    vfmadd231pd 32(%r9), %ymm15, %ymm7
+    addq $64, %r9
+
+    addq $4, %rbp
+    cmpq %r15, %rbp
+    jl .L_d_n_th8_c4_EdgeTailCloop
+
+.L_d_n_th8_c4_EdgeTailColTail:
+    cmpq %r8, %rbp
+    jae .L_d_n_th8_c4_EdgeTailReduce
+
+    .p2align 4
+.L_d_n_th8_c4_EdgeTailColTailLoop:
+    vbroadcastsd (%rdx, %rbp, 8), %ymm15
+    vfmadd231pd   (%r9), %ymm15, %ymm3
+    vfmadd231pd 32(%r9), %ymm15, %ymm7
+    addq $64, %r9
+    incq %rbp
+    cmpq %r8, %rbp
+    jl .L_d_n_th8_c4_EdgeTailColTailLoop
+
+.L_d_n_th8_c4_EdgeTailReduce:
+    vaddpd %ymm1, %ymm0, %ymm0
+    vaddpd %ymm3, %ymm2, %ymm2
+    vaddpd %ymm2, %ymm0, %ymm0
+    vaddpd %ymm5, %ymm4, %ymm4
+    vaddpd %ymm7, %ymm6, %ymm6
+    vaddpd %ymm6, %ymm4, %ymm4
+
+    vmaskmovpd %ymm0, %ymm14,   (%rdi)
+    vmaskmovpd %ymm4, %ymm13, 32(%rdi)
 
 .L_d_n_th8_c4_Done:
 
+    popq %r15
+    popq %r14
     popq %r13
     popq %r12
+    popq %rbx
     popq %rbp
     vzeroupper
     ret

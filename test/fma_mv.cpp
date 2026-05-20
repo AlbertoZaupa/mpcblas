@@ -70,10 +70,10 @@ void run_benchmark_and_test(u32 n, u32 m, u32 nreps, bool transpose, u32 fma_mv_
     real_t* y_cmp = (real_t*) mempool_alloc_64B_aligned(&pool, max_dim * sizeof(real_t));
     real_t* dst_cmp = (real_t*) mempool_alloc_64B_aligned(&pool, max_dim * sizeof(real_t));
 
-    for (u64 i = 0; i < A_elems; i++) A[i] = (real_t) i / (real_t) (A_elems + 1);
+    for (u64 i = 0; i < A_elems; i++) A[i] = myrandom<real_t>(A_elems, 1e1);
     for (u64 i = 0; i < max_dim; i++) {
         y[i] = 1.0;
-        x[i] = (real_t) (i + 1) / (real_t) (max_dim + 1);
+        x[i] = myrandom<real_t>(A_elems, 1e1); 
         dst[i] = 0.0;
     }
 
