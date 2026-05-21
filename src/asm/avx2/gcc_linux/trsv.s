@@ -108,6 +108,128 @@
 5:
     .endm
 
+    .macro X86_TRSV_LN_EDGE_SCALAR nreg, tilesreg, yreg, xreg, lreg, scale, thlog, cshift, mask, stride_shift, movop, fmaop, mulop
+        movq \tilesreg, %r8
+        shlq $\thlog, %r8
+        cmpq \nreg, %r8
+        jae 5f
+
+        movq \nreg, %r9
+        shlq $\stride_shift, %r9
+        movq \tilesreg, %rax
+        imulq %r9, %rax
+        leaq (\lreg,%rax), %r10
+
+        movq %r8, %r11
+1:
+        cmpq \nreg, %r11
+        jae 5f
+
+        \movop (\yreg,%r11,\scale), %xmm0
+        movq %r11, %rcx
+        andq $\mask, %rcx
+        xorq %rbx, %rbx
+2:
+        cmpq %r11, %rbx
+        jae 3f
+        \movop (\xreg,%rbx,\scale), %xmm2
+        movq %rbx, %rax
+        shlq $\cshift, %rax
+        addq %r10, %rax
+        \movop (%rax,%rcx,\scale), %xmm1
+        \fmaop %xmm1, %xmm2, %xmm0
+        incq %rbx
+        jmp 2b
+
+3:
+        movq %r11, %rax
+        shlq $\cshift, %rax
+        addq %r10, %rax
+        \movop (%rax,%rcx,\scale), %xmm1
+        \mulop %xmm1, %xmm0, %xmm0
+        \movop %xmm0, (\xreg,%r11,\scale)
+
+        incq %r11
+        jmp 1b
+5:
+    .endm
+
+    .macro X86_TRSV_LT_EDGE_SCALAR nreg, tilesreg, xreg, lreg, scale, thlog, cshift, mask, stride_shift, movop, fmaop, mulop
+        movq \tilesreg, %r8
+        shlq $\thlog, %r8
+        cmpq \nreg, %r8
+        jae 9f
+
+        movq \nreg, %r9
+        shlq $\stride_shift, %r9
+        movq \tilesreg, %rax
+        imulq %r9, %rax
+        leaq (\lreg,%rax), %r10
+
+        movq \nreg, %r11
+1:
+        cmpq %r8, %r11
+        jbe 4f
+        decq %r11
+
+        \movop (\xreg,%r11,\scale), %xmm0
+        movq %r11, %rbx
+        incq %rbx
+2:
+        cmpq \nreg, %rbx
+        jae 3f
+        \movop (\xreg,%rbx,\scale), %xmm2
+        movq %rbx, %rcx
+        andq $\mask, %rcx
+        movq %r11, %rax
+        shlq $\cshift, %rax
+        addq %r10, %rax
+        \movop (%rax,%rcx,\scale), %xmm1
+        \fmaop %xmm1, %xmm2, %xmm0
+        incq %rbx
+        jmp 2b
+
+3:
+        movq %r11, %rcx
+        andq $\mask, %rcx
+        movq %r11, %rax
+        shlq $\cshift, %rax
+        addq %r10, %rax
+        \movop (%rax,%rcx,\scale), %xmm1
+        \mulop %xmm1, %xmm0, %xmm0
+        \movop %xmm0, (\xreg,%r11,\scale)
+        jmp 1b
+
+4:
+        testq %r8, %r8
+        jz 9f
+        xorq %r11, %r11
+5:
+        cmpq %r8, %r11
+        jae 9f
+        \movop (\xreg,%r11,\scale), %xmm0
+        movq %r8, %rbx
+6:
+        cmpq \nreg, %rbx
+        jae 7f
+        \movop (\xreg,%rbx,\scale), %xmm2
+        movq %rbx, %rcx
+        andq $\mask, %rcx
+        movq %r11, %rax
+        shlq $\cshift, %rax
+        addq %r10, %rax
+        \movop (%rax,%rcx,\scale), %xmm1
+        \fmaop %xmm1, %xmm2, %xmm0
+        incq %rbx
+        jmp 6b
+
+7:
+        \movop %xmm0, (\xreg,%r11,\scale)
+        incq %r11
+        jmp 5b
+9:
+    .endm
+
     .macro TRSV16_DIAG_STEP_16 k
         vmovss ((\k)*4)(%rdx), %xmm0
         .set __j, (\k)+1
@@ -641,6 +763,210 @@
         vmovups %ymm0, \xmem
     .endm
 
+    .macro X86_TRSV_LN_EDGE8_TH16 nreg, tilesreg, yreg, xreg, lreg
+        movq \tilesreg, %r8
+        shlq $4, %r8
+        cmpq \nreg, %r8
+        jae 9f
+
+        movq \nreg, %r9
+        shlq $6, %r9
+        movq \tilesreg, %rax
+        imulq %r9, %rax
+        leaq (\lreg,%rax), %r10      # final tile base
+        movq %r10, %rbx
+
+        leaq (\xreg,%r8,4), %rdx     # x edge
+        leaq (\yreg,%r8,4), %rcx     # y edge
+        vmovups (%rcx), %ymm0
+
+        testq %r8, %r8
+        jz 2f
+        xorq %r11, %r11
+1:
+        vbroadcastss (\xreg,%r11,4), %ymm1
+        movq %r11, %rax
+        shlq $6, %rax
+        vmovups (%r10,%rax), %ymm2
+        vfnmadd231ps %ymm2, %ymm1, %ymm0
+        incq %r11
+        cmpq %r8, %r11
+        jb 1b
+
+2:
+        vmovups %ymm0, (%rdx)
+        movq %r8, %rax
+        shlq $6, %rax
+        addq %rax, %r10              # diagonal block base
+
+        TRSV16N_DIAG_TOP_STEP 0
+        TRSV16N_DIAG_TOP_STEP 1
+        TRSV16N_DIAG_TOP_STEP 2
+        TRSV16N_DIAG_TOP_STEP 3
+        TRSV16N_DIAG_TOP_STEP 4
+        TRSV16N_DIAG_TOP_STEP 5
+        TRSV16N_DIAG_TOP_STEP 6
+        TRSV16N_DIAG_TOP_STEP 7
+
+        movq %r8, %r11
+        addq $8, %r11
+3:
+        cmpq \nreg, %r11
+        jae 9f
+
+        vmovss (\yreg,%r11,4), %xmm0
+        movq %r11, %r9
+        andq $15, %r9
+        xorq %rcx, %rcx
+4:
+        cmpq %r11, %rcx
+        jae 5f
+        vmovss (\xreg,%rcx,4), %xmm2
+        movq %rcx, %rax
+        shlq $6, %rax
+        addq %rbx, %rax
+        vmovss (%rax,%r9,4), %xmm1
+        vfnmadd231ss %xmm1, %xmm2, %xmm0
+        incq %rcx
+        jmp 4b
+
+5:
+        movq %r11, %rax
+        shlq $6, %rax
+        addq %rbx, %rax
+        vmovss (%rax,%r9,4), %xmm1
+        vmulss %xmm1, %xmm0, %xmm0
+        vmovss %xmm0, (\xreg,%r11,4)
+        incq %r11
+        jmp 3b
+9:
+    .endm
+
+    .macro X86_TRSV_LT_EDGE8_TH16 nreg, tilesreg, xreg, lreg
+        movq \tilesreg, %r8
+        shlq $4, %r8
+        cmpq \nreg, %r8
+        jae 13f
+
+        movq \nreg, %r9
+        shlq $6, %r9
+        movq \tilesreg, %rax
+        imulq %r9, %rax
+        leaq (\lreg,%rax), %r10      # final tile base
+        movq %r10, %rbx
+
+        leaq (\xreg,%r8,4), %rdx     # x edge
+        movq %r8, %rdi
+        addq $8, %rdi                # first scalar tail row
+
+        movq \nreg, %r11
+1:
+        cmpq %rdi, %r11
+        jbe 4f
+        decq %r11
+
+        vmovss (\xreg,%r11,4), %xmm0
+        movq %r11, %rcx
+        incq %rcx
+2:
+        cmpq \nreg, %rcx
+        jae 3f
+        vmovss (\xreg,%rcx,4), %xmm2
+        movq %rcx, %r9
+        andq $15, %r9
+        movq %r11, %rax
+        shlq $6, %rax
+        addq %rbx, %rax
+        vmovss (%rax,%r9,4), %xmm1
+        vfnmadd231ss %xmm1, %xmm2, %xmm0
+        incq %rcx
+        jmp 2b
+
+3:
+        movq %r11, %r9
+        andq $15, %r9
+        movq %r11, %rax
+        shlq $6, %rax
+        addq %rbx, %rax
+        vmovss (%rax,%r9,4), %xmm1
+        vmulss %xmm1, %xmm0, %xmm0
+        vmovss %xmm0, (\xreg,%r11,4)
+        jmp 1b
+
+4:
+        movq %rdi, %r11
+5:
+        cmpq \nreg, %r11
+        jae 8f
+        vmovss (\xreg,%r11,4), %xmm2
+        movq %r11, %r9
+        andq $15, %r9
+        xorq %rcx, %rcx
+6:
+        cmpq $8, %rcx
+        jae 7f
+        vmovss (%rdx,%rcx,4), %xmm0
+        movq %r8, %rax
+        addq %rcx, %rax
+        shlq $6, %rax
+        addq %rbx, %rax
+        vmovss (%rax,%r9,4), %xmm1
+        vfnmadd231ss %xmm1, %xmm2, %xmm0
+        vmovss %xmm0, (%rdx,%rcx,4)
+        incq %rcx
+        jmp 6b
+
+7:
+        incq %r11
+        jmp 5b
+
+8:
+        movq %r8, %rax
+        shlq $6, %rax
+        leaq (%rbx,%rax), %r11       # diagonal block base
+        TRSV8_SOLVE_STRIDE64 (%rdx)
+
+        testq %r8, %r8
+        jz 13f
+
+        vmovups (%rdx), %ymm8
+        xorq %r11, %r11
+9:
+        cmpq %r8, %r11
+        jae 13f
+
+        movq %r11, %rax
+        shlq $6, %rax
+        leaq (%rbx,%rax), %r10
+        vmovups (%r10), %ymm0
+        vmulps %ymm8, %ymm0, %ymm0
+        vhaddps %ymm0, %ymm0, %ymm0
+        vhaddps %ymm0, %ymm0, %ymm0
+        vextractf128 $1, %ymm0, %xmm1
+        vaddss %xmm1, %xmm0, %xmm0
+
+        vmovss (\xreg,%r11,4), %xmm2
+        vsubss %xmm0, %xmm2, %xmm2
+
+        movq %rdi, %rcx
+10:
+        cmpq \nreg, %rcx
+        jae 11f
+        vmovss (\xreg,%rcx,4), %xmm4
+        movq %rcx, %r9
+        andq $15, %r9
+        vmovss (%r10,%r9,4), %xmm3
+        vfnmadd231ss %xmm3, %xmm4, %xmm2
+        incq %rcx
+        jmp 10b
+
+11:
+        vmovss %xmm2, (\xreg,%r11,4)
+        incq %r11
+        jmp 9b
+13:
+    .endm
+
 s_trsv_lt_th16:
     pushq %rbx
     pushq %rbp
@@ -656,9 +982,6 @@ s_trsv_lt_th16:
 
     testq %r12, %r12
     je .Ltrsv16_done
-    movq %r12, %rax
-    andq $15, %rax
-    jnz .Ltrsv16_scalar
 
     # x <- y
     movq %r12, %rax
@@ -676,8 +999,35 @@ s_trsv_lt_th16:
     jmp .Ltrsv16_copy_loop
 
 .Ltrsv16_copy_done:
+    movq %r12, %rax
+    andq $7, %rax
+    jz .Ltrsv16_copy_tail_done
+.Ltrsv16_copy_tail_loop:
+    vmovss (%rsi), %xmm0
+    vmovss %xmm0, (%rdi)
+    addq $4, %rsi
+    addq $4, %rdi
+    decq %rax
+    jnz .Ltrsv16_copy_tail_loop
+
+.Ltrsv16_copy_tail_done:
     movq %r12, %rbx
     shrq $4, %rbx                # ntiles
+    movq %r12, %rax
+    andq $15, %rax
+    jz .Ltrsv16_no_edge
+    cmpq $8, %rax
+    jb .Ltrsv16_scalar_edge
+    X86_TRSV_LT_EDGE8_TH16 %r12, %rbx, %r14, %r15
+    jmp .Ltrsv16_no_edge
+
+.Ltrsv16_scalar_edge:
+    X86_TRSV_LT_EDGE_SCALAR %r12, %rbx, %r14, %r15, 4, 4, 6, 15, 6, vmovss, vfnmadd231ss, vmulss
+
+.Ltrsv16_no_edge:
+    movq %r12, %rbx
+    shrq $4, %rbx                # ntiles
+    testq %rbx, %rbx
     jz .Ltrsv16_done
     decq %rbx                    # last block index
     movq %rbx, %rbp              # b = last..0
@@ -771,13 +1121,9 @@ s_trsv_ln_th16:
 
     testq %r12, %r12
     je .Ltrsvn16_done
-    movq %r12, %rax
-    andq $15, %rax
-    jnz .Ltrsvn16_scalar
 
     movq %r12, %rbp
     shrq $4, %rbp                # ntiles
-    jz .Ltrsvn16_done
 
     movq %r12, %r9
     shlq $6, %r9                 # row-strip stride bytes = n*64
@@ -785,7 +1131,7 @@ s_trsv_ln_th16:
     xorq %rbx, %rbx              # b = 0
 .Ltrsvn16_block_loop:
     cmpq %rbp, %rbx
-    jge .Ltrsvn16_done
+    jge .Ltrsvn16_after_full
 
     movq %rbx, %r8
     shlq $4, %r8                 # start = b*16
@@ -880,6 +1226,19 @@ s_trsv_ln_th16:
 .Ltrsvn16_next_block:
     incq %rbx
     jmp .Ltrsvn16_block_loop
+
+.Ltrsvn16_after_full:
+    movq %r12, %rax
+    andq $15, %rax
+    jz .Ltrsvn16_done
+    cmpq $8, %rax
+    jb .Ltrsvn16_scalar_edge
+    X86_TRSV_LN_EDGE8_TH16 %r12, %rbp, %r13, %r14, %r15
+    jmp .Ltrsvn16_done
+
+.Ltrsvn16_scalar_edge:
+    X86_TRSV_LN_EDGE_SCALAR %r12, %rbp, %r13, %r14, %r15, 4, 4, 6, 15, 6, vmovss, vfnmadd231ss, vmulss
+    jmp .Ltrsvn16_done
 
 .Ltrsvn16_scalar:
     X86_TRSV_LN_SCALAR %r12, %r13, %r14, %r15, 4, 4, 6, 15, 6, vmovss, vfnmadd231ss, vmulss
@@ -1124,9 +1483,6 @@ s_trsv_lt_th8:
 
     testq %rbp, %rbp
     je .Ltrsvt8blk_done
-    movq %rbp, %rax
-    andq $7, %rax
-    jnz .Ltrsvt8blk_scalar
 
     # x <- y
     movq %rbp, %r11
@@ -1144,10 +1500,33 @@ s_trsv_lt_th8:
     jmp .Ltrsvt8blk_copy_loop
 
 .Ltrsvt8blk_copy_done:
+    movq %rbp, %rax
+    andq $7, %rax
+    jz .Ltrsvt8blk_copy_tail_done
+.Ltrsvt8blk_copy_tail_loop:
+    vmovss 0(%r9), %xmm0
+    vmovss %xmm0, 0(%r10)
+    addq $4, %r9
+    addq $4, %r10
+    decq %rax
+    jnz .Ltrsvt8blk_copy_tail_loop
+
+.Ltrsvt8blk_copy_tail_done:
+    movq %rbp, %r15
+    shrq $3, %r15                # full tiles
+    movq %rbp, %rax
+    andq $7, %rax
+    jz .Ltrsvt8blk_no_edge
+    X86_TRSV_LT_EDGE_SCALAR %rbp, %r15, %r13, %r14, 4, 3, 5, 7, 5, vmovss, vfnmadd231ss, vmulss
+
+.Ltrsvt8blk_no_edge:
+    shlq $3, %r15                # rows covered by full tiles
+    testq %r15, %r15
+    jz .Ltrsvt8blk_done
     xorq %rbx, %rbx              # i = 0
 
 .Ltrsvt8blk_loop:
-    movq %rbp, %rax
+    movq %r15, %rax
     subq %rbx, %rax
     subq $8, %rax                # idx = n - i - 8
 
@@ -1167,7 +1546,7 @@ s_trsv_lt_th8:
     call kernel_strsv_lt_inv_8_noedge
 
     addq $8, %rbx
-    cmpq %rbp, %rbx
+    cmpq %r15, %rbx
     jb .Ltrsvt8blk_loop
     jmp .Ltrsvt8blk_done
 
@@ -1207,13 +1586,9 @@ s_trsv_ln_th8:
 
     testq %r12, %r12
     je .Ltrsvn8_done
-    movq %r12, %rax
-    andq $7, %rax
-    jnz .Ltrsvn8_scalar
 
     movq %r12, %rbp
     shrq $3, %rbp                # ntiles
-    jz .Ltrsvn8_done
 
     movq %r12, %r9
     shlq $5, %r9                 # row-strip stride bytes = n*32
@@ -1221,7 +1596,7 @@ s_trsv_ln_th8:
     xorq %rbx, %rbx              # b = 0
 .Ltrsvn8_block_loop:
     cmpq %rbp, %rbx
-    jge .Ltrsvn8_done
+    jge .Ltrsvn8_after_full
 
     movq %rbx, %r8
     shlq $3, %r8                 # start = b*8
@@ -1280,6 +1655,13 @@ s_trsv_ln_th8:
     incq %rbx
     jmp .Ltrsvn8_block_loop
 
+.Ltrsvn8_after_full:
+    movq %r12, %rax
+    andq $7, %rax
+    jz .Ltrsvn8_done
+    X86_TRSV_LN_EDGE_SCALAR %r12, %rbp, %r13, %r14, %r15, 4, 3, 5, 7, 5, vmovss, vfnmadd231ss, vmulss
+    jmp .Ltrsvn8_done
+
 .Ltrsvn8_scalar:
     X86_TRSV_LN_SCALAR %r12, %r13, %r14, %r15, 4, 3, 5, 7, 5, vmovss, vfnmadd231ss, vmulss
 
@@ -1329,13 +1711,9 @@ d_trsv_ln_th8:
 
     testq %r12, %r12
     je .Ldtrsvn8_done
-    movq %r12, %rax
-    andq $7, %rax
-    jnz .Ldtrsvn8_scalar
 
     movq %r12, %rbp
     shrq $3, %rbp                # ntiles
-    jz .Ldtrsvn8_done
 
     movq %r12, %r9
     shlq $6, %r9                 # row-strip stride bytes = n*64
@@ -1343,7 +1721,7 @@ d_trsv_ln_th8:
     xorq %rbx, %rbx              # b = 0
 .Ldtrsvn8_block_loop:
     cmpq %rbp, %rbx
-    jge .Ldtrsvn8_done
+    jge .Ldtrsvn8_after_full
 
     movq %rbx, %r8
     shlq $3, %r8                 # start = b*8
@@ -1409,6 +1787,13 @@ d_trsv_ln_th8:
 .Ldtrsvn8_next_block:
     incq %rbx
     jmp .Ldtrsvn8_block_loop
+
+.Ldtrsvn8_after_full:
+    movq %r12, %rax
+    andq $7, %rax
+    jz .Ldtrsvn8_done
+    X86_TRSV_LN_EDGE_SCALAR %r12, %rbp, %r13, %r14, %r15, 8, 3, 6, 7, 6, vmovsd, vfnmadd231sd, vmulsd
+    jmp .Ldtrsvn8_done
 
 .Ldtrsvn8_scalar:
     X86_TRSV_LN_SCALAR %r12, %r13, %r14, %r15, 8, 3, 6, 7, 6, vmovsd, vfnmadd231sd, vmulsd
@@ -1603,9 +1988,6 @@ d_trsv_lt_th8:
 
     testq %rbp, %rbp
     je .Ldtrsvt8blk_done
-    movq %rbp, %rax
-    andq $7, %rax
-    jnz .Ldtrsvt8blk_scalar
 
     # x <- y
     movq %rbp, %r11
@@ -1623,10 +2005,33 @@ d_trsv_lt_th8:
     jmp .Ldtrsvt8blk_copy_loop
 
 .Ldtrsvt8blk_copy_done:
+    movq %rbp, %rax
+    andq $3, %rax
+    jz .Ldtrsvt8blk_copy_tail_done
+.Ldtrsvt8blk_copy_tail_loop:
+    vmovsd 0(%r9), %xmm0
+    vmovsd %xmm0, 0(%r10)
+    addq $8, %r9
+    addq $8, %r10
+    decq %rax
+    jnz .Ldtrsvt8blk_copy_tail_loop
+
+.Ldtrsvt8blk_copy_tail_done:
+    movq %rbp, %r15
+    shrq $3, %r15                # full tiles
+    movq %rbp, %rax
+    andq $7, %rax
+    jz .Ldtrsvt8blk_no_edge
+    X86_TRSV_LT_EDGE_SCALAR %rbp, %r15, %r13, %r14, 8, 3, 6, 7, 6, vmovsd, vfnmadd231sd, vmulsd
+
+.Ldtrsvt8blk_no_edge:
+    shlq $3, %r15                # rows covered by full tiles
+    testq %r15, %r15
+    jz .Ldtrsvt8blk_done
     xorq %rbx, %rbx              # i = 0
 
 .Ldtrsvt8blk_loop:
-    movq %rbp, %rax
+    movq %r15, %rax
     subq %rbx, %rax
     subq $8, %rax                # idx = n - i - 8
 
@@ -1646,7 +2051,7 @@ d_trsv_lt_th8:
     call kernel_dtrsv_lt_inv_8_noedge
 
     addq $8, %rbx
-    cmpq %rbp, %rbx
+    cmpq %r15, %rbx
     jb .Ldtrsvt8blk_loop
     jmp .Ldtrsvt8blk_done
 
