@@ -254,12 +254,12 @@ static void test_scalar_multiply() {
 static void test_patch_chol_diag_th16() {
     cout << "=== s_patch_chol_diag_th16 ===\n";
     const u64 th = 16;
-    u64 sizes[] = {16, 32, 64, 128};
+    u64 sizes[] = {1, 7, 15, 16, 17, 31, 32, 33, 64, 127, 128};
 
     for (u64 si = 0; si < sizeof(sizes) / sizeof(sizes[0]); si++) {
         u64 n = sizes[si];
-        u64 nn = n * n;
-        u64 nbytes = nn * sizeof(f32);
+        u64 nelems = get_mat_numel(n, n, th);
+        u64 nbytes = nelems * sizeof(f32);
 
         mempool pool;
         mempool_init(&pool, 3 * nbytes + 8 * 64, 1);
@@ -267,7 +267,7 @@ static void test_patch_chol_diag_th16() {
         f32* L = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
         f32* ref = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
 
-        for (u64 i = 0; i < nn; i++) {
+        for (u64 i = 0; i < nelems; i++) {
             f32 v = ((f32) rand() / RAND_MAX) - 0.5f;
             L[i] = v;
             ref[i] = v;
@@ -284,7 +284,46 @@ static void test_patch_chol_diag_th16() {
 
         char label[64];
         snprintf(label, sizeof(label), "n=%3lu", (unsigned long) n);
-        report(label, equal_within_tol(L, ref, nn) == -1);
+        report(label, equal_within_tol(L, ref, nelems) == -1);
+
+        mempool_free(&pool);
+    }
+}
+
+static void test_patch_chol_diag_th8() {
+    cout << "=== s_patch_chol_diag_th8 ===\n";
+    const u64 th = 8;
+    u64 sizes[] = {1, 3, 7, 8, 9, 15, 16, 17, 32, 63, 64};
+
+    for (u64 si = 0; si < sizeof(sizes) / sizeof(sizes[0]); si++) {
+        u64 n = sizes[si];
+        u64 nelems = get_mat_numel(n, n, th);
+        u64 nbytes = nelems * sizeof(f32);
+
+        mempool pool;
+        mempool_init(&pool, 3 * nbytes + 8 * 64, 1);
+
+        f32* L = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
+        f32* ref = (f32*) mempool_alloc_64B_aligned(&pool, nbytes);
+
+        for (u64 i = 0; i < nelems; i++) {
+            f32 v = ((f32) rand() / RAND_MAX) - 0.5f;
+            L[i] = v;
+            ref[i] = v;
+        }
+
+        for (u64 i = 0; i < n; i++) {
+            u64 idx = to_tiled_idx(th, n, i, i);
+            f32 diag = 0.5f + (f32) rand() / RAND_MAX;
+            L[idx] = 1.0f / diag;
+            ref[idx] = diag;
+        }
+
+        s_patch_chol_diag_th8(L, n);
+
+        char label[64];
+        snprintf(label, sizeof(label), "n=%3lu", (unsigned long) n);
+        report(label, equal_within_tol(L, ref, nelems) == -1);
 
         mempool_free(&pool);
     }
@@ -485,12 +524,12 @@ static void test_d_scalar_multiply() {
 static void test_d_patch_chol_diag_th8() {
     cout << "=== d_patch_chol_diag_th8 ===\n";
     const u64 th = 8;
-    u64 sizes[] = {8, 16, 32, 64};
+    u64 sizes[] = {1, 3, 7, 8, 9, 15, 16, 17, 32, 63, 64};
 
     for (u64 si = 0; si < sizeof(sizes) / sizeof(sizes[0]); si++) {
         u64 n = sizes[si];
-        u64 nn = n * n;
-        u64 nbytes = nn * sizeof(f64);
+        u64 nelems = get_mat_numel(n, n, th);
+        u64 nbytes = nelems * sizeof(f64);
 
         mempool pool;
         mempool_init(&pool, 3 * nbytes + 8 * 64, 1);
@@ -498,7 +537,7 @@ static void test_d_patch_chol_diag_th8() {
         f64* L = (f64*) mempool_alloc_64B_aligned(&pool, nbytes);
         f64* ref = (f64*) mempool_alloc_64B_aligned(&pool, nbytes);
 
-        for (u64 i = 0; i < nn; i++) {
+        for (u64 i = 0; i < nelems; i++) {
             f64 v = ((f64) rand() / RAND_MAX) - 0.5;
             L[i] = v;
             ref[i] = v;
@@ -515,7 +554,7 @@ static void test_d_patch_chol_diag_th8() {
 
         char label[64];
         snprintf(label, sizeof(label), "n=%3lu", (unsigned long) n);
-        report(label, equal_within_tol_d(L, ref, nn) == -1);
+        report(label, equal_within_tol_d(L, ref, nelems) == -1);
 
         mempool_free(&pool);
     }
@@ -1485,6 +1524,8 @@ int main() {
     test_zero();
     cout << "\n";
     test_scalar_multiply();
+    cout << "\n";
+    test_patch_chol_diag_th8();
     cout << "\n";
     test_patch_chol_diag_th16();
     cout << "\n";

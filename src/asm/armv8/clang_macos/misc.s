@@ -8,6 +8,7 @@
     .globl _s_memreadwrite_th16
     .globl _s_memcpy
     .globl _s_scalar_multiply
+    .globl _s_patch_chol_diag_th8
     .globl _s_patch_chol_diag_th16
     .globl _d_materialize_identity_th8
     .globl _d_zero
@@ -876,7 +877,7 @@ _s_scalar_multiply:
 //
 // For TH=16 tiled lower-triangular factors, invert diagonal entries in place:
 //   dst(i,i) <- 1.0f / dst(i,i)
-// Assumptions: n is a multiple of 16.
+// Handles arbitrary n.
 // ====================================================
 _s_patch_chol_diag_th16:
     // x0 = dst
@@ -884,12 +885,14 @@ _s_patch_chol_diag_th16:
 
     cbz x1, .L_patch_done
 
+    and x4, x1, #15           // tail rows in final partial tile
     lsr x2, x1, #4            // nblocks = n/16
-    cbz x2, .L_patch_done
 
     lsl x3, x1, #6            // n*64
     add x3, x3, #1024         // diagonal-block stride in bytes
     fmov s31, #1.0
+
+    cbz x2, .L_patch_tail
 
 .L_patch_block:
     ldr s0, [x0]
@@ -960,7 +963,203 @@ _s_patch_chol_diag_th16:
     subs x2, x2, #1
     b.ne .L_patch_block
 
+.L_patch_tail:
+    cbz x4, .L_patch_done
+
+    ldr s0, [x0]
+    fdiv s0, s31, s0
+    str s0, [x0]
+    cmp x4, #1
+    b.eq .L_patch_done
+
+    ldr s0, [x0, #68]
+    fdiv s0, s31, s0
+    str s0, [x0, #68]
+    cmp x4, #2
+    b.eq .L_patch_done
+
+    ldr s0, [x0, #136]
+    fdiv s0, s31, s0
+    str s0, [x0, #136]
+    cmp x4, #3
+    b.eq .L_patch_done
+
+    ldr s0, [x0, #204]
+    fdiv s0, s31, s0
+    str s0, [x0, #204]
+    cmp x4, #4
+    b.eq .L_patch_done
+
+    ldr s0, [x0, #272]
+    fdiv s0, s31, s0
+    str s0, [x0, #272]
+    cmp x4, #5
+    b.eq .L_patch_done
+
+    ldr s0, [x0, #340]
+    fdiv s0, s31, s0
+    str s0, [x0, #340]
+    cmp x4, #6
+    b.eq .L_patch_done
+
+    ldr s0, [x0, #408]
+    fdiv s0, s31, s0
+    str s0, [x0, #408]
+    cmp x4, #7
+    b.eq .L_patch_done
+
+    ldr s0, [x0, #476]
+    fdiv s0, s31, s0
+    str s0, [x0, #476]
+    cmp x4, #8
+    b.eq .L_patch_done
+
+    ldr s0, [x0, #544]
+    fdiv s0, s31, s0
+    str s0, [x0, #544]
+    cmp x4, #9
+    b.eq .L_patch_done
+
+    ldr s0, [x0, #612]
+    fdiv s0, s31, s0
+    str s0, [x0, #612]
+    cmp x4, #10
+    b.eq .L_patch_done
+
+    ldr s0, [x0, #680]
+    fdiv s0, s31, s0
+    str s0, [x0, #680]
+    cmp x4, #11
+    b.eq .L_patch_done
+
+    ldr s0, [x0, #748]
+    fdiv s0, s31, s0
+    str s0, [x0, #748]
+    cmp x4, #12
+    b.eq .L_patch_done
+
+    ldr s0, [x0, #816]
+    fdiv s0, s31, s0
+    str s0, [x0, #816]
+    cmp x4, #13
+    b.eq .L_patch_done
+
+    ldr s0, [x0, #884]
+    fdiv s0, s31, s0
+    str s0, [x0, #884]
+    cmp x4, #14
+    b.eq .L_patch_done
+
+    ldr s0, [x0, #952]
+    fdiv s0, s31, s0
+    str s0, [x0, #952]
+
 .L_patch_done:
+    ret
+
+// ====================================================
+// void patch_chol_diag_th8(f32* dst, u64 n)
+//
+// For TH=8 tiled lower-triangular factors, invert diagonal entries in place:
+//   dst(i,i) <- 1.0f / dst(i,i)
+// Handles arbitrary n.
+// ====================================================
+_s_patch_chol_diag_th8:
+    // x0 = dst
+    // x1 = n
+
+    cbz x1, .L_s_patch8_done
+
+    and x4, x1, #7            // tail rows in final partial tile
+    lsr x2, x1, #3            // nblocks = n/8
+
+    lsl x3, x1, #5            // n*32
+    add x3, x3, #256          // diagonal-block stride in bytes
+    fmov s31, #1.0
+
+    cbz x2, .L_s_patch8_tail
+
+.L_s_patch8_block:
+    ldr s0, [x0]
+    fdiv s0, s31, s0
+    str s0, [x0]
+
+    ldr s0, [x0, #36]
+    fdiv s0, s31, s0
+    str s0, [x0, #36]
+
+    ldr s0, [x0, #72]
+    fdiv s0, s31, s0
+    str s0, [x0, #72]
+
+    ldr s0, [x0, #108]
+    fdiv s0, s31, s0
+    str s0, [x0, #108]
+
+    ldr s0, [x0, #144]
+    fdiv s0, s31, s0
+    str s0, [x0, #144]
+
+    ldr s0, [x0, #180]
+    fdiv s0, s31, s0
+    str s0, [x0, #180]
+
+    ldr s0, [x0, #216]
+    fdiv s0, s31, s0
+    str s0, [x0, #216]
+
+    ldr s0, [x0, #252]
+    fdiv s0, s31, s0
+    str s0, [x0, #252]
+
+    add x0, x0, x3
+    subs x2, x2, #1
+    b.ne .L_s_patch8_block
+
+.L_s_patch8_tail:
+    cbz x4, .L_s_patch8_done
+
+    ldr s0, [x0]
+    fdiv s0, s31, s0
+    str s0, [x0]
+    cmp x4, #1
+    b.eq .L_s_patch8_done
+
+    ldr s0, [x0, #36]
+    fdiv s0, s31, s0
+    str s0, [x0, #36]
+    cmp x4, #2
+    b.eq .L_s_patch8_done
+
+    ldr s0, [x0, #72]
+    fdiv s0, s31, s0
+    str s0, [x0, #72]
+    cmp x4, #3
+    b.eq .L_s_patch8_done
+
+    ldr s0, [x0, #108]
+    fdiv s0, s31, s0
+    str s0, [x0, #108]
+    cmp x4, #4
+    b.eq .L_s_patch8_done
+
+    ldr s0, [x0, #144]
+    fdiv s0, s31, s0
+    str s0, [x0, #144]
+    cmp x4, #5
+    b.eq .L_s_patch8_done
+
+    ldr s0, [x0, #180]
+    fdiv s0, s31, s0
+    str s0, [x0, #180]
+    cmp x4, #6
+    b.eq .L_s_patch8_done
+
+    ldr s0, [x0, #216]
+    fdiv s0, s31, s0
+    str s0, [x0, #216]
+
+.L_s_patch8_done:
     ret
 
 // ============================================================================
@@ -1470,17 +1669,19 @@ L_d_t_all_done:
 // ============================================================================
 // _d_patch_chol_diag_th8
 // Invert diagonal entries in-place for TH=8 tiled fp64 lower factors.
-// x0 = dst, x1 = n (multiple of 8)
+// x0 = dst, x1 = n
 // ============================================================================
 _d_patch_chol_diag_th8:
     cbz x1, L_d_patch_done
 
+    and x4, x1, #7            // tail rows in final partial tile
     lsr x2, x1, #3            // nblocks = n/8
-    cbz x2, L_d_patch_done
 
     lsl x3, x1, #6            // n * 64
     add x3, x3, #512          // diagonal-block stride in bytes
     fmov d31, #1.0
+
+    cbz x2, L_d_patch_tail
 
 L_d_patch_block:
     ldr d0, [x0]
@@ -1518,6 +1719,49 @@ L_d_patch_block:
     add x0, x0, x3
     subs x2, x2, #1
     b.ne L_d_patch_block
+
+L_d_patch_tail:
+    cbz x4, L_d_patch_done
+
+    ldr d0, [x0]
+    fdiv d0, d31, d0
+    str d0, [x0]
+    cmp x4, #1
+    b.eq L_d_patch_done
+
+    ldr d0, [x0, #72]
+    fdiv d0, d31, d0
+    str d0, [x0, #72]
+    cmp x4, #2
+    b.eq L_d_patch_done
+
+    ldr d0, [x0, #144]
+    fdiv d0, d31, d0
+    str d0, [x0, #144]
+    cmp x4, #3
+    b.eq L_d_patch_done
+
+    ldr d0, [x0, #216]
+    fdiv d0, d31, d0
+    str d0, [x0, #216]
+    cmp x4, #4
+    b.eq L_d_patch_done
+
+    ldr d0, [x0, #288]
+    fdiv d0, d31, d0
+    str d0, [x0, #288]
+    cmp x4, #5
+    b.eq L_d_patch_done
+
+    ldr d0, [x0, #360]
+    fdiv d0, d31, d0
+    str d0, [x0, #360]
+    cmp x4, #6
+    b.eq L_d_patch_done
+
+    ldr d0, [x0, #432]
+    fdiv d0, d31, d0
+    str d0, [x0, #432]
 
 L_d_patch_done:
     ret

@@ -24,6 +24,7 @@ void s_axpy(f32* x, f32* y, f32 a, f32 b, u64 n);
 void d_axpy(f64* x, f64* y, f64 a, f64 b, u64 n);
 void s_transpose_th16(f32* dst, f32* src, u64 nrows, u64 ncols);
 void d_transpose_th8(f64* dst, f64* src, u64 nrows, u64 ncols);
+void s_patch_chol_diag_th8(f32* dst, u64 n);
 void s_patch_chol_diag_th16(f32* dst, u64 n);
 void d_patch_chol_diag_th8(f64* dst, u64 n);
 void s_memcpy(f32* dst, f32* src, u64 n);

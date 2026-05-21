@@ -1172,7 +1172,7 @@ s_scalar_multiply:
 #
 # For TH=16 tiled lower-triangular factors, invert diagonal entries in place:
 #   dst(i,i) <- 1.0f / dst(i,i)
-# Assumptions: n is a multiple of 16.
+# Handles arbitrary n.
 # ============================================================================
     .global s_patch_chol_diag_th16
     .type s_patch_chol_diag_th16, @function
@@ -1185,9 +1185,11 @@ s_patch_chol_diag_th16:
     testq %rsi, %rsi
     je .Lpatch_done
 
+    movq %rsi, %r8
+    andq $15, %r8                  # tail rows in final partial tile
+
     movq %rsi, %rcx
     shrq $4, %rcx                  # nblocks = n/16
-    je .Lpatch_done
 
     movq %rsi, %rdx
     shlq $6, %rdx                  # n*64
@@ -1195,6 +1197,9 @@ s_patch_chol_diag_th16:
 
     movl $0x3f800000, %eax         # 1.0f
     vmovd %eax, %xmm15
+
+    testq %rcx, %rcx
+    je .Lpatch_tail
 
 .Lpatch_block:
     vmovss    0(%rdi), %xmm0
@@ -1265,11 +1270,225 @@ s_patch_chol_diag_th16:
     decq %rcx
     jne .Lpatch_block
 
+.Lpatch_tail:
+    testq %r8, %r8
+    je .Lpatch_done
+
+    vmovss    0(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,    0(%rdi)
+    cmpq $1, %r8
+    je .Lpatch_done
+
+    vmovss   68(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,   68(%rdi)
+    cmpq $2, %r8
+    je .Lpatch_done
+
+    vmovss  136(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  136(%rdi)
+    cmpq $3, %r8
+    je .Lpatch_done
+
+    vmovss  204(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  204(%rdi)
+    cmpq $4, %r8
+    je .Lpatch_done
+
+    vmovss  272(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  272(%rdi)
+    cmpq $5, %r8
+    je .Lpatch_done
+
+    vmovss  340(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  340(%rdi)
+    cmpq $6, %r8
+    je .Lpatch_done
+
+    vmovss  408(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  408(%rdi)
+    cmpq $7, %r8
+    je .Lpatch_done
+
+    vmovss  476(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  476(%rdi)
+    cmpq $8, %r8
+    je .Lpatch_done
+
+    vmovss  544(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  544(%rdi)
+    cmpq $9, %r8
+    je .Lpatch_done
+
+    vmovss  612(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  612(%rdi)
+    cmpq $10, %r8
+    je .Lpatch_done
+
+    vmovss  680(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  680(%rdi)
+    cmpq $11, %r8
+    je .Lpatch_done
+
+    vmovss  748(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  748(%rdi)
+    cmpq $12, %r8
+    je .Lpatch_done
+
+    vmovss  816(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  816(%rdi)
+    cmpq $13, %r8
+    je .Lpatch_done
+
+    vmovss  884(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  884(%rdi)
+    cmpq $14, %r8
+    je .Lpatch_done
+
+    vmovss  952(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  952(%rdi)
+
 .Lpatch_done:
     vzeroupper
     ret
 
     .size s_patch_chol_diag_th16, .-s_patch_chol_diag_th16
+
+# ============================================================================
+# s_patch_chol_diag_th8
+# void s_patch_chol_diag_th8(f32* dst, u64 n)
+#
+# For TH=8 tiled lower-triangular factors, invert diagonal entries in place:
+#   dst(i,i) <- 1.0f / dst(i,i)
+# Handles arbitrary n.
+# ============================================================================
+    .global s_patch_chol_diag_th8
+    .type s_patch_chol_diag_th8, @function
+    .p2align 5
+
+s_patch_chol_diag_th8:
+    # rdi = dst
+    # rsi = n
+
+    testq %rsi, %rsi
+    je .Ls_patch8_done
+
+    movq %rsi, %r8
+    andq $7, %r8                   # tail rows in final partial tile
+
+    movq %rsi, %rcx
+    shrq $3, %rcx                  # nblocks = n/8
+
+    movq %rsi, %rdx
+    shlq $5, %rdx                  # n*32
+    addq $256, %rdx                # diagonal-block stride in bytes
+
+    movl $0x3f800000, %eax         # 1.0f
+    vmovd %eax, %xmm15
+
+    testq %rcx, %rcx
+    je .Ls_patch8_tail
+
+.Ls_patch8_block:
+    vmovss    0(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,    0(%rdi)
+
+    vmovss   36(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,   36(%rdi)
+
+    vmovss   72(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,   72(%rdi)
+
+    vmovss  108(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  108(%rdi)
+
+    vmovss  144(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  144(%rdi)
+
+    vmovss  180(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  180(%rdi)
+
+    vmovss  216(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  216(%rdi)
+
+    vmovss  252(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  252(%rdi)
+
+    addq %rdx, %rdi
+    decq %rcx
+    jne .Ls_patch8_block
+
+.Ls_patch8_tail:
+    testq %r8, %r8
+    je .Ls_patch8_done
+
+    vmovss    0(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,    0(%rdi)
+    cmpq $1, %r8
+    je .Ls_patch8_done
+
+    vmovss   36(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,   36(%rdi)
+    cmpq $2, %r8
+    je .Ls_patch8_done
+
+    vmovss   72(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,   72(%rdi)
+    cmpq $3, %r8
+    je .Ls_patch8_done
+
+    vmovss  108(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  108(%rdi)
+    cmpq $4, %r8
+    je .Ls_patch8_done
+
+    vmovss  144(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  144(%rdi)
+    cmpq $5, %r8
+    je .Ls_patch8_done
+
+    vmovss  180(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  180(%rdi)
+    cmpq $6, %r8
+    je .Ls_patch8_done
+
+    vmovss  216(%rdi), %xmm0
+    vdivss %xmm0, %xmm15, %xmm0
+    vmovss %xmm0,  216(%rdi)
+
+.Ls_patch8_done:
+    vzeroupper
+    ret
+
+    .size s_patch_chol_diag_th8, .-s_patch_chol_diag_th8
 
 
 # ============================================================================
@@ -1933,7 +2152,7 @@ d_transpose_th8:
 #
 # For TH=8 tiled lower-triangular factors, invert diagonal entries in place:
 #   dst(i,i) <- 1.0 / dst(i,i)
-# Assumptions: n is a multiple of 8.
+# Handles arbitrary n.
 # ============================================================================
     .global d_patch_chol_diag_th8
     .type d_patch_chol_diag_th8, @function
@@ -1946,9 +2165,11 @@ d_patch_chol_diag_th8:
     testq %rsi, %rsi
     je .Ld_patch_done
 
+    movq %rsi, %r8
+    andq $7, %r8                   # tail rows in final partial tile
+
     movq %rsi, %rcx
     shrq $3, %rcx                  # nblocks = n/8
-    je .Ld_patch_done
 
     movq %rsi, %rdx
     shlq $6, %rdx                  # n*64
@@ -1956,6 +2177,9 @@ d_patch_chol_diag_th8:
 
     movabsq $0x3ff0000000000000, %rax
     vmovq %rax, %xmm15
+
+    testq %rcx, %rcx
+    je .Ld_patch_tail
 
 .Ld_patch_block:
     vmovsd    0(%rdi), %xmm0
@@ -1993,6 +2217,50 @@ d_patch_chol_diag_th8:
     addq %rdx, %rdi
     decq %rcx
     jne .Ld_patch_block
+
+.Ld_patch_tail:
+    testq %r8, %r8
+    je .Ld_patch_done
+
+    vmovsd    0(%rdi), %xmm0
+    vdivsd %xmm0, %xmm15, %xmm0
+    vmovsd %xmm0,    0(%rdi)
+    cmpq $1, %r8
+    je .Ld_patch_done
+
+    vmovsd   72(%rdi), %xmm0
+    vdivsd %xmm0, %xmm15, %xmm0
+    vmovsd %xmm0,   72(%rdi)
+    cmpq $2, %r8
+    je .Ld_patch_done
+
+    vmovsd  144(%rdi), %xmm0
+    vdivsd %xmm0, %xmm15, %xmm0
+    vmovsd %xmm0,  144(%rdi)
+    cmpq $3, %r8
+    je .Ld_patch_done
+
+    vmovsd  216(%rdi), %xmm0
+    vdivsd %xmm0, %xmm15, %xmm0
+    vmovsd %xmm0,  216(%rdi)
+    cmpq $4, %r8
+    je .Ld_patch_done
+
+    vmovsd  288(%rdi), %xmm0
+    vdivsd %xmm0, %xmm15, %xmm0
+    vmovsd %xmm0,  288(%rdi)
+    cmpq $5, %r8
+    je .Ld_patch_done
+
+    vmovsd  360(%rdi), %xmm0
+    vdivsd %xmm0, %xmm15, %xmm0
+    vmovsd %xmm0,  360(%rdi)
+    cmpq $6, %r8
+    je .Ld_patch_done
+
+    vmovsd  432(%rdi), %xmm0
+    vdivsd %xmm0, %xmm15, %xmm0
+    vmovsd %xmm0,  432(%rdi)
 
 .Ld_patch_done:
     vzeroupper
