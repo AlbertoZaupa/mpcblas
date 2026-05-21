@@ -71,10 +71,10 @@ void run_benchmark_and_test(u64 n, u64 k, u32 nreps, u32 TH, u32 id, bool check,
     u32 n_bytes = (3*B_numel + A_numel)*sizeof(real_t);
     mempool pool;
     mempool_init(&pool, n_bytes + 4*64, 1);
-    real_t* B = (real_t*) mempool_alloc(&pool, B_numel*sizeof(real_t));
-    real_t* C = (real_t*) mempool_alloc(&pool, B_numel*sizeof(real_t));
-    real_t* C_ref = (real_t*) mempool_alloc(&pool, B_numel*sizeof(real_t));
-    real_t* A = (real_t*) mempool_alloc(&pool, A_numel*sizeof(real_t));
+    real_t* B = (real_t*) mempool_alloc_64B_aligned(&pool, B_numel*sizeof(real_t));
+    real_t* C = (real_t*) mempool_alloc_64B_aligned(&pool, B_numel*sizeof(real_t));
+    real_t* C_ref = (real_t*) mempool_alloc_64B_aligned(&pool, B_numel*sizeof(real_t));
+    real_t* A = (real_t*) mempool_alloc_64B_aligned(&pool, A_numel*sizeof(real_t));
     for (u32 i=0; i<B_numel; ++i) B[i] = myrandom(B_numel, 5e1);
     for (u32 i=0; i<A_numel; ++i) A[i] = myrandom(A_numel, 5e1);
     memset((void*) C, 0, B_numel*sizeof(real_t));
@@ -94,7 +94,7 @@ void run_benchmark_and_test(u64 n, u64 k, u32 nreps, u32 TH, u32 id, bool check,
     std::cout << "Average syrk time: " << syrk_us << " us\n";
 
     start = std::chrono::high_resolution_clock::now();
-    for (u32 r=0; r<nreps; ++r) fma_mm(C, B, A, A, n, k, n);
+    for (u32 r=0; r<nreps; ++r) fma_mm(C, B, A, A, n, n, k);
     end = std::chrono::high_resolution_clock::now();
     f64 fma_mm_us = std::chrono::duration<f64, std::micro>(end - start).count() / nreps;
     std::cout << "Average fma_mm time: " << fma_mm_us << " us\n";
