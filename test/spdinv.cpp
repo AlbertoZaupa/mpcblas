@@ -50,10 +50,10 @@ void run_benchmark_and_test(u64 n, u32 nreps, u32 TH, bool check, void* kernel_p
     mempool pool;
     mempool_init(&pool, nbytes + 4*64, 1);
 
-    real_t* P = (real_t*) mempool_alloc(&pool, P_numel*sizeof(real_t));
-    real_t* P_inv = (real_t*) mempool_alloc(&pool, P_numel*sizeof(real_t));
-    real_t* P_ref = (real_t*) mempool_alloc(&pool, P_numel*sizeof(real_t));
-    real_t* P_ref_inv = (real_t*) mempool_alloc(&pool, P_numel*sizeof(real_t));
+    real_t* P = (real_t*) mempool_alloc_64B_aligned(&pool, P_numel*sizeof(real_t));
+    real_t* P_inv = (real_t*) mempool_alloc_64B_aligned(&pool, P_numel*sizeof(real_t));
+    real_t* P_ref = (real_t*) mempool_alloc_64B_aligned(&pool, P_numel*sizeof(real_t));
+    real_t* P_ref_inv = (real_t*) mempool_alloc_64B_aligned(&pool, P_numel*sizeof(real_t));
     build_spd_mat<real_t>(P, n, TH);
     memcpy((void*)P_ref, (void*)P, P_numel*sizeof(real_t));
 

@@ -63,11 +63,11 @@ void run_benchmark_and_test(u64 n, u32 nreps, u32 TH, bool is_t, bool check,
     u32 nbytes = (L_elem + 4*n)*sizeof(real_t);
     mempool pool;
     mempool_init(&pool, nbytes + 5*64, 1);
-    real_t* L = (real_t*) mempool_alloc(&pool, L_elem*sizeof(real_t));
-    real_t* b = (real_t*) mempool_alloc(&pool, n*sizeof(real_t));
-    real_t* x = (real_t*) mempool_alloc(&pool, n*sizeof(real_t));
-    real_t* b_ref = (real_t*) mempool_alloc(&pool, n*sizeof(real_t));
-    real_t* x_ref = (real_t*) mempool_alloc(&pool, n*sizeof(real_t));
+    real_t* L = (real_t*) mempool_alloc_64B_aligned(&pool, L_elem*sizeof(real_t));
+    real_t* b = (real_t*) mempool_alloc_64B_aligned(&pool, n*sizeof(real_t));
+    real_t* x = (real_t*) mempool_alloc_64B_aligned(&pool, n*sizeof(real_t));
+    real_t* b_ref = (real_t*) mempool_alloc_64B_aligned(&pool, n*sizeof(real_t));
+    real_t* x_ref = (real_t*) mempool_alloc_64B_aligned(&pool, n*sizeof(real_t));
     build_spd_mat<real_t>(L, n, TH);
     cholesky_ref<real_t>(L, L, n, TH);
     for (u32 i=0; i<n; ++i) b[i] = b_ref[i] = myrandom(n, 1e2);

@@ -261,8 +261,8 @@ s_axpy:
     testq %rdx, %rdx
     je .Laxpy_done
 
-    vmovaps %xmm0, %xmm14
-    vmovaps %xmm1, %xmm15
+    vmovups %xmm0, %xmm14
+    vmovups %xmm1, %xmm15
     vbroadcastss %xmm0, %ymm8
     vbroadcastss %xmm1, %ymm9
 
@@ -470,14 +470,14 @@ s_transpose_th16:
     # ================================================================
 
     # ===== Quadrant TL: src rows 0-7, cols 0-7 -> dst cols 0-7, rows 0-7 =====
-    vmovaps    0(%rax), %ymm0
-    vmovaps   64(%rax), %ymm1
-    vmovaps  128(%rax), %ymm2
-    vmovaps  192(%rax), %ymm3
-    vmovaps  256(%rax), %ymm4
-    vmovaps  320(%rax), %ymm5
-    vmovaps  384(%rax), %ymm6
-    vmovaps  448(%rax), %ymm7
+    vmovups    0(%rax), %ymm0
+    vmovups   64(%rax), %ymm1
+    vmovups  128(%rax), %ymm2
+    vmovups  192(%rax), %ymm3
+    vmovups  256(%rax), %ymm4
+    vmovups  320(%rax), %ymm5
+    vmovups  384(%rax), %ymm6
+    vmovups  448(%rax), %ymm7
 
     vunpcklps %ymm1, %ymm0, %ymm8
     vunpckhps %ymm1, %ymm0, %ymm9
@@ -499,30 +499,30 @@ s_transpose_th16:
 
     vperm2f128 $0x20, %ymm4, %ymm0, %ymm8
     vperm2f128 $0x31, %ymm4, %ymm0, %ymm12
-    vmovaps %ymm8,    0(%rdi)
+    vmovups %ymm8,    0(%rdi)
     vperm2f128 $0x20, %ymm5, %ymm1, %ymm9
     vperm2f128 $0x31, %ymm5, %ymm1, %ymm13
-    vmovaps %ymm9,   64(%rdi)
+    vmovups %ymm9,   64(%rdi)
     vperm2f128 $0x20, %ymm6, %ymm2, %ymm10
     vperm2f128 $0x31, %ymm6, %ymm2, %ymm14
-    vmovaps %ymm10, 128(%rdi)
+    vmovups %ymm10, 128(%rdi)
     vperm2f128 $0x20, %ymm7, %ymm3, %ymm11
     vperm2f128 $0x31, %ymm7, %ymm3, %ymm15
-    vmovaps %ymm11, 192(%rdi)
-    vmovaps %ymm12, 256(%rdi)
-    vmovaps %ymm13, 320(%rdi)
-    vmovaps %ymm14, 384(%rdi)
-    vmovaps %ymm15, 448(%rdi)
+    vmovups %ymm11, 192(%rdi)
+    vmovups %ymm12, 256(%rdi)
+    vmovups %ymm13, 320(%rdi)
+    vmovups %ymm14, 384(%rdi)
+    vmovups %ymm15, 448(%rdi)
 
     # ===== Quadrant TR: src rows 0-7, cols 8-15 -> dst cols 0-7, rows 8-15 =====
-    vmovaps  512(%rax), %ymm0
-    vmovaps  576(%rax), %ymm1
-    vmovaps  640(%rax), %ymm2
-    vmovaps  704(%rax), %ymm3
-    vmovaps  768(%rax), %ymm4
-    vmovaps  832(%rax), %ymm5
-    vmovaps  896(%rax), %ymm6
-    vmovaps  960(%rax), %ymm7
+    vmovups  512(%rax), %ymm0
+    vmovups  576(%rax), %ymm1
+    vmovups  640(%rax), %ymm2
+    vmovups  704(%rax), %ymm3
+    vmovups  768(%rax), %ymm4
+    vmovups  832(%rax), %ymm5
+    vmovups  896(%rax), %ymm6
+    vmovups  960(%rax), %ymm7
 
     vunpcklps %ymm1, %ymm0, %ymm8
     vunpckhps %ymm1, %ymm0, %ymm9
@@ -544,30 +544,30 @@ s_transpose_th16:
 
     vperm2f128 $0x20, %ymm4, %ymm0, %ymm8
     vperm2f128 $0x31, %ymm4, %ymm0, %ymm12
-    vmovaps %ymm8,   32(%rdi)
+    vmovups %ymm8,   32(%rdi)
     vperm2f128 $0x20, %ymm5, %ymm1, %ymm9
     vperm2f128 $0x31, %ymm5, %ymm1, %ymm13
-    vmovaps %ymm9,   96(%rdi)
+    vmovups %ymm9,   96(%rdi)
     vperm2f128 $0x20, %ymm6, %ymm2, %ymm10
     vperm2f128 $0x31, %ymm6, %ymm2, %ymm14
-    vmovaps %ymm10, 160(%rdi)
+    vmovups %ymm10, 160(%rdi)
     vperm2f128 $0x20, %ymm7, %ymm3, %ymm11
     vperm2f128 $0x31, %ymm7, %ymm3, %ymm15
-    vmovaps %ymm11, 224(%rdi)
-    vmovaps %ymm12, 288(%rdi)
-    vmovaps %ymm13, 352(%rdi)
-    vmovaps %ymm14, 416(%rdi)
-    vmovaps %ymm15, 480(%rdi)
+    vmovups %ymm11, 224(%rdi)
+    vmovups %ymm12, 288(%rdi)
+    vmovups %ymm13, 352(%rdi)
+    vmovups %ymm14, 416(%rdi)
+    vmovups %ymm15, 480(%rdi)
 
     # ===== Quadrant BL: src rows 8-15, cols 0-7 -> dst cols 8-15, rows 0-7 =====
-    vmovaps   32(%rax), %ymm0
-    vmovaps   96(%rax), %ymm1
-    vmovaps  160(%rax), %ymm2
-    vmovaps  224(%rax), %ymm3
-    vmovaps  288(%rax), %ymm4
-    vmovaps  352(%rax), %ymm5
-    vmovaps  416(%rax), %ymm6
-    vmovaps  480(%rax), %ymm7
+    vmovups   32(%rax), %ymm0
+    vmovups   96(%rax), %ymm1
+    vmovups  160(%rax), %ymm2
+    vmovups  224(%rax), %ymm3
+    vmovups  288(%rax), %ymm4
+    vmovups  352(%rax), %ymm5
+    vmovups  416(%rax), %ymm6
+    vmovups  480(%rax), %ymm7
 
     vunpcklps %ymm1, %ymm0, %ymm8
     vunpckhps %ymm1, %ymm0, %ymm9
@@ -589,30 +589,30 @@ s_transpose_th16:
 
     vperm2f128 $0x20, %ymm4, %ymm0, %ymm8
     vperm2f128 $0x31, %ymm4, %ymm0, %ymm12
-    vmovaps %ymm8,  512(%rdi)
+    vmovups %ymm8,  512(%rdi)
     vperm2f128 $0x20, %ymm5, %ymm1, %ymm9
     vperm2f128 $0x31, %ymm5, %ymm1, %ymm13
-    vmovaps %ymm9,  576(%rdi)
+    vmovups %ymm9,  576(%rdi)
     vperm2f128 $0x20, %ymm6, %ymm2, %ymm10
     vperm2f128 $0x31, %ymm6, %ymm2, %ymm14
-    vmovaps %ymm10, 640(%rdi)
+    vmovups %ymm10, 640(%rdi)
     vperm2f128 $0x20, %ymm7, %ymm3, %ymm11
     vperm2f128 $0x31, %ymm7, %ymm3, %ymm15
-    vmovaps %ymm11, 704(%rdi)
-    vmovaps %ymm12, 768(%rdi)
-    vmovaps %ymm13, 832(%rdi)
-    vmovaps %ymm14, 896(%rdi)
-    vmovaps %ymm15, 960(%rdi)
+    vmovups %ymm11, 704(%rdi)
+    vmovups %ymm12, 768(%rdi)
+    vmovups %ymm13, 832(%rdi)
+    vmovups %ymm14, 896(%rdi)
+    vmovups %ymm15, 960(%rdi)
 
     # ===== Quadrant BR: src rows 8-15, cols 8-15 -> dst cols 8-15, rows 8-15 =====
-    vmovaps  544(%rax), %ymm0
-    vmovaps  608(%rax), %ymm1
-    vmovaps  672(%rax), %ymm2
-    vmovaps  736(%rax), %ymm3
-    vmovaps  800(%rax), %ymm4
-    vmovaps  864(%rax), %ymm5
-    vmovaps  928(%rax), %ymm6
-    vmovaps  992(%rax), %ymm7
+    vmovups  544(%rax), %ymm0
+    vmovups  608(%rax), %ymm1
+    vmovups  672(%rax), %ymm2
+    vmovups  736(%rax), %ymm3
+    vmovups  800(%rax), %ymm4
+    vmovups  864(%rax), %ymm5
+    vmovups  928(%rax), %ymm6
+    vmovups  992(%rax), %ymm7
 
     vunpcklps %ymm1, %ymm0, %ymm8
     vunpckhps %ymm1, %ymm0, %ymm9
@@ -634,20 +634,20 @@ s_transpose_th16:
 
     vperm2f128 $0x20, %ymm4, %ymm0, %ymm8
     vperm2f128 $0x31, %ymm4, %ymm0, %ymm12
-    vmovaps %ymm8,  544(%rdi)
+    vmovups %ymm8,  544(%rdi)
     vperm2f128 $0x20, %ymm5, %ymm1, %ymm9
     vperm2f128 $0x31, %ymm5, %ymm1, %ymm13
-    vmovaps %ymm9,  608(%rdi)
+    vmovups %ymm9,  608(%rdi)
     vperm2f128 $0x20, %ymm6, %ymm2, %ymm10
     vperm2f128 $0x31, %ymm6, %ymm2, %ymm14
-    vmovaps %ymm10, 672(%rdi)
+    vmovups %ymm10, 672(%rdi)
     vperm2f128 $0x20, %ymm7, %ymm3, %ymm11
     vperm2f128 $0x31, %ymm7, %ymm3, %ymm15
-    vmovaps %ymm11, 736(%rdi)
-    vmovaps %ymm12, 800(%rdi)
-    vmovaps %ymm13, 864(%rdi)
-    vmovaps %ymm14, 928(%rdi)
-    vmovaps %ymm15, 992(%rdi)
+    vmovups %ymm11, 736(%rdi)
+    vmovups %ymm12, 800(%rdi)
+    vmovups %ymm13, 864(%rdi)
+    vmovups %ymm14, 928(%rdi)
+    vmovups %ymm15, 992(%rdi)
 
     # ---- Next column tile ----
     addq $1024, %rax
@@ -918,7 +918,7 @@ s_scalar_multiply:
     testq %rsi, %rsi
     je .Lsm_done
 
-    vmovaps %xmm0, %xmm14
+    vmovups %xmm0, %xmm14
     vbroadcastss %xmm0, %ymm8
 
     movq %rsi, %rcx
@@ -1174,8 +1174,8 @@ d_axpy:
     testq %rdx, %rdx
     je .Ld_axpy_done
 
-    vmovapd %xmm0, %xmm14
-    vmovapd %xmm1, %xmm15
+    vmovupd %xmm0, %xmm14
+    vmovupd %xmm1, %xmm15
     vbroadcastsd %xmm0, %ymm8
     vbroadcastsd %xmm1, %ymm9
 
@@ -1298,7 +1298,7 @@ d_scalar_multiply:
     testq %rsi, %rsi
     je .Ld_sm_done
 
-    vmovapd %xmm0, %xmm14
+    vmovupd %xmm0, %xmm14
     vbroadcastsd %xmm0, %ymm8
 
     movq %rsi, %rcx
@@ -1428,10 +1428,10 @@ d_materialize_identity_th8:
 # ============================================================================
 
     .macro D_MISC_TRANSPOSE4 src_off, dst_off
-    vmovapd \src_off(%rax), %ymm0
-    vmovapd \src_off+64(%rax), %ymm1
-    vmovapd \src_off+128(%rax), %ymm2
-    vmovapd \src_off+192(%rax), %ymm3
+    vmovupd \src_off(%rax), %ymm0
+    vmovupd \src_off+64(%rax), %ymm1
+    vmovupd \src_off+128(%rax), %ymm2
+    vmovupd \src_off+192(%rax), %ymm3
 
     vunpcklpd %ymm1, %ymm0, %ymm4
     vunpckhpd %ymm1, %ymm0, %ymm5
@@ -1443,10 +1443,10 @@ d_materialize_identity_th8:
     vperm2f128 $0x31, %ymm6, %ymm4, %ymm2
     vperm2f128 $0x31, %ymm7, %ymm5, %ymm3
 
-    vmovapd %ymm0, \dst_off(%rdi)
-    vmovapd %ymm1, \dst_off+64(%rdi)
-    vmovapd %ymm2, \dst_off+128(%rdi)
-    vmovapd %ymm3, \dst_off+192(%rdi)
+    vmovupd %ymm0, \dst_off(%rdi)
+    vmovupd %ymm1, \dst_off+64(%rdi)
+    vmovupd %ymm2, \dst_off+128(%rdi)
+    vmovupd %ymm3, \dst_off+192(%rdi)
     .endm
 
     .global d_transpose_th8

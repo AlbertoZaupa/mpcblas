@@ -62,9 +62,9 @@ void run_benchmark_and_test(u64 n, u64 m, u32 nreps, u32 TH, bool check,
     mempool pool;
     mempool_init(&pool, nbytes + 3*64, 1);
 
-    real_t* src = (real_t*) mempool_alloc(&pool, sizeof(real_t)*in_numel);
-    real_t* dst = (real_t*) mempool_alloc(&pool, sizeof(real_t)*out_numel);
-    real_t* dst_ref = (real_t*) mempool_alloc(&pool, sizeof(real_t)*out_numel);
+    real_t* src = (real_t*) mempool_alloc_64B_aligned(&pool, sizeof(real_t)*in_numel);
+    real_t* dst = (real_t*) mempool_alloc_64B_aligned(&pool, sizeof(real_t)*out_numel);
+    real_t* dst_ref = (real_t*) mempool_alloc_64B_aligned(&pool, sizeof(real_t)*out_numel);
     for (u32 i=0; i<in_numel; ++i) src[i] = myrandom(in_numel, 1e2);
 
     if (check) {
