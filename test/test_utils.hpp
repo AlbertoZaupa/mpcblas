@@ -155,7 +155,7 @@ void synrk_nt_ref(real_t* dst, real_t* B, real_t* A, u64 n, u64 k, u64 TH) {
     }
 }
 
-template<typename real_t>
+template <typename real_t, bool noinvd=false>
 void cholesky_ref(real_t* L, real_t* P, u64 n, u64 th) {
     for (u64 i = 0; i < n; ++i) {
         for (u64 j = 0; j <= i; ++j) {
@@ -171,10 +171,12 @@ void cholesky_ref(real_t* L, real_t* P, u64 n, u64 th) {
                 if (val <= 0.0f) {
                    val = 1e-6; 
                 }
-                L[to_tiled_idx(th, n, i, i)] = 1.0f / sqrt(val);
+                if constexpr (noinvd) L[to_tiled_idx(th, n, i, i)] = sqrt(val);
+                else L[to_tiled_idx(th, n, i, i)] = 1.0 / sqrt(val);
             } else {
                 real_t val = P[to_tiled_idx(th, n, i, j)] - sum;
-                L[to_tiled_idx(th, n, i, j)] = val * L[to_tiled_idx(th, n, j, j)];
+                if constexpr (noinvd) L[to_tiled_idx(th, n, i, j)] = val / L[to_tiled_idx(th, n, j, j)];
+                else L[to_tiled_idx(th, n, i, j)] = val * L[to_tiled_idx(th, n, j, j)];
             }
         }
     }

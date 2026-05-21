@@ -13,12 +13,18 @@ using namespace std;
 const char* cholesky_names[] = {
     "s_cholesky_th16",
     "s_cholesky_th8",
-    "d_cholesky_th8"
+    "d_cholesky_th8",
+    "s_cholesky_noinvd_th16",
+    "s_cholesky_noinvd_th8",
+    "d_cholesky_noinvd_th8",
 };
 void* kernels[] = {
     (void*) s_cholesky_th16,
     (void*) s_cholesky_th8,
     (void*) d_cholesky_th8,
+    (void*) s_cholesky_noinvd_th16,
+    (void*) s_cholesky_noinvd_th8,
+    (void*) d_cholesky_noinvd_th8,
 };
 const u32 NUM_KERNELS = sizeof(cholesky_names) / sizeof(cholesky_names[0]);
 
@@ -28,6 +34,10 @@ u32 TH_id(u32 chol_id) {
 
 bool is_f64_id(u32 chol_id) {
     return chol_id == 2;
+}
+
+bool is_noinvd_id(u32 chol_id) {
+    return chol_id > 2;
 }
 
 static void printUsage(const char* progName) {
@@ -51,7 +61,8 @@ const std::string valid_options[] = {
 const u32 n_valid_options = sizeof(valid_options) / sizeof(valid_options[0]);
 
 template<typename real_t>
-void run_benchmark_and_test(u64 n, u32 nreps, u32 id, u32 TH, bool check_correctness, void* kernel_ptr) {
+void run_benchmark_and_test(u64 n, u32 nreps, u32 id, u32 TH, bool isnoinvd, 
+                            bool check_correctness, void* kernel_ptr) {
     using kernel_t = void (*)(real_t*, real_t*, u64);
     kernel_t kernel = (kernel_t) kernel_ptr;
 
@@ -71,7 +82,8 @@ void run_benchmark_and_test(u64 n, u32 nreps, u32 id, u32 TH, bool check_correct
 
     if (check_correctness) {
         kernel(L, P, n);
-        cholesky_ref<real_t>(L_ref, P_copy, n, TH);
+        if (isnoinvd) cholesky_ref<real_t, true>(L_ref, P_copy, n, TH);
+        else cholesky_ref<real_t, false>(L_ref, P_copy, n, TH);
         check_equal_within_tol(L, L_ref, n, n, TH, cholesky_names[id]);
     }
 
@@ -110,8 +122,9 @@ int main(int argc, char** argv) {
     
     u32 TH = TH_id(id);
     bool is_f64 = is_f64_id(id);
+    bool is_noinvd = is_noinvd_id(id);
     void* kernel = kernels[id];
-    void (*runner)(u64, u32, u32, u32, bool, void*) = is_f64 ?
+    void (*runner)(u64, u32, u32, u32, bool, bool, void*) = is_f64 ?
         run_benchmark_and_test<f64> : run_benchmark_and_test<f32>;
 
     std::cout << "Running benchmark on " << cholesky_names[id] << "\n";
@@ -120,7 +133,7 @@ int main(int argc, char** argv) {
         u32 nreps = nreps_values[run];
         
         std::cout << "n = " << n << ", nreps = " << nreps << "\n";
-        runner(n, nreps, id, TH, check_correctness, kernel);
+        runner(n, nreps, id, TH, is_noinvd, check_correctness, kernel);
     }
 
     return 0;
