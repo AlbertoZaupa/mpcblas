@@ -215,14 +215,14 @@ s_fma_mm_nt_8x8_th8_core:
     # or in other words over tiles of B.
 .RowloopB:
     # Load 8x8 block of C into registers.
-    vmovaps (%r12), %ymm0
-    vmovaps 32(%r12), %ymm1
-    vmovaps 64(%r12), %ymm2
-    vmovaps 96(%r12), %ymm3
-    vmovaps 128(%r12), %ymm4
-    vmovaps 160(%r12), %ymm5
-    vmovaps 192(%r12), %ymm6
-    vmovaps 224(%r12), %ymm7
+    vmovups (%r12), %ymm0
+    vmovups 32(%r12), %ymm1
+    vmovups 64(%r12), %ymm2
+    vmovups 96(%r12), %ymm3
+    vmovups 128(%r12), %ymm4
+    vmovups 160(%r12), %ymm5
+    vmovups 192(%r12), %ymm6
+    vmovups 224(%r12), %ymm7
 
     # Set up innermost loop. 
     # rax will hold the index over k.
@@ -233,7 +233,7 @@ s_fma_mm_nt_8x8_th8_core:
     je .Ktail_start_s8
 .Kloop_unrolled_4:
     # Perfmorm ymm[0:7] += A * B'
-    vmovaps (%r11), %ymm8
+    vmovups (%r11), %ymm8
     vbroadcastss (%r10), %ymm9
     vfmadd231ps %ymm8, %ymm9, %ymm0
     vbroadcastss 4(%r10), %ymm9
@@ -252,7 +252,7 @@ s_fma_mm_nt_8x8_th8_core:
     vfmadd231ps %ymm8, %ymm9, %ymm7
 
     # Perfmorm ymm[0:7] += A * B'
-    vmovaps 32(%r11), %ymm8
+    vmovups 32(%r11), %ymm8
     vbroadcastss 32(%r10), %ymm9
     vfmadd231ps %ymm8, %ymm9, %ymm0
     vbroadcastss 36(%r10), %ymm9
@@ -271,7 +271,7 @@ s_fma_mm_nt_8x8_th8_core:
     vfmadd231ps %ymm8, %ymm9, %ymm7
 
     # Perfmorm ymm[0:7] += A * B'
-    vmovaps 64(%r11), %ymm8
+    vmovups 64(%r11), %ymm8
     vbroadcastss 64(%r10), %ymm9
     vfmadd231ps %ymm8, %ymm9, %ymm0
     vbroadcastss 68(%r10), %ymm9
@@ -290,7 +290,7 @@ s_fma_mm_nt_8x8_th8_core:
     vfmadd231ps %ymm8, %ymm9, %ymm7
 
     # Perfmorm ymm[0:7] += A * B'
-    vmovaps 96(%r11), %ymm8
+    vmovups 96(%r11), %ymm8
     vbroadcastss 96(%r10), %ymm9
     vfmadd231ps %ymm8, %ymm9, %ymm0
     vbroadcastss 100(%r10), %ymm9
@@ -321,7 +321,7 @@ s_fma_mm_nt_8x8_th8_core:
     je .Kloop_done_s8
 
 .Ktail_s8:
-    vmovaps (%r11), %ymm8
+    vmovups (%r11), %ymm8
     vbroadcastss (%r10), %ymm9
     vfmadd231ps %ymm8, %ymm9, %ymm0
     vbroadcastss 4(%r10), %ymm9
@@ -348,14 +348,14 @@ s_fma_mm_nt_8x8_th8_core:
 
     # Exiting the K-loop, we store C and increment
     # it's pointer.
-    vmovaps %ymm0, (%rdi)
-    vmovaps %ymm1, 32(%rdi)
-    vmovaps %ymm2, 64(%rdi)
-    vmovaps %ymm3, 96(%rdi)
-    vmovaps %ymm4, 128(%rdi)
-    vmovaps %ymm5, 160(%rdi)
-    vmovaps %ymm6, 192(%rdi)
-    vmovaps %ymm7, 224(%rdi)
+    vmovups %ymm0, (%rdi)
+    vmovups %ymm1, 32(%rdi)
+    vmovups %ymm2, 64(%rdi)
+    vmovups %ymm3, 96(%rdi)
+    vmovups %ymm4, 128(%rdi)
+    vmovups %ymm5, 160(%rdi)
+    vmovups %ymm6, 192(%rdi)
+    vmovups %ymm7, 224(%rdi)
     addq $256, %rdi
     addq $256, %r12
 
@@ -568,14 +568,14 @@ s_fma_mm_nt_16x4_th16_core:
     leaq 0(%r10), %rcx
     # Load 16×4 C block (in TH=16 layout: each column is 64 bytes contiguous)
     movq (%rsp), %rax
-    vmovaps (%rax), %ymm0           # C[0:8, col+0]
-    vmovaps 32(%rax), %ymm4         # C[8:16, col+0]
-    vmovaps 64(%rax), %ymm1         # C[0:8, col+1]
-    vmovaps 96(%rax), %ymm5         # C[8:16, col+1]
-    vmovaps 128(%rax), %ymm2        # C[0:8, col+2]
-    vmovaps 160(%rax), %ymm6        # C[8:16, col+2]
-    vmovaps 192(%rax), %ymm3        # C[0:8, col+3]
-    vmovaps 224(%rax), %ymm7        # C[8:16, col+3]
+    vmovups (%rax), %ymm0           # C[0:8, col+0]
+    vmovups 32(%rax), %ymm4         # C[8:16, col+0]
+    vmovups 64(%rax), %ymm1         # C[0:8, col+1]
+    vmovups 96(%rax), %ymm5         # C[8:16, col+1]
+    vmovups 128(%rax), %ymm2        # C[0:8, col+2]
+    vmovups 160(%rax), %ymm6        # C[8:16, col+2]
+    vmovups 192(%rax), %ymm3        # C[0:8, col+3]
+    vmovups 224(%rax), %ymm7        # C[8:16, col+3]
 
 	    leaq (%rcx, %r15, 1), %rax       # rax = B end pointer for this subtile
 	    movq %rsi, %r13                  # r13 = A pointer
@@ -584,8 +584,8 @@ s_fma_mm_nt_16x4_th16_core:
 
 	.Kloop_16x4_th16_s0:
     # k + 0
-    vmovaps (%r13), %ymm8
-    vmovaps 32(%r13), %ymm9
+    vmovups (%r13), %ymm8
+    vmovups 32(%r13), %ymm9
     vbroadcastss (%rcx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm4
@@ -600,8 +600,8 @@ s_fma_mm_nt_16x4_th16_core:
     vfmadd231ps %ymm9, %ymm10, %ymm7
 
     # k + 1
-    vmovaps 64(%r13), %ymm8
-    vmovaps 96(%r13), %ymm9
+    vmovups 64(%r13), %ymm8
+    vmovups 96(%r13), %ymm9
     vbroadcastss 64(%rcx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm4
@@ -616,8 +616,8 @@ s_fma_mm_nt_16x4_th16_core:
     vfmadd231ps %ymm9, %ymm10, %ymm7
 
     # k + 2
-    vmovaps 128(%r13), %ymm8
-    vmovaps 160(%r13), %ymm9
+    vmovups 128(%r13), %ymm8
+    vmovups 160(%r13), %ymm9
     vbroadcastss 128(%rcx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm4
@@ -632,8 +632,8 @@ s_fma_mm_nt_16x4_th16_core:
     vfmadd231ps %ymm9, %ymm10, %ymm7
 
     # k + 3
-    vmovaps 192(%r13), %ymm8
-    vmovaps 224(%r13), %ymm9
+    vmovups 192(%r13), %ymm8
+    vmovups 224(%r13), %ymm9
     vbroadcastss 192(%rcx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm4
@@ -658,8 +658,8 @@ s_fma_mm_nt_16x4_th16_core:
 	    je .Kdone_16x4_th16_s0
 
 .Ktail_16x4_th16_s0:
-	    vmovaps (%r13), %ymm8
-	    vmovaps 32(%r13), %ymm9
+	    vmovups (%r13), %ymm8
+	    vmovups 32(%r13), %ymm9
 	    vbroadcastss (%rcx), %ymm10
 	    vfmadd231ps %ymm8, %ymm10, %ymm0
 	    vfmadd231ps %ymm9, %ymm10, %ymm4
@@ -680,14 +680,14 @@ s_fma_mm_nt_16x4_th16_core:
 .Kdone_16x4_th16_s0:
 
     # Store C
-    vmovaps %ymm0, (%r11)
-    vmovaps %ymm4, 32(%r11)
-    vmovaps %ymm1, 64(%r11)
-    vmovaps %ymm5, 96(%r11)
-    vmovaps %ymm2, 128(%r11)
-    vmovaps %ymm6, 160(%r11)
-    vmovaps %ymm3, 192(%r11)
-    vmovaps %ymm7, 224(%r11)
+    vmovups %ymm0, (%r11)
+    vmovups %ymm4, 32(%r11)
+    vmovups %ymm1, 64(%r11)
+    vmovups %ymm5, 96(%r11)
+    vmovups %ymm2, 128(%r11)
+    vmovups %ymm6, 160(%r11)
+    vmovups %ymm3, 192(%r11)
+    vmovups %ymm7, 224(%r11)
 
     addq $256, %r11                 # C += 4 cols * 64 bytes
     addq $256, (%rsp)
@@ -697,14 +697,14 @@ s_fma_mm_nt_16x4_th16_core:
     # ---------------------------------------------------------------------
     leaq 16(%r10), %rcx
     movq (%rsp), %rax
-    vmovaps (%rax), %ymm0
-    vmovaps 32(%rax), %ymm4
-    vmovaps 64(%rax), %ymm1
-    vmovaps 96(%rax), %ymm5
-    vmovaps 128(%rax), %ymm2
-    vmovaps 160(%rax), %ymm6
-    vmovaps 192(%rax), %ymm3
-    vmovaps 224(%rax), %ymm7
+    vmovups (%rax), %ymm0
+    vmovups 32(%rax), %ymm4
+    vmovups 64(%rax), %ymm1
+    vmovups 96(%rax), %ymm5
+    vmovups 128(%rax), %ymm2
+    vmovups 160(%rax), %ymm6
+    vmovups 192(%rax), %ymm3
+    vmovups 224(%rax), %ymm7
 
 	    leaq (%rcx, %r15, 1), %rax
 	    movq %rsi, %r13
@@ -712,8 +712,8 @@ s_fma_mm_nt_16x4_th16_core:
 	    je .Ktail_16x4_th16_s1_start
 
 	.Kloop_16x4_th16_s1:
-    vmovaps (%r13), %ymm8
-    vmovaps 32(%r13), %ymm9
+    vmovups (%r13), %ymm8
+    vmovups 32(%r13), %ymm9
     vbroadcastss (%rcx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm4
@@ -727,8 +727,8 @@ s_fma_mm_nt_16x4_th16_core:
     vfmadd231ps %ymm8, %ymm10, %ymm3
     vfmadd231ps %ymm9, %ymm10, %ymm7
 
-    vmovaps 64(%r13), %ymm8
-    vmovaps 96(%r13), %ymm9
+    vmovups 64(%r13), %ymm8
+    vmovups 96(%r13), %ymm9
     vbroadcastss 64(%rcx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm4
@@ -742,8 +742,8 @@ s_fma_mm_nt_16x4_th16_core:
     vfmadd231ps %ymm8, %ymm10, %ymm3
     vfmadd231ps %ymm9, %ymm10, %ymm7
 
-    vmovaps 128(%r13), %ymm8
-    vmovaps 160(%r13), %ymm9
+    vmovups 128(%r13), %ymm8
+    vmovups 160(%r13), %ymm9
     vbroadcastss 128(%rcx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm4
@@ -757,8 +757,8 @@ s_fma_mm_nt_16x4_th16_core:
     vfmadd231ps %ymm8, %ymm10, %ymm3
     vfmadd231ps %ymm9, %ymm10, %ymm7
 
-    vmovaps 192(%r13), %ymm8
-    vmovaps 224(%r13), %ymm9
+    vmovups 192(%r13), %ymm8
+    vmovups 224(%r13), %ymm9
     vbroadcastss 192(%rcx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm4
@@ -783,8 +783,8 @@ s_fma_mm_nt_16x4_th16_core:
 	    je .Kdone_16x4_th16_s1
 
 .Ktail_16x4_th16_s1:
-	    vmovaps (%r13), %ymm8
-	    vmovaps 32(%r13), %ymm9
+	    vmovups (%r13), %ymm8
+	    vmovups 32(%r13), %ymm9
 	    vbroadcastss (%rcx), %ymm10
 	    vfmadd231ps %ymm8, %ymm10, %ymm0
 	    vfmadd231ps %ymm9, %ymm10, %ymm4
@@ -804,14 +804,14 @@ s_fma_mm_nt_16x4_th16_core:
 
 .Kdone_16x4_th16_s1:
 
-    vmovaps %ymm0, (%r11)
-    vmovaps %ymm4, 32(%r11)
-    vmovaps %ymm1, 64(%r11)
-    vmovaps %ymm5, 96(%r11)
-    vmovaps %ymm2, 128(%r11)
-    vmovaps %ymm6, 160(%r11)
-    vmovaps %ymm3, 192(%r11)
-    vmovaps %ymm7, 224(%r11)
+    vmovups %ymm0, (%r11)
+    vmovups %ymm4, 32(%r11)
+    vmovups %ymm1, 64(%r11)
+    vmovups %ymm5, 96(%r11)
+    vmovups %ymm2, 128(%r11)
+    vmovups %ymm6, 160(%r11)
+    vmovups %ymm3, 192(%r11)
+    vmovups %ymm7, 224(%r11)
 
     addq $256, %r11
     addq $256, (%rsp)
@@ -821,14 +821,14 @@ s_fma_mm_nt_16x4_th16_core:
     # ---------------------------------------------------------------------
     leaq 32(%r10), %rcx
     movq (%rsp), %rax
-    vmovaps (%rax), %ymm0
-    vmovaps 32(%rax), %ymm4
-    vmovaps 64(%rax), %ymm1
-    vmovaps 96(%rax), %ymm5
-    vmovaps 128(%rax), %ymm2
-    vmovaps 160(%rax), %ymm6
-    vmovaps 192(%rax), %ymm3
-    vmovaps 224(%rax), %ymm7
+    vmovups (%rax), %ymm0
+    vmovups 32(%rax), %ymm4
+    vmovups 64(%rax), %ymm1
+    vmovups 96(%rax), %ymm5
+    vmovups 128(%rax), %ymm2
+    vmovups 160(%rax), %ymm6
+    vmovups 192(%rax), %ymm3
+    vmovups 224(%rax), %ymm7
 
 	    leaq (%rcx, %r15, 1), %rax
 	    movq %rsi, %r13
@@ -836,8 +836,8 @@ s_fma_mm_nt_16x4_th16_core:
 	    je .Ktail_16x4_th16_s2_start
 
 	.Kloop_16x4_th16_s2:
-    vmovaps (%r13), %ymm8
-    vmovaps 32(%r13), %ymm9
+    vmovups (%r13), %ymm8
+    vmovups 32(%r13), %ymm9
     vbroadcastss (%rcx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm4
@@ -851,8 +851,8 @@ s_fma_mm_nt_16x4_th16_core:
     vfmadd231ps %ymm8, %ymm10, %ymm3
     vfmadd231ps %ymm9, %ymm10, %ymm7
 
-    vmovaps 64(%r13), %ymm8
-    vmovaps 96(%r13), %ymm9
+    vmovups 64(%r13), %ymm8
+    vmovups 96(%r13), %ymm9
     vbroadcastss 64(%rcx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm4
@@ -866,8 +866,8 @@ s_fma_mm_nt_16x4_th16_core:
     vfmadd231ps %ymm8, %ymm10, %ymm3
     vfmadd231ps %ymm9, %ymm10, %ymm7
 
-    vmovaps 128(%r13), %ymm8
-    vmovaps 160(%r13), %ymm9
+    vmovups 128(%r13), %ymm8
+    vmovups 160(%r13), %ymm9
     vbroadcastss 128(%rcx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm4
@@ -881,8 +881,8 @@ s_fma_mm_nt_16x4_th16_core:
     vfmadd231ps %ymm8, %ymm10, %ymm3
     vfmadd231ps %ymm9, %ymm10, %ymm7
 
-    vmovaps 192(%r13), %ymm8
-    vmovaps 224(%r13), %ymm9
+    vmovups 192(%r13), %ymm8
+    vmovups 224(%r13), %ymm9
     vbroadcastss 192(%rcx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm4
@@ -907,8 +907,8 @@ s_fma_mm_nt_16x4_th16_core:
 	    je .Kdone_16x4_th16_s2
 
 .Ktail_16x4_th16_s2:
-	    vmovaps (%r13), %ymm8
-	    vmovaps 32(%r13), %ymm9
+	    vmovups (%r13), %ymm8
+	    vmovups 32(%r13), %ymm9
 	    vbroadcastss (%rcx), %ymm10
 	    vfmadd231ps %ymm8, %ymm10, %ymm0
 	    vfmadd231ps %ymm9, %ymm10, %ymm4
@@ -928,14 +928,14 @@ s_fma_mm_nt_16x4_th16_core:
 
 .Kdone_16x4_th16_s2:
 
-    vmovaps %ymm0, (%r11)
-    vmovaps %ymm4, 32(%r11)
-    vmovaps %ymm1, 64(%r11)
-    vmovaps %ymm5, 96(%r11)
-    vmovaps %ymm2, 128(%r11)
-    vmovaps %ymm6, 160(%r11)
-    vmovaps %ymm3, 192(%r11)
-    vmovaps %ymm7, 224(%r11)
+    vmovups %ymm0, (%r11)
+    vmovups %ymm4, 32(%r11)
+    vmovups %ymm1, 64(%r11)
+    vmovups %ymm5, 96(%r11)
+    vmovups %ymm2, 128(%r11)
+    vmovups %ymm6, 160(%r11)
+    vmovups %ymm3, 192(%r11)
+    vmovups %ymm7, 224(%r11)
 
     addq $256, %r11
     addq $256, (%rsp)
@@ -945,14 +945,14 @@ s_fma_mm_nt_16x4_th16_core:
     # ---------------------------------------------------------------------
     leaq 48(%r10), %rcx
     movq (%rsp), %rax
-    vmovaps (%rax), %ymm0
-    vmovaps 32(%rax), %ymm4
-    vmovaps 64(%rax), %ymm1
-    vmovaps 96(%rax), %ymm5
-    vmovaps 128(%rax), %ymm2
-    vmovaps 160(%rax), %ymm6
-    vmovaps 192(%rax), %ymm3
-    vmovaps 224(%rax), %ymm7
+    vmovups (%rax), %ymm0
+    vmovups 32(%rax), %ymm4
+    vmovups 64(%rax), %ymm1
+    vmovups 96(%rax), %ymm5
+    vmovups 128(%rax), %ymm2
+    vmovups 160(%rax), %ymm6
+    vmovups 192(%rax), %ymm3
+    vmovups 224(%rax), %ymm7
 
 	    leaq (%rcx, %r15, 1), %rax
 	    movq %rsi, %r13
@@ -960,8 +960,8 @@ s_fma_mm_nt_16x4_th16_core:
 	    je .Ktail_16x4_th16_s3_start
 
 	.Kloop_16x4_th16_s3:
-    vmovaps (%r13), %ymm8
-    vmovaps 32(%r13), %ymm9
+    vmovups (%r13), %ymm8
+    vmovups 32(%r13), %ymm9
     vbroadcastss (%rcx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm4
@@ -975,8 +975,8 @@ s_fma_mm_nt_16x4_th16_core:
     vfmadd231ps %ymm8, %ymm10, %ymm3
     vfmadd231ps %ymm9, %ymm10, %ymm7
 
-    vmovaps 64(%r13), %ymm8
-    vmovaps 96(%r13), %ymm9
+    vmovups 64(%r13), %ymm8
+    vmovups 96(%r13), %ymm9
     vbroadcastss 64(%rcx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm4
@@ -990,8 +990,8 @@ s_fma_mm_nt_16x4_th16_core:
     vfmadd231ps %ymm8, %ymm10, %ymm3
     vfmadd231ps %ymm9, %ymm10, %ymm7
 
-    vmovaps 128(%r13), %ymm8
-    vmovaps 160(%r13), %ymm9
+    vmovups 128(%r13), %ymm8
+    vmovups 160(%r13), %ymm9
     vbroadcastss 128(%rcx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm4
@@ -1005,8 +1005,8 @@ s_fma_mm_nt_16x4_th16_core:
     vfmadd231ps %ymm8, %ymm10, %ymm3
     vfmadd231ps %ymm9, %ymm10, %ymm7
 
-    vmovaps 192(%r13), %ymm8
-    vmovaps 224(%r13), %ymm9
+    vmovups 192(%r13), %ymm8
+    vmovups 224(%r13), %ymm9
     vbroadcastss 192(%rcx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm4
@@ -1031,8 +1031,8 @@ s_fma_mm_nt_16x4_th16_core:
 	    je .Kdone_16x4_th16_s3
 
 .Ktail_16x4_th16_s3:
-	    vmovaps (%r13), %ymm8
-	    vmovaps 32(%r13), %ymm9
+	    vmovups (%r13), %ymm8
+	    vmovups 32(%r13), %ymm9
 	    vbroadcastss (%rcx), %ymm10
 	    vfmadd231ps %ymm8, %ymm10, %ymm0
 	    vfmadd231ps %ymm9, %ymm10, %ymm4
@@ -1052,14 +1052,14 @@ s_fma_mm_nt_16x4_th16_core:
 
 .Kdone_16x4_th16_s3:
 
-    vmovaps %ymm0, (%r11)
-    vmovaps %ymm4, 32(%r11)
-    vmovaps %ymm1, 64(%r11)
-    vmovaps %ymm5, 96(%r11)
-    vmovaps %ymm2, 128(%r11)
-    vmovaps %ymm6, 160(%r11)
-    vmovaps %ymm3, 192(%r11)
-    vmovaps %ymm7, 224(%r11)
+    vmovups %ymm0, (%r11)
+    vmovups %ymm4, 32(%r11)
+    vmovups %ymm1, 64(%r11)
+    vmovups %ymm5, 96(%r11)
+    vmovups %ymm2, 128(%r11)
+    vmovups %ymm6, 160(%r11)
+    vmovups %ymm3, 192(%r11)
+    vmovups %ymm7, 224(%r11)
 
     addq $256, %r11
     addq $256, (%rsp)
@@ -1096,8 +1096,8 @@ s_fma_mm_nt_16x4_th16_core:
 # implementation while using 256-bit AVX2 registers for rows 0:4 and 4:8.
 # ============================================================================
     .macro DMM_8X4_KSTEP a0, a1, b0, b1, b2, b3
-    vmovapd \a0(%r11), %ymm8
-    vmovapd \a1(%r11), %ymm9
+    vmovupd \a0(%r11), %ymm8
+    vmovupd \a1(%r11), %ymm9
     vbroadcastsd \b0(%rcx), %ymm10
     vfmadd231pd %ymm8, %ymm10, %ymm0
     vfmadd231pd %ymm9, %ymm10, %ymm1
@@ -1333,14 +1333,14 @@ d_fma_mm_nt_8x4_th8_core:
 		    movq %rsi, %r11
 		    xorq %rax, %rax
 
-		    vmovapd (%r12), %ymm0
-	    vmovapd 32(%r12), %ymm1
-	    vmovapd 64(%r12), %ymm2
-    vmovapd 96(%r12), %ymm3
-    vmovapd 128(%r12), %ymm4
-	    vmovapd 160(%r12), %ymm5
-	    vmovapd 192(%r12), %ymm6
-	    vmovapd 224(%r12), %ymm7
+		    vmovupd (%r12), %ymm0
+	    vmovupd 32(%r12), %ymm1
+	    vmovupd 64(%r12), %ymm2
+    vmovupd 96(%r12), %ymm3
+    vmovupd 128(%r12), %ymm4
+	    vmovupd 160(%r12), %ymm5
+	    vmovupd 192(%r12), %ymm6
+	    vmovupd 224(%r12), %ymm7
 	    testq %r9, %r9
 	    je .L_dmm_tail_s0_start
 
@@ -1371,28 +1371,28 @@ d_fma_mm_nt_8x4_th8_core:
 
 .L_dmm_done_s0:
 
-    vmovapd %ymm0, (%rdi)
-    vmovapd %ymm1, 32(%rdi)
-    vmovapd %ymm2, 64(%rdi)
-    vmovapd %ymm3, 96(%rdi)
-    vmovapd %ymm4, 128(%rdi)
-    vmovapd %ymm5, 160(%rdi)
-    vmovapd %ymm6, 192(%rdi)
-    vmovapd %ymm7, 224(%rdi)
+    vmovupd %ymm0, (%rdi)
+    vmovupd %ymm1, 32(%rdi)
+    vmovupd %ymm2, 64(%rdi)
+    vmovupd %ymm3, 96(%rdi)
+    vmovupd %ymm4, 128(%rdi)
+    vmovupd %ymm5, 160(%rdi)
+    vmovupd %ymm6, 192(%rdi)
+    vmovupd %ymm7, 224(%rdi)
 
 	    # ---- Subtile 1: columns 4..7 of the TH=8 B tile ----
 		    leaq 32(%r10), %rcx
 		    movq %rsi, %r11
 		    xorq %rax, %rax
 
-		    vmovapd 256(%r12), %ymm0
-	    vmovapd 288(%r12), %ymm1
-	    vmovapd 320(%r12), %ymm2
-    vmovapd 352(%r12), %ymm3
-    vmovapd 384(%r12), %ymm4
-	    vmovapd 416(%r12), %ymm5
-	    vmovapd 448(%r12), %ymm6
-	    vmovapd 480(%r12), %ymm7
+		    vmovupd 256(%r12), %ymm0
+	    vmovupd 288(%r12), %ymm1
+	    vmovupd 320(%r12), %ymm2
+    vmovupd 352(%r12), %ymm3
+    vmovupd 384(%r12), %ymm4
+	    vmovupd 416(%r12), %ymm5
+	    vmovupd 448(%r12), %ymm6
+	    vmovupd 480(%r12), %ymm7
 	    testq %r9, %r9
 	    je .L_dmm_tail_s1_start
 
@@ -1423,14 +1423,14 @@ d_fma_mm_nt_8x4_th8_core:
 
 .L_dmm_done_s1:
 
-    vmovapd %ymm0, 256(%rdi)
-    vmovapd %ymm1, 288(%rdi)
-    vmovapd %ymm2, 320(%rdi)
-    vmovapd %ymm3, 352(%rdi)
-    vmovapd %ymm4, 384(%rdi)
-    vmovapd %ymm5, 416(%rdi)
-    vmovapd %ymm6, 448(%rdi)
-    vmovapd %ymm7, 480(%rdi)
+    vmovupd %ymm0, 256(%rdi)
+    vmovupd %ymm1, 288(%rdi)
+    vmovupd %ymm2, 320(%rdi)
+    vmovupd %ymm3, 352(%rdi)
+    vmovupd %ymm4, 384(%rdi)
+    vmovupd %ymm5, 416(%rdi)
+    vmovupd %ymm6, 448(%rdi)
+    vmovupd %ymm7, 480(%rdi)
 
     addq %r13, %r10
     addq $512, %rdi
@@ -1489,7 +1489,7 @@ d_fma_mm_nt_8x4_th8_core:
 	    leaq (%r12, %rax), %r11
 	    leaq (%r15, %r9, 4), %rcx
 
-	    vmovaps (%r10), %ymm0
+	    vmovups (%r10), %ymm0
 	    testq %rbp, %rbp
 	    je .L_s_edge8_store
 	    movq %r14, %rdx
@@ -1497,7 +1497,7 @@ d_fma_mm_nt_8x4_th8_core:
 	    movq %rbp, %rax
 
 .L_s_edge8_k:
-	    vmovaps (%rdx), %ymm1
+	    vmovups (%rdx), %ymm1
 	    vbroadcastss (%rsi), %ymm2
 	    vfmadd231ps %ymm1, %ymm2, %ymm0
 	    addq $32, %rdx
@@ -1506,7 +1506,7 @@ d_fma_mm_nt_8x4_th8_core:
 	    jne .L_s_edge8_k
 
 .L_s_edge8_store:
-	    vmovaps %ymm0, (%r11)
+	    vmovups %ymm0, (%r11)
 	    incq %r9
 	    jmp .L_s_edge8_col
 
@@ -1565,8 +1565,8 @@ d_fma_mm_nt_8x4_th8_core:
 	    leaq (%r12, %rax), %r11
 	    leaq (%r15, %r9, 8), %rcx
 
-	    vmovapd (%r10), %ymm0
-	    vmovapd 32(%r10), %ymm1
+	    vmovupd (%r10), %ymm0
+	    vmovupd 32(%r10), %ymm1
 	    testq %rbp, %rbp
 	    je .L_d_edge8_store
 	    movq %r14, %rdx
@@ -1574,8 +1574,8 @@ d_fma_mm_nt_8x4_th8_core:
 	    movq %rbp, %rax
 
 .L_d_edge8_k:
-	    vmovapd (%rdx), %ymm2
-	    vmovapd 32(%rdx), %ymm3
+	    vmovupd (%rdx), %ymm2
+	    vmovupd 32(%rdx), %ymm3
 	    vbroadcastsd (%rsi), %ymm4
 	    vfmadd231pd %ymm2, %ymm4, %ymm0
 	    vfmadd231pd %ymm3, %ymm4, %ymm1
@@ -1585,8 +1585,8 @@ d_fma_mm_nt_8x4_th8_core:
 	    jne .L_d_edge8_k
 
 .L_d_edge8_store:
-	    vmovapd %ymm0, (%r11)
-	    vmovapd %ymm1, 32(%r11)
+	    vmovupd %ymm0, (%r11)
+	    vmovupd %ymm1, 32(%r11)
 	    incq %r9
 	    jmp .L_d_edge8_col
 
@@ -1647,14 +1647,14 @@ d_fma_mm_nt_8x4_th8_core:
 	    leaq (%r12, %rax), %r11
 	    leaq (%r15, %r9, 4), %rcx
 
-	    vmovaps (%r10), %ymm0
-	    vmovaps 32(%r10), %ymm4
-	    vmovaps 64(%r10), %ymm1
-	    vmovaps 96(%r10), %ymm5
-	    vmovaps 128(%r10), %ymm2
-	    vmovaps 160(%r10), %ymm6
-	    vmovaps 192(%r10), %ymm3
-	    vmovaps 224(%r10), %ymm7
+	    vmovups (%r10), %ymm0
+	    vmovups 32(%r10), %ymm4
+	    vmovups 64(%r10), %ymm1
+	    vmovups 96(%r10), %ymm5
+	    vmovups 128(%r10), %ymm2
+	    vmovups 160(%r10), %ymm6
+	    vmovups 192(%r10), %ymm3
+	    vmovups 224(%r10), %ymm7
 	    testq %rbp, %rbp
 	    je .L_s_edge16_store4
 	    movq %r14, %rdx
@@ -1662,8 +1662,8 @@ d_fma_mm_nt_8x4_th8_core:
 	    movq %rbp, %rax
 
 .L_s_edge16_k4:
-	    vmovaps (%rdx), %ymm8
-	    vmovaps 32(%rdx), %ymm9
+	    vmovups (%rdx), %ymm8
+	    vmovups 32(%rdx), %ymm9
 	    vbroadcastss (%rsi), %ymm10
 	    vfmadd231ps %ymm8, %ymm10, %ymm0
 	    vfmadd231ps %ymm9, %ymm10, %ymm4
@@ -1682,14 +1682,14 @@ d_fma_mm_nt_8x4_th8_core:
 	    jne .L_s_edge16_k4
 
 .L_s_edge16_store4:
-	    vmovaps %ymm0, (%r11)
-	    vmovaps %ymm4, 32(%r11)
-	    vmovaps %ymm1, 64(%r11)
-	    vmovaps %ymm5, 96(%r11)
-	    vmovaps %ymm2, 128(%r11)
-	    vmovaps %ymm6, 160(%r11)
-	    vmovaps %ymm3, 192(%r11)
-	    vmovaps %ymm7, 224(%r11)
+	    vmovups %ymm0, (%r11)
+	    vmovups %ymm4, 32(%r11)
+	    vmovups %ymm1, 64(%r11)
+	    vmovups %ymm5, 96(%r11)
+	    vmovups %ymm2, 128(%r11)
+	    vmovups %ymm6, 160(%r11)
+	    vmovups %ymm3, 192(%r11)
+	    vmovups %ymm7, 224(%r11)
 	    addq $4, %r9
 	    jmp .L_s_edge16_4col
 
@@ -1703,8 +1703,8 @@ d_fma_mm_nt_8x4_th8_core:
 	    leaq (%r12, %rax), %r11
 	    leaq (%r15, %r9, 4), %rcx
 
-	    vmovaps (%r10), %ymm0
-	    vmovaps 32(%r10), %ymm1
+	    vmovups (%r10), %ymm0
+	    vmovups 32(%r10), %ymm1
 	    testq %rbp, %rbp
 	    je .L_s_edge16_store1
 	    movq %r14, %rdx
@@ -1712,8 +1712,8 @@ d_fma_mm_nt_8x4_th8_core:
 	    movq %rbp, %rax
 
 .L_s_edge16_k1:
-	    vmovaps (%rdx), %ymm8
-	    vmovaps 32(%rdx), %ymm9
+	    vmovups (%rdx), %ymm8
+	    vmovups 32(%rdx), %ymm9
 	    vbroadcastss (%rsi), %ymm10
 	    vfmadd231ps %ymm8, %ymm10, %ymm0
 	    vfmadd231ps %ymm9, %ymm10, %ymm1
@@ -1723,8 +1723,8 @@ d_fma_mm_nt_8x4_th8_core:
 	    jne .L_s_edge16_k1
 
 .L_s_edge16_store1:
-	    vmovaps %ymm0, (%r11)
-	    vmovaps %ymm1, 32(%r11)
+	    vmovups %ymm0, (%r11)
+	    vmovups %ymm1, 32(%r11)
 	    incq %r9
 	    jmp .L_s_edge16_1col
 
@@ -1845,14 +1845,14 @@ s_rank16_update:
     leaq (%r12, %rax, 1), %rdi  # rdi = B_ij + c*64
 
     # Load 4 columns of B_ij (Accumulators)
-    vmovaps (%rdi), %ymm0
-    vmovaps 32(%rdi), %ymm4
-    vmovaps 64(%rdi), %ymm1
-    vmovaps 96(%rdi), %ymm5
-    vmovaps 128(%rdi), %ymm2
-    vmovaps 160(%rdi), %ymm6
-    vmovaps 192(%rdi), %ymm3
-    vmovaps 224(%rdi), %ymm7
+    vmovups (%rdi), %ymm0
+    vmovups 32(%rdi), %ymm4
+    vmovups 64(%rdi), %ymm1
+    vmovups 96(%rdi), %ymm5
+    vmovups 128(%rdi), %ymm2
+    vmovups 160(%rdi), %ymm6
+    vmovups 192(%rdi), %ymm3
+    vmovups 224(%rdi), %ymm7
 
     # Precompute c*4 for broadcast offsets
     movq %r13, %rsi
@@ -1861,8 +1861,8 @@ s_rank16_update:
     # --- Unrolled FMA operations (k=0 to 15) ---
     
     # k=0
-    vmovaps (%r11), %ymm8
-    vmovaps 32(%r11), %ymm9
+    vmovups (%r11), %ymm8
+    vmovups 32(%r11), %ymm9
     vbroadcastss (%r10, %rsi, 1), %ymm10
     vfnmadd231ps %ymm8, %ymm10, %ymm0
     vfnmadd231ps %ymm9, %ymm10, %ymm4
@@ -1877,8 +1877,8 @@ s_rank16_update:
     vfnmadd231ps %ymm9, %ymm10, %ymm7
 
     # k=1
-    vmovaps 64(%r11), %ymm8
-    vmovaps 96(%r11), %ymm9
+    vmovups 64(%r11), %ymm8
+    vmovups 96(%r11), %ymm9
     vbroadcastss 64(%r10, %rsi, 1), %ymm10
     vfnmadd231ps %ymm8, %ymm10, %ymm0
     vfnmadd231ps %ymm9, %ymm10, %ymm4
@@ -1893,8 +1893,8 @@ s_rank16_update:
     vfnmadd231ps %ymm9, %ymm10, %ymm7
 
     # k=2
-    vmovaps 128(%r11), %ymm8
-    vmovaps 160(%r11), %ymm9
+    vmovups 128(%r11), %ymm8
+    vmovups 160(%r11), %ymm9
     vbroadcastss 128(%r10, %rsi, 1), %ymm10
     vfnmadd231ps %ymm8, %ymm10, %ymm0
     vfnmadd231ps %ymm9, %ymm10, %ymm4
@@ -1909,8 +1909,8 @@ s_rank16_update:
     vfnmadd231ps %ymm9, %ymm10, %ymm7
 
     # k=3
-    vmovaps 192(%r11), %ymm8
-    vmovaps 224(%r11), %ymm9
+    vmovups 192(%r11), %ymm8
+    vmovups 224(%r11), %ymm9
     vbroadcastss 192(%r10, %rsi, 1), %ymm10
     vfnmadd231ps %ymm8, %ymm10, %ymm0
     vfnmadd231ps %ymm9, %ymm10, %ymm4
@@ -1925,8 +1925,8 @@ s_rank16_update:
     vfnmadd231ps %ymm9, %ymm10, %ymm7
 
     # k=4
-    vmovaps 256(%r11), %ymm8
-    vmovaps 288(%r11), %ymm9
+    vmovups 256(%r11), %ymm8
+    vmovups 288(%r11), %ymm9
     vbroadcastss 256(%r10, %rsi, 1), %ymm10
     vfnmadd231ps %ymm8, %ymm10, %ymm0
     vfnmadd231ps %ymm9, %ymm10, %ymm4
@@ -1941,8 +1941,8 @@ s_rank16_update:
     vfnmadd231ps %ymm9, %ymm10, %ymm7
 
     # k=5
-    vmovaps 320(%r11), %ymm8
-    vmovaps 352(%r11), %ymm9
+    vmovups 320(%r11), %ymm8
+    vmovups 352(%r11), %ymm9
     vbroadcastss 320(%r10, %rsi, 1), %ymm10
     vfnmadd231ps %ymm8, %ymm10, %ymm0
     vfnmadd231ps %ymm9, %ymm10, %ymm4
@@ -1957,8 +1957,8 @@ s_rank16_update:
     vfnmadd231ps %ymm9, %ymm10, %ymm7
 
     # k=6
-    vmovaps 384(%r11), %ymm8
-    vmovaps 416(%r11), %ymm9
+    vmovups 384(%r11), %ymm8
+    vmovups 416(%r11), %ymm9
     vbroadcastss 384(%r10, %rsi, 1), %ymm10
     vfnmadd231ps %ymm8, %ymm10, %ymm0
     vfnmadd231ps %ymm9, %ymm10, %ymm4
@@ -1973,8 +1973,8 @@ s_rank16_update:
     vfnmadd231ps %ymm9, %ymm10, %ymm7
 
     # k=7
-    vmovaps 448(%r11), %ymm8
-    vmovaps 480(%r11), %ymm9
+    vmovups 448(%r11), %ymm8
+    vmovups 480(%r11), %ymm9
     vbroadcastss 448(%r10, %rsi, 1), %ymm10
     vfnmadd231ps %ymm8, %ymm10, %ymm0
     vfnmadd231ps %ymm9, %ymm10, %ymm4
@@ -1989,8 +1989,8 @@ s_rank16_update:
     vfnmadd231ps %ymm9, %ymm10, %ymm7
 
     # k=8
-    vmovaps 512(%r11), %ymm8
-    vmovaps 544(%r11), %ymm9
+    vmovups 512(%r11), %ymm8
+    vmovups 544(%r11), %ymm9
     vbroadcastss 512(%r10, %rsi, 1), %ymm10
     vfnmadd231ps %ymm8, %ymm10, %ymm0
     vfnmadd231ps %ymm9, %ymm10, %ymm4
@@ -2005,8 +2005,8 @@ s_rank16_update:
     vfnmadd231ps %ymm9, %ymm10, %ymm7
 
     # k=9
-    vmovaps 576(%r11), %ymm8
-    vmovaps 608(%r11), %ymm9
+    vmovups 576(%r11), %ymm8
+    vmovups 608(%r11), %ymm9
     vbroadcastss 576(%r10, %rsi, 1), %ymm10
     vfnmadd231ps %ymm8, %ymm10, %ymm0
     vfnmadd231ps %ymm9, %ymm10, %ymm4
@@ -2021,8 +2021,8 @@ s_rank16_update:
     vfnmadd231ps %ymm9, %ymm10, %ymm7
 
     # k=10
-    vmovaps 640(%r11), %ymm8
-    vmovaps 672(%r11), %ymm9
+    vmovups 640(%r11), %ymm8
+    vmovups 672(%r11), %ymm9
     vbroadcastss 640(%r10, %rsi, 1), %ymm10
     vfnmadd231ps %ymm8, %ymm10, %ymm0
     vfnmadd231ps %ymm9, %ymm10, %ymm4
@@ -2037,8 +2037,8 @@ s_rank16_update:
     vfnmadd231ps %ymm9, %ymm10, %ymm7
 
     # k=11
-    vmovaps 704(%r11), %ymm8
-    vmovaps 736(%r11), %ymm9
+    vmovups 704(%r11), %ymm8
+    vmovups 736(%r11), %ymm9
     vbroadcastss 704(%r10, %rsi, 1), %ymm10
     vfnmadd231ps %ymm8, %ymm10, %ymm0
     vfnmadd231ps %ymm9, %ymm10, %ymm4
@@ -2053,8 +2053,8 @@ s_rank16_update:
     vfnmadd231ps %ymm9, %ymm10, %ymm7
 
     # k=12
-    vmovaps 768(%r11), %ymm8
-    vmovaps 800(%r11), %ymm9
+    vmovups 768(%r11), %ymm8
+    vmovups 800(%r11), %ymm9
     vbroadcastss 768(%r10, %rsi, 1), %ymm10
     vfnmadd231ps %ymm8, %ymm10, %ymm0
     vfnmadd231ps %ymm9, %ymm10, %ymm4
@@ -2069,8 +2069,8 @@ s_rank16_update:
     vfnmadd231ps %ymm9, %ymm10, %ymm7
 
     # k=13
-    vmovaps 832(%r11), %ymm8
-    vmovaps 864(%r11), %ymm9
+    vmovups 832(%r11), %ymm8
+    vmovups 864(%r11), %ymm9
     vbroadcastss 832(%r10, %rsi, 1), %ymm10
     vfnmadd231ps %ymm8, %ymm10, %ymm0
     vfnmadd231ps %ymm9, %ymm10, %ymm4
@@ -2085,8 +2085,8 @@ s_rank16_update:
     vfnmadd231ps %ymm9, %ymm10, %ymm7
 
     # k=14
-    vmovaps 896(%r11), %ymm8
-    vmovaps 928(%r11), %ymm9
+    vmovups 896(%r11), %ymm8
+    vmovups 928(%r11), %ymm9
     vbroadcastss 896(%r10, %rsi, 1), %ymm10
     vfnmadd231ps %ymm8, %ymm10, %ymm0
     vfnmadd231ps %ymm9, %ymm10, %ymm4
@@ -2101,8 +2101,8 @@ s_rank16_update:
     vfnmadd231ps %ymm9, %ymm10, %ymm7
 
     # k=15
-    vmovaps 960(%r11), %ymm8
-    vmovaps 992(%r11), %ymm9
+    vmovups 960(%r11), %ymm8
+    vmovups 992(%r11), %ymm9
     vbroadcastss 960(%r10, %rsi, 1), %ymm10
     vfnmadd231ps %ymm8, %ymm10, %ymm0
     vfnmadd231ps %ymm9, %ymm10, %ymm4
@@ -2117,14 +2117,14 @@ s_rank16_update:
     vfnmadd231ps %ymm9, %ymm10, %ymm7
 
     # Store results back to B_ij
-    vmovaps %ymm0, (%rdi)
-    vmovaps %ymm4, 32(%rdi)
-    vmovaps %ymm1, 64(%rdi)
-    vmovaps %ymm5, 96(%rdi)
-    vmovaps %ymm2, 128(%rdi)
-    vmovaps %ymm6, 160(%rdi)
-    vmovaps %ymm3, 192(%rdi)
-    vmovaps %ymm7, 224(%rdi)
+    vmovups %ymm0, (%rdi)
+    vmovups %ymm4, 32(%rdi)
+    vmovups %ymm1, 64(%rdi)
+    vmovups %ymm5, 96(%rdi)
+    vmovups %ymm2, 128(%rdi)
+    vmovups %ymm6, 160(%rdi)
+    vmovups %ymm3, 192(%rdi)
+    vmovups %ymm7, 224(%rdi)
 
     addq $4, %r13
     jmp .Loop_c_16
@@ -2174,16 +2174,16 @@ s_rank16_update:
     shlq $2, %rsi
     leaq (%r10, %rsi, 1), %rsi     # L column coefficients
 
-    vmovaps (%rdi), %ymm0
-    vmovaps 32(%rdi), %ymm4
+    vmovups (%rdi), %ymm0
+    vmovups 32(%rdi), %ymm4
 
     xorq %rax, %rax
 .Rank16_Tail_k:
     movq %rax, %rcx
     shlq $6, %rcx
     leaq (%r11, %rcx, 1), %r14
-    vmovaps (%r14), %ymm8
-    vmovaps 32(%r14), %ymm9
+    vmovups (%r14), %ymm8
+    vmovups 32(%r14), %ymm9
     vbroadcastss (%rsi, %rcx, 1), %ymm10
     vfnmadd231ps %ymm8, %ymm10, %ymm0
     vfnmadd231ps %ymm9, %ymm10, %ymm4
@@ -2191,8 +2191,8 @@ s_rank16_update:
     cmpq $16, %rax
     jl .Rank16_Tail_k
 
-    vmovaps %ymm0, (%rdi)
-    vmovaps %ymm4, 32(%rdi)
+    vmovups %ymm0, (%rdi)
+    vmovups %ymm4, 32(%rdi)
     incq %r13
     jmp .Rank16_Tail_col
 
