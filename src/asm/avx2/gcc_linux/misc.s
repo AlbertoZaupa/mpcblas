@@ -404,6 +404,92 @@ s_add:
 # Output: ymm0..ymm7  = transposed 8 rows
 # Clobbers: ymm8..ymm15
 # ============================================================================
+    .macro S_MISC_TRANSPOSE8_LOAD src_off
+    vmovups \src_off(%rax),      %ymm0
+    vmovups \src_off+64(%rax),   %ymm1
+    vmovups \src_off+128(%rax),  %ymm2
+    vmovups \src_off+192(%rax),  %ymm3
+    vmovups \src_off+256(%rax),  %ymm4
+    vmovups \src_off+320(%rax),  %ymm5
+    vmovups \src_off+384(%rax),  %ymm6
+    vmovups \src_off+448(%rax),  %ymm7
+
+    vunpcklps %ymm1, %ymm0, %ymm8
+    vunpckhps %ymm1, %ymm0, %ymm9
+    vunpcklps %ymm3, %ymm2, %ymm10
+    vunpckhps %ymm3, %ymm2, %ymm11
+    vunpcklps %ymm5, %ymm4, %ymm12
+    vunpckhps %ymm5, %ymm4, %ymm13
+    vunpcklps %ymm7, %ymm6, %ymm14
+    vunpckhps %ymm7, %ymm6, %ymm15
+
+    vshufps $0x44, %ymm10, %ymm8, %ymm0
+    vshufps $0xEE, %ymm10, %ymm8, %ymm1
+    vshufps $0x44, %ymm11, %ymm9, %ymm2
+    vshufps $0xEE, %ymm11, %ymm9, %ymm3
+    vshufps $0x44, %ymm14, %ymm12, %ymm4
+    vshufps $0xEE, %ymm14, %ymm12, %ymm5
+    vshufps $0x44, %ymm15, %ymm13, %ymm6
+    vshufps $0xEE, %ymm15, %ymm13, %ymm7
+
+    vperm2f128 $0x20, %ymm4, %ymm0, %ymm8
+    vperm2f128 $0x20, %ymm5, %ymm1, %ymm9
+    vperm2f128 $0x20, %ymm6, %ymm2, %ymm10
+    vperm2f128 $0x20, %ymm7, %ymm3, %ymm11
+    vperm2f128 $0x31, %ymm4, %ymm0, %ymm12
+    vperm2f128 $0x31, %ymm5, %ymm1, %ymm13
+    vperm2f128 $0x31, %ymm6, %ymm2, %ymm14
+    vperm2f128 $0x31, %ymm7, %ymm3, %ymm15
+    .endm
+
+    .macro S_MISC_TRANSPOSE8_STORE dst_off
+    vmovups %ymm8,  \dst_off(%rdi)
+    vmovups %ymm9,  \dst_off+64(%rdi)
+    vmovups %ymm10, \dst_off+128(%rdi)
+    vmovups %ymm11, \dst_off+192(%rdi)
+    vmovups %ymm12, \dst_off+256(%rdi)
+    vmovups %ymm13, \dst_off+320(%rdi)
+    vmovups %ymm14, \dst_off+384(%rdi)
+    vmovups %ymm15, \dst_off+448(%rdi)
+    .endm
+
+    .macro S_MISC_TRANSPOSE8 src_off, dst_off
+    S_MISC_TRANSPOSE8_LOAD \src_off
+    S_MISC_TRANSPOSE8_STORE \dst_off
+    .endm
+
+    .macro S_MISC_TRANSPOSE8X4_LOAD src_off
+    vmovups \src_off(%rax),      %ymm0
+    vmovups \src_off+64(%rax),   %ymm1
+    vmovups \src_off+128(%rax),  %ymm2
+    vmovups \src_off+192(%rax),  %ymm3
+
+    vunpcklps %ymm1, %ymm0, %ymm8
+    vunpckhps %ymm1, %ymm0, %ymm9
+    vunpcklps %ymm3, %ymm2, %ymm10
+    vunpckhps %ymm3, %ymm2, %ymm11
+
+    vshufps $0x44, %ymm10, %ymm8, %ymm4
+    vshufps $0xEE, %ymm10, %ymm8, %ymm5
+    vshufps $0x44, %ymm11, %ymm9, %ymm6
+    vshufps $0xEE, %ymm11, %ymm9, %ymm7
+    .endm
+
+    .macro S_MISC_TRANSPOSE8X4_STORE dst_off
+    vmovups      %xmm4, \dst_off(%rdi)
+    vmovups      %xmm5, \dst_off+64(%rdi)
+    vmovups      %xmm6, \dst_off+128(%rdi)
+    vmovups      %xmm7, \dst_off+192(%rdi)
+    vextractf128 $1, %ymm4, \dst_off+256(%rdi)
+    vextractf128 $1, %ymm5, \dst_off+320(%rdi)
+    vextractf128 $1, %ymm6, \dst_off+384(%rdi)
+    vextractf128 $1, %ymm7, \dst_off+448(%rdi)
+    .endm
+
+    .macro S_MISC_TRANSPOSE8X4 src_off, dst_off
+    S_MISC_TRANSPOSE8X4_LOAD \src_off
+    S_MISC_TRANSPOSE8X4_STORE \dst_off
+    .endm
 
 # ============================================================================
 # Main transpose routine
@@ -664,84 +750,101 @@ s_transpose_th16:
 .Ldone:
     # Full 16x16 tiles are complete. Handle the final partial column tile
     # for every full source row tile.
-    movq 24(%rsp), %rcx             # ncols
-    movq 16(%rsp), %rdx             # nrows
-    movq %rdx, %r10
-    shrq $4, %r10                   # full source row tiles
-    movq %rcx, %r11
-    shrq $4, %r11                   # full source column tiles
-    movq %rcx, %rax
-    andq $15, %rax
+    movq 24(%rsp), %rax
+    andq $15, %rax                  # ncols % 16
     testq %rax, %rax
     jz .Ls_transpose_tail_rows
-
-    xorq %r10, %r10                 # bi
     movq 16(%rsp), %rdx
     shrq $4, %rdx                   # full source row tiles
+    testq %rdx, %rdx
+    jz .Ls_transpose_tail_rows
+    movq %rdx, 32(%rsp)
+    movq %rax, 40(%rsp)
+    xorq %r10, %r10                 # bi
 
 .Ls_transpose_tail_col_bi:
-    cmpq %rdx, %r10
+    cmpq 32(%rsp), %r10
     jae .Ls_transpose_tail_rows
 
     movq %r10, %rax
     imulq %r8, %rax
     addq 8(%rsp), %rax              # src tile-row base
-    movq %r11, %rcx
-    shlq $4, %rcx                   # first tail column
+    movq 24(%rsp), %rcx
+    andq $-16, %rcx                 # first tail column
+    shlq $6, %rcx
+    addq %rcx, %rax                 # first tail source column
 
-.Ls_transpose_tail_col_j:
-    cmpq 24(%rsp), %rcx
-    jae .Ls_transpose_tail_col_next_bi
-
-    movq %rcx, %rdi
-    shrq $4, %rdi
+    movq 24(%rsp), %rdi
+    shrq $4, %rdi                   # destination tail row tile
     imulq %r9, %rdi
     addq 0(%rsp), %rdi
     movq %r10, %rsi
     shlq $10, %rsi
-    addq %rsi, %rdi
-    movq %rcx, %rsi
-    andq $15, %rsi
-    leaq (%rdi,%rsi,4), %rdi        # dst column pointer
-    movq %rcx, %rsi
-    shlq $6, %rsi
-    addq %rax, %rsi                 # src column pointer
+    addq %rsi, %rdi                 # row offset is zero for tail tile
 
-    vmovss    0(%rsi), %xmm0
+    movq 40(%rsp), %r11             # columns in partial tile
+    cmpq $8, %r11
+    jb .Ls_transpose_tail_col_try4
+
+    S_MISC_TRANSPOSE8 0, 0
+    S_MISC_TRANSPOSE8 32, 512
+    addq $512, %rax
+    addq $32, %rdi
+    subq $8, %r11
+    jz .Ls_transpose_tail_col_next_bi
+
+.Ls_transpose_tail_col_try4:
+    cmpq $4, %r11
+    jb .Ls_transpose_tail_col_scalar
+    S_MISC_TRANSPOSE8X4 0, 0
+    S_MISC_TRANSPOSE8X4 32, 512
+    addq $256, %rax
+    addq $16, %rdi
+    subq $4, %r11
+    jz .Ls_transpose_tail_col_next_bi
+
+.Ls_transpose_tail_col_scalar:
+    testq %r11, %r11
+    jz .Ls_transpose_tail_col_next_bi
+
+.Ls_transpose_tail_col_scalar_loop:
+    vmovss    0(%rax), %xmm0
     vmovss %xmm0,    0(%rdi)
-    vmovss    4(%rsi), %xmm0
+    vmovss    4(%rax), %xmm0
     vmovss %xmm0,   64(%rdi)
-    vmovss    8(%rsi), %xmm0
+    vmovss    8(%rax), %xmm0
     vmovss %xmm0,  128(%rdi)
-    vmovss   12(%rsi), %xmm0
+    vmovss   12(%rax), %xmm0
     vmovss %xmm0,  192(%rdi)
-    vmovss   16(%rsi), %xmm0
+    vmovss   16(%rax), %xmm0
     vmovss %xmm0,  256(%rdi)
-    vmovss   20(%rsi), %xmm0
+    vmovss   20(%rax), %xmm0
     vmovss %xmm0,  320(%rdi)
-    vmovss   24(%rsi), %xmm0
+    vmovss   24(%rax), %xmm0
     vmovss %xmm0,  384(%rdi)
-    vmovss   28(%rsi), %xmm0
+    vmovss   28(%rax), %xmm0
     vmovss %xmm0,  448(%rdi)
-    vmovss   32(%rsi), %xmm0
+    vmovss   32(%rax), %xmm0
     vmovss %xmm0,  512(%rdi)
-    vmovss   36(%rsi), %xmm0
+    vmovss   36(%rax), %xmm0
     vmovss %xmm0,  576(%rdi)
-    vmovss   40(%rsi), %xmm0
+    vmovss   40(%rax), %xmm0
     vmovss %xmm0,  640(%rdi)
-    vmovss   44(%rsi), %xmm0
+    vmovss   44(%rax), %xmm0
     vmovss %xmm0,  704(%rdi)
-    vmovss   48(%rsi), %xmm0
+    vmovss   48(%rax), %xmm0
     vmovss %xmm0,  768(%rdi)
-    vmovss   52(%rsi), %xmm0
+    vmovss   52(%rax), %xmm0
     vmovss %xmm0,  832(%rdi)
-    vmovss   56(%rsi), %xmm0
+    vmovss   56(%rax), %xmm0
     vmovss %xmm0,  896(%rdi)
-    vmovss   60(%rsi), %xmm0
+    vmovss   60(%rax), %xmm0
     vmovss %xmm0,  960(%rdi)
 
-    incq %rcx
-    jmp .Ls_transpose_tail_col_j
+    addq $64, %rax
+    addq $4, %rdi
+    decq %r11
+    jnz .Ls_transpose_tail_col_scalar_loop
 
 .Ls_transpose_tail_col_next_bi:
     incq %r10
@@ -749,9 +852,9 @@ s_transpose_th16:
 
 .Ls_transpose_tail_rows:
     # Handle the final partial source row tile across all columns.
-    movq 16(%rsp), %rdx
-    andq $15, %rdx                  # tail row count
-    testq %rdx, %rdx
+    movq 16(%rsp), %r11
+    andq $15, %r11                  # tail row count
+    testq %r11, %r11
     jz .Ls_transpose_all_done
 
     movq 16(%rsp), %r10
@@ -759,88 +862,196 @@ s_transpose_th16:
     movq %r10, %rax
     imulq %r8, %rax
     addq 8(%rsp), %rax              # src tail tile-row base
-    xorq %rcx, %rcx                 # j
+    movq %rax, 56(%rsp)
+    movq %r10, %rax
+    shlq $10, %rax
+    movq %rax, 40(%rsp)             # destination column offset
+    xorq %r10, %r10                 # row offset within source tail tile
 
-.Ls_transpose_tail_row_j:
-    cmpq 24(%rsp), %rcx
-    jae .Ls_transpose_all_done
+.Ls_transpose_tail_row_chunk:
+    testq %r11, %r11
+    jz .Ls_transpose_all_done
+    movq %r11, %rdx
+    cmpq $8, %rdx
+    jbe .Ls_transpose_tail_row_chunk_ready
+    movq $8, %rdx
+
+.Ls_transpose_tail_row_chunk_ready:
+    xorq %rcx, %rcx                 # source column
+
+.Ls_transpose_tail_row_col8:
+    movq 24(%rsp), %rsi
+    subq %rcx, %rsi
+    cmpq $8, %rsi
+    jb .Ls_transpose_tail_row_scalar_cols
+
+    movq 56(%rsp), %rax
+    movq %rcx, %rsi
+    shlq $6, %rsi
+    addq %rsi, %rax
+    leaq (%rax,%r10,4), %rax        # src block pointer
 
     movq %rcx, %rdi
     shrq $4, %rdi
     imulq %r9, %rdi
     addq 0(%rsp), %rdi
-    movq %r10, %r11
-    shlq $10, %r11
-    addq %r11, %rdi
-    movq %rcx, %r11
-    andq $15, %r11
-    leaq (%rdi,%r11,4), %rdi        # dst column pointer
+    addq 40(%rsp), %rdi
+    movq %r10, %rsi
+    shlq $6, %rsi
+    addq %rsi, %rdi
+    movq %rcx, %rsi
+    andq $15, %rsi
+    leaq (%rdi,%rsi,4), %rdi        # dst block pointer
+
+    cmpq $8, %rdx
+    jne .Ls_transpose_tail_row_partial8
+    S_MISC_TRANSPOSE8 0, 0
+    jmp .Ls_transpose_tail_row_col8_next
+
+.Ls_transpose_tail_row_partial8:
+    S_MISC_TRANSPOSE8_LOAD 0
+    vmovups %ymm8,    0(%rdi)
+    cmpq $1, %rdx
+    je .Ls_transpose_tail_row_col8_next
+    vmovups %ymm9,   64(%rdi)
+    cmpq $2, %rdx
+    je .Ls_transpose_tail_row_col8_next
+    vmovups %ymm10, 128(%rdi)
+    cmpq $3, %rdx
+    je .Ls_transpose_tail_row_col8_next
+    vmovups %ymm11, 192(%rdi)
+    cmpq $4, %rdx
+    je .Ls_transpose_tail_row_col8_next
+    vmovups %ymm12, 256(%rdi)
+    cmpq $5, %rdx
+    je .Ls_transpose_tail_row_col8_next
+    vmovups %ymm13, 320(%rdi)
+    cmpq $6, %rdx
+    je .Ls_transpose_tail_row_col8_next
+    vmovups %ymm14, 384(%rdi)
+
+.Ls_transpose_tail_row_col8_next:
+    addq $8, %rcx
+    jmp .Ls_transpose_tail_row_col8
+
+.Ls_transpose_tail_row_scalar_cols:
+    movq 24(%rsp), %rsi
+    subq %rcx, %rsi
+    cmpq $4, %rsi
+    jb .Ls_transpose_tail_row_scalar_cols_really
+
+    movq 56(%rsp), %rax
     movq %rcx, %rsi
     shlq $6, %rsi
-    addq %rax, %rsi                 # src column pointer
+    addq %rsi, %rax
+    leaq (%rax,%r10,4), %rax        # src block pointer
 
-    vmovss    0(%rsi), %xmm0
+    movq %rcx, %rdi
+    shrq $4, %rdi
+    imulq %r9, %rdi
+    addq 0(%rsp), %rdi
+    addq 40(%rsp), %rdi
+    movq %r10, %rsi
+    shlq $6, %rsi
+    addq %rsi, %rdi
+    movq %rcx, %rsi
+    andq $15, %rsi
+    leaq (%rdi,%rsi,4), %rdi        # dst block pointer
+
+    cmpq $8, %rdx
+    jne .Ls_transpose_tail_row_partial4
+    S_MISC_TRANSPOSE8X4 0, 0
+    jmp .Ls_transpose_tail_row_col4_next
+
+.Ls_transpose_tail_row_partial4:
+    S_MISC_TRANSPOSE8X4_LOAD 0
+    vmovups %xmm4,    0(%rdi)
+    cmpq $1, %rdx
+    je .Ls_transpose_tail_row_col4_next
+    vmovups %xmm5,   64(%rdi)
+    cmpq $2, %rdx
+    je .Ls_transpose_tail_row_col4_next
+    vmovups %xmm6,  128(%rdi)
+    cmpq $3, %rdx
+    je .Ls_transpose_tail_row_col4_next
+    vmovups %xmm7,  192(%rdi)
+    cmpq $4, %rdx
+    je .Ls_transpose_tail_row_col4_next
+    vextractf128 $1, %ymm4, 256(%rdi)
+    cmpq $5, %rdx
+    je .Ls_transpose_tail_row_col4_next
+    vextractf128 $1, %ymm5, 320(%rdi)
+    cmpq $6, %rdx
+    je .Ls_transpose_tail_row_col4_next
+    vextractf128 $1, %ymm6, 384(%rdi)
+
+.Ls_transpose_tail_row_col4_next:
+    addq $4, %rcx
+    jmp .Ls_transpose_tail_row_col8
+
+.Ls_transpose_tail_row_scalar_cols_really:
+    cmpq 24(%rsp), %rcx
+    jae .Ls_transpose_tail_row_chunk_done
+
+.Ls_transpose_tail_row_scalar_col_loop:
+    movq 56(%rsp), %rax
+    movq %rcx, %rsi
+    shlq $6, %rsi
+    addq %rsi, %rax
+    leaq (%rax,%r10,4), %rax        # src column pointer
+
+    movq %rcx, %rdi
+    shrq $4, %rdi
+    imulq %r9, %rdi
+    addq 0(%rsp), %rdi
+    addq 40(%rsp), %rdi
+    movq %r10, %rsi
+    shlq $6, %rsi
+    addq %rsi, %rdi
+    movq %rcx, %rsi
+    andq $15, %rsi
+    leaq (%rdi,%rsi,4), %rdi        # dst column pointer
+
+    vmovss    0(%rax), %xmm0
     vmovss %xmm0,    0(%rdi)
     cmpq $1, %rdx
-    je .Ls_transpose_tail_row_next_j
-    vmovss    4(%rsi), %xmm0
+    je .Ls_transpose_tail_row_scalar_next
+    vmovss    4(%rax), %xmm0
     vmovss %xmm0,   64(%rdi)
     cmpq $2, %rdx
-    je .Ls_transpose_tail_row_next_j
-    vmovss    8(%rsi), %xmm0
+    je .Ls_transpose_tail_row_scalar_next
+    vmovss    8(%rax), %xmm0
     vmovss %xmm0,  128(%rdi)
     cmpq $3, %rdx
-    je .Ls_transpose_tail_row_next_j
-    vmovss   12(%rsi), %xmm0
+    je .Ls_transpose_tail_row_scalar_next
+    vmovss   12(%rax), %xmm0
     vmovss %xmm0,  192(%rdi)
     cmpq $4, %rdx
-    je .Ls_transpose_tail_row_next_j
-    vmovss   16(%rsi), %xmm0
+    je .Ls_transpose_tail_row_scalar_next
+    vmovss   16(%rax), %xmm0
     vmovss %xmm0,  256(%rdi)
     cmpq $5, %rdx
-    je .Ls_transpose_tail_row_next_j
-    vmovss   20(%rsi), %xmm0
+    je .Ls_transpose_tail_row_scalar_next
+    vmovss   20(%rax), %xmm0
     vmovss %xmm0,  320(%rdi)
     cmpq $6, %rdx
-    je .Ls_transpose_tail_row_next_j
-    vmovss   24(%rsi), %xmm0
+    je .Ls_transpose_tail_row_scalar_next
+    vmovss   24(%rax), %xmm0
     vmovss %xmm0,  384(%rdi)
     cmpq $7, %rdx
-    je .Ls_transpose_tail_row_next_j
-    vmovss   28(%rsi), %xmm0
+    je .Ls_transpose_tail_row_scalar_next
+    vmovss   28(%rax), %xmm0
     vmovss %xmm0,  448(%rdi)
-    cmpq $8, %rdx
-    je .Ls_transpose_tail_row_next_j
-    vmovss   32(%rsi), %xmm0
-    vmovss %xmm0,  512(%rdi)
-    cmpq $9, %rdx
-    je .Ls_transpose_tail_row_next_j
-    vmovss   36(%rsi), %xmm0
-    vmovss %xmm0,  576(%rdi)
-    cmpq $10, %rdx
-    je .Ls_transpose_tail_row_next_j
-    vmovss   40(%rsi), %xmm0
-    vmovss %xmm0,  640(%rdi)
-    cmpq $11, %rdx
-    je .Ls_transpose_tail_row_next_j
-    vmovss   44(%rsi), %xmm0
-    vmovss %xmm0,  704(%rdi)
-    cmpq $12, %rdx
-    je .Ls_transpose_tail_row_next_j
-    vmovss   48(%rsi), %xmm0
-    vmovss %xmm0,  768(%rdi)
-    cmpq $13, %rdx
-    je .Ls_transpose_tail_row_next_j
-    vmovss   52(%rsi), %xmm0
-    vmovss %xmm0,  832(%rdi)
-    cmpq $14, %rdx
-    je .Ls_transpose_tail_row_next_j
-    vmovss   56(%rsi), %xmm0
-    vmovss %xmm0,  896(%rdi)
 
-.Ls_transpose_tail_row_next_j:
+.Ls_transpose_tail_row_scalar_next:
     incq %rcx
-    jmp .Ls_transpose_tail_row_j
+    cmpq 24(%rsp), %rcx
+    jb .Ls_transpose_tail_row_scalar_col_loop
+
+.Ls_transpose_tail_row_chunk_done:
+    subq %rdx, %r11
+    addq %rdx, %r10
+    jmp .Ls_transpose_tail_row_chunk
 
 .Ls_transpose_all_done:
     vzeroupper
@@ -1427,7 +1638,7 @@ d_materialize_identity_th8:
 # void d_transpose_th8(f64* dst, f64* src, u64 nrows, u64 ncols);
 # ============================================================================
 
-    .macro D_MISC_TRANSPOSE4 src_off, dst_off
+    .macro D_MISC_TRANSPOSE4_LOAD src_off
     vmovupd \src_off(%rax), %ymm0
     vmovupd \src_off+64(%rax), %ymm1
     vmovupd \src_off+128(%rax), %ymm2
@@ -1442,11 +1653,18 @@ d_materialize_identity_th8:
     vperm2f128 $0x20, %ymm7, %ymm5, %ymm1
     vperm2f128 $0x31, %ymm6, %ymm4, %ymm2
     vperm2f128 $0x31, %ymm7, %ymm5, %ymm3
+    .endm
 
+    .macro D_MISC_TRANSPOSE4_STORE dst_off
     vmovupd %ymm0, \dst_off(%rdi)
     vmovupd %ymm1, \dst_off+64(%rdi)
     vmovupd %ymm2, \dst_off+128(%rdi)
     vmovupd %ymm3, \dst_off+192(%rdi)
+    .endm
+
+    .macro D_MISC_TRANSPOSE4 src_off, dst_off
+    D_MISC_TRANSPOSE4_LOAD \src_off
+    D_MISC_TRANSPOSE4_STORE \dst_off
     .endm
 
     .global d_transpose_th8
@@ -1509,68 +1727,74 @@ d_transpose_th8:
 .Ld_transpose_done:
     # Full 8x8 tiles are complete. Handle the final partial column tile
     # for every full source row tile.
-    movq 24(%rsp), %rcx             # ncols
-    movq 16(%rsp), %rdx             # nrows
-    movq %rdx, %r10
-    shrq $3, %r10                   # full source row tiles
-    movq %rcx, %r11
-    shrq $3, %r11                   # full source column tiles
-    movq %rcx, %rax
+    movq 24(%rsp), %rax
     andq $7, %rax
     testq %rax, %rax
     jz .Ld_transpose_tail_rows
-
-    xorq %r10, %r10                 # bi
     movq 16(%rsp), %rdx
     shrq $3, %rdx                   # full source row tiles
+    testq %rdx, %rdx
+    jz .Ld_transpose_tail_rows
+    movq %rdx, 32(%rsp)
+    movq %rax, 40(%rsp)
+    xorq %r10, %r10                 # bi
 
 .Ld_transpose_tail_col_bi:
-    cmpq %rdx, %r10
+    cmpq 32(%rsp), %r10
     jae .Ld_transpose_tail_rows
 
     movq %r10, %rax
     imulq %r8, %rax
     addq 8(%rsp), %rax              # src tile-row base
-    movq %r11, %rcx
-    shlq $3, %rcx                   # first tail column
+    movq 24(%rsp), %rcx
+    andq $-8, %rcx                  # first tail column
+    shlq $6, %rcx
+    addq %rcx, %rax
 
-.Ld_transpose_tail_col_j:
-    cmpq 24(%rsp), %rcx
-    jae .Ld_transpose_tail_col_next_bi
-
-    movq %rcx, %rdi
-    shrq $3, %rdi
+    movq 24(%rsp), %rdi
+    shrq $3, %rdi                   # destination tail row tile
     imulq %r9, %rdi
     addq 0(%rsp), %rdi
     movq %r10, %rsi
     shlq $9, %rsi
-    addq %rsi, %rdi
-    movq %rcx, %rsi
-    andq $7, %rsi
-    leaq (%rdi,%rsi,8), %rdi        # dst column pointer
-    movq %rcx, %rsi
-    shlq $6, %rsi
-    addq %rax, %rsi                 # src column pointer
+    addq %rsi, %rdi                 # row offset is zero for tail tile
 
-    vmovsd    0(%rsi), %xmm0
+    movq 40(%rsp), %r11
+    cmpq $4, %r11
+    jb .Ld_transpose_tail_col_scalar
+    D_MISC_TRANSPOSE4 0, 0
+    D_MISC_TRANSPOSE4 32, 256
+    addq $256, %rax
+    addq $32, %rdi
+    subq $4, %r11
+    jz .Ld_transpose_tail_col_next_bi
+
+.Ld_transpose_tail_col_scalar:
+    testq %r11, %r11
+    jz .Ld_transpose_tail_col_next_bi
+
+.Ld_transpose_tail_col_scalar_loop:
+    vmovsd    0(%rax), %xmm0
     vmovsd %xmm0,    0(%rdi)
-    vmovsd    8(%rsi), %xmm0
+    vmovsd    8(%rax), %xmm0
     vmovsd %xmm0,   64(%rdi)
-    vmovsd   16(%rsi), %xmm0
+    vmovsd   16(%rax), %xmm0
     vmovsd %xmm0,  128(%rdi)
-    vmovsd   24(%rsi), %xmm0
+    vmovsd   24(%rax), %xmm0
     vmovsd %xmm0,  192(%rdi)
-    vmovsd   32(%rsi), %xmm0
+    vmovsd   32(%rax), %xmm0
     vmovsd %xmm0,  256(%rdi)
-    vmovsd   40(%rsi), %xmm0
+    vmovsd   40(%rax), %xmm0
     vmovsd %xmm0,  320(%rdi)
-    vmovsd   48(%rsi), %xmm0
+    vmovsd   48(%rax), %xmm0
     vmovsd %xmm0,  384(%rdi)
-    vmovsd   56(%rsi), %xmm0
+    vmovsd   56(%rax), %xmm0
     vmovsd %xmm0,  448(%rdi)
 
-    incq %rcx
-    jmp .Ld_transpose_tail_col_j
+    addq $64, %rax
+    addq $8, %rdi
+    decq %r11
+    jnz .Ld_transpose_tail_col_scalar_loop
 
 .Ld_transpose_tail_col_next_bi:
     incq %r10
@@ -1578,9 +1802,9 @@ d_transpose_th8:
 
 .Ld_transpose_tail_rows:
     # Handle the final partial source row tile across all columns.
-    movq 16(%rsp), %rdx
-    andq $7, %rdx                   # tail row count
-    testq %rdx, %rdx
+    movq 16(%rsp), %r11
+    andq $7, %r11                   # tail row count
+    testq %r11, %r11
     jz .Ld_transpose_all_done
 
     movq 16(%rsp), %r10
@@ -1588,56 +1812,113 @@ d_transpose_th8:
     movq %r10, %rax
     imulq %r8, %rax
     addq 8(%rsp), %rax              # src tail tile-row base
-    xorq %rcx, %rcx                 # j
+    movq %rax, 56(%rsp)
+    movq %r10, %rax
+    shlq $9, %rax
+    movq %rax, 40(%rsp)             # destination column offset
+    xorq %r10, %r10                 # row offset within source tail tile
 
-.Ld_transpose_tail_row_j:
-    cmpq 24(%rsp), %rcx
-    jae .Ld_transpose_all_done
+.Ld_transpose_tail_row_chunk:
+    testq %r11, %r11
+    jz .Ld_transpose_all_done
+    movq %r11, %rdx
+    cmpq $4, %rdx
+    jbe .Ld_transpose_tail_row_chunk_ready
+    movq $4, %rdx
+
+.Ld_transpose_tail_row_chunk_ready:
+    xorq %rcx, %rcx                 # source column
+
+.Ld_transpose_tail_row_col4:
+    movq 24(%rsp), %rsi
+    subq %rcx, %rsi
+    cmpq $4, %rsi
+    jb .Ld_transpose_tail_row_scalar_cols
+
+    movq 56(%rsp), %rax
+    movq %rcx, %rsi
+    shlq $6, %rsi
+    addq %rsi, %rax
+    leaq (%rax,%r10,8), %rax        # src block pointer
 
     movq %rcx, %rdi
     shrq $3, %rdi
     imulq %r9, %rdi
     addq 0(%rsp), %rdi
-    movq %r10, %r11
-    shlq $9, %r11
-    addq %r11, %rdi
-    movq %rcx, %r11
-    andq $7, %r11
-    leaq (%rdi,%r11,8), %rdi        # dst column pointer
+    addq 40(%rsp), %rdi
+    movq %r10, %rsi
+    shlq $6, %rsi
+    addq %rsi, %rdi
+    movq %rcx, %rsi
+    andq $7, %rsi
+    leaq (%rdi,%rsi,8), %rdi        # dst block pointer
+
+    cmpq $4, %rdx
+    jne .Ld_transpose_tail_row_partial4
+    D_MISC_TRANSPOSE4 0, 0
+    jmp .Ld_transpose_tail_row_col4_next
+
+.Ld_transpose_tail_row_partial4:
+    D_MISC_TRANSPOSE4_LOAD 0
+    vmovupd %ymm0,   0(%rdi)
+    cmpq $1, %rdx
+    je .Ld_transpose_tail_row_col4_next
+    vmovupd %ymm1,  64(%rdi)
+    cmpq $2, %rdx
+    je .Ld_transpose_tail_row_col4_next
+    vmovupd %ymm2, 128(%rdi)
+
+.Ld_transpose_tail_row_col4_next:
+    addq $4, %rcx
+    jmp .Ld_transpose_tail_row_col4
+
+.Ld_transpose_tail_row_scalar_cols:
+    cmpq 24(%rsp), %rcx
+    jae .Ld_transpose_tail_row_chunk_done
+
+.Ld_transpose_tail_row_scalar_col_loop:
+    movq 56(%rsp), %rax
     movq %rcx, %rsi
     shlq $6, %rsi
-    addq %rax, %rsi                 # src column pointer
+    addq %rsi, %rax
+    leaq (%rax,%r10,8), %rax        # src column pointer
 
-    vmovsd    0(%rsi), %xmm0
+    movq %rcx, %rdi
+    shrq $3, %rdi
+    imulq %r9, %rdi
+    addq 0(%rsp), %rdi
+    addq 40(%rsp), %rdi
+    movq %r10, %rsi
+    shlq $6, %rsi
+    addq %rsi, %rdi
+    movq %rcx, %rsi
+    andq $7, %rsi
+    leaq (%rdi,%rsi,8), %rdi        # dst column pointer
+
+    vmovsd    0(%rax), %xmm0
     vmovsd %xmm0,    0(%rdi)
     cmpq $1, %rdx
-    je .Ld_transpose_tail_row_next_j
-    vmovsd    8(%rsi), %xmm0
+    je .Ld_transpose_tail_row_scalar_next
+    vmovsd    8(%rax), %xmm0
     vmovsd %xmm0,   64(%rdi)
     cmpq $2, %rdx
-    je .Ld_transpose_tail_row_next_j
-    vmovsd   16(%rsi), %xmm0
+    je .Ld_transpose_tail_row_scalar_next
+    vmovsd   16(%rax), %xmm0
     vmovsd %xmm0,  128(%rdi)
     cmpq $3, %rdx
-    je .Ld_transpose_tail_row_next_j
-    vmovsd   24(%rsi), %xmm0
+    je .Ld_transpose_tail_row_scalar_next
+    vmovsd   24(%rax), %xmm0
     vmovsd %xmm0,  192(%rdi)
-    cmpq $4, %rdx
-    je .Ld_transpose_tail_row_next_j
-    vmovsd   32(%rsi), %xmm0
-    vmovsd %xmm0,  256(%rdi)
-    cmpq $5, %rdx
-    je .Ld_transpose_tail_row_next_j
-    vmovsd   40(%rsi), %xmm0
-    vmovsd %xmm0,  320(%rdi)
-    cmpq $6, %rdx
-    je .Ld_transpose_tail_row_next_j
-    vmovsd   48(%rsi), %xmm0
-    vmovsd %xmm0,  384(%rdi)
 
-.Ld_transpose_tail_row_next_j:
+.Ld_transpose_tail_row_scalar_next:
     incq %rcx
-    jmp .Ld_transpose_tail_row_j
+    cmpq 24(%rsp), %rcx
+    jb .Ld_transpose_tail_row_scalar_col_loop
+
+.Ld_transpose_tail_row_chunk_done:
+    subq %rdx, %r11
+    addq %rdx, %r10
+    jmp .Ld_transpose_tail_row_chunk
 
 .Ld_transpose_all_done:
     vzeroupper
