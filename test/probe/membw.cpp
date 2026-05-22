@@ -1,16 +1,17 @@
 #include <iostream>
 #include <chrono>
-#include <utils.h>
 #include <mempool.h>
 
 using namespace std;
+constexpr u32 L1_size = 1 << 15;
+constexpr u32 L2_size = 1 << 18;
 
 extern "C" void memread(void* p, u64 nbytes);
 
 void printUsage(const char* progName) {
     std::cout << "Usage: " << progName << " [options]\n"
               << "Options:\n"
-              << "  --nbytes <uint>  (log2 of) Number of bytes to read."   
+              << "  --nbytes <uint>  (log2 of) Number of bytes to read.\n"   
               << "  --nruns  <uint>  (log2 of) Number of repetitions\n";
 }
 
@@ -32,11 +33,11 @@ int main(i32 argc, char** argv) {
                 return 1;
             }
         } 
-        else if (arg == "--nreps") {
+        else if (arg == "--nruns") {
             if (i + 1 < argc) {
                 nruns = ((u64) 1) << ((u64) std::stoi(argv[++i]));
             } else {
-                std::cerr << "--nreps requires a value (0 or 1).\n";
+                std::cerr << "--nruns requires a value (0 or 1).\n";
                 return 1;
             }
         } 

@@ -1,21 +1,23 @@
 #include <iostream>
 #include <chrono>
-#include <utils.h>
+#include <defs.h>
 
 using namespace std;
+
+constexpr u32 CLOCK_RATE = 5.0;
 
 extern "C" void crunchaway(u64 nfmas);
 
 void printUsage(const char* progName) {
     std::cout << "Usage: " << progName << " [options]\n"
               << "Options:\n"
-              << "  --nfmas <uint>  (log2 of) Total number of fmas to perform."   
+              << "  --nfmas <uint>  (log2 of) Total number of fmas to perform.\n"   
               << "  --nruns <uint>  (log2 of) Number of repetitions\n";
 }
 
 int main(i32 argc, char** argv) {
 	u64 nfmas = (1 << 30);
-    u32 nreps = 1 << 5;
+    u32 nreps = 1 << 3;
 	for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
 
