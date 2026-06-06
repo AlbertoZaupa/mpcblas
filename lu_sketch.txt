@@ -1,0 +1,281 @@
+OUTLINE
+
+We here describe an algorithm for computing the LU factorization of a matrix H \in \mathbb{R}^{n \times n}, where H + H' \succ 0. We can compute an LU for this class of matrices through a relatively simple algorithm. Let:
+H = [[H11 H12]; [H21 H22]]
+L = [[L11 0]; [L21 L22]]
+U = [[U11 U12]; [0 U22]]
+where L11, L22 are lower-triangular and U11, U22 are upper-triangular. The equality H = LU gives:
+- H11 = L11 U11 => (L11, U11) is an LU of H11.
+- L11 U12 = H12 => U12 = L11^{-1} H12 <=> U12' = H12' L11^{-T}.
+- L21 U11 = H21 => L21 = H21 U11^{-1}.
+- L22 U22 + L21 U21 = H22 => (L22, U22) is an LU of H22 - L21 U21.
+This basic relationship can be applied recursively to yield an algorithm for computing L and U, as soon as we realize that in the scalar case H = LU <= L = U = sqrt(H). Note that because H + H' \succ 0, we are guaranteed that all scalar schur complements of H are positive, thus the diagonal elements of L and U are going to be positive.
+
+We are now interested in implementing a blocked algorithm for computing LU factorizations, designed to run of armv8 processors with neon simd. We are targeting densely stored double precision matrices, stored in tiled format. This means that nxn H is stored in memory as a sequence of THxn tiles, each stored in column major order. Morally, we store H as [H1; H2; ... Hk] where Hi is THxn column major. In the remaining we will focus on the case TH=8, and will assume that n is a multiple of TH=8.
+
+Our algorithm will have the following characteristics:
+- It takes as input H in tiled format with TH=8.
+- It writes L and U in two separate matrices (L can be written in the memory of H), where U is stored as transposed (and thus lower-triangular).
+- It does not zero-out the upper/lower triangular parts of L/U, thus it postulates that solve routines that use L and U will be cognisent of the fact that "structurally zero" elements may be dirty.
+
+The high-level algorithm will implemented by the following C code:
+
+void d_lu_spd_th8(f64* L, f64* U, f64* H, u64 n) {
+ 	u32 n_bar = n >> 3;
+	u32 n_rem = n;
+	for (u32 i=0; i<n_bar-1; ++i) {
+		// Copy+transpose block row of H into U.
+		d_transpose_dst_strided_th8(U, H, 8, n_rem, n<<3);
+		
+		// Compute LU of diagonal block.
+		d_lu_spd_kernel_8x8(L, U, H);
+		
+		H += n<<3;
+		// Triangular solve to compute block-column of L
+		d_trsm_cholesky_th8(U, H, (n_rem>>3) - 1, n<<3);
+		
+		U += n<<3;
+		// Triangular solve to compute block-column of U'
+		d_trsm_cholesky_th8(U, L, (n_rem>>3) - 1, n<<3);
+		
+		L += n<<3;
+		n_rem -= 8;
+		// Schur complement calculation / trailing update
+		d_lurank8_update(H, L, U, n_rem<<3, n>>3);
+	}
+	
+	// Compute LU of last block
+	d_transpose_dst_strided_th8(U, H, 8, 8, 0);
+	d_lu_spd_kernel_8x8(L, U, H);	
+}
+
+The C implementation relies on the following routines: 
+1) d_transpose_dst_strided_th8(U, H, n, m, stride). This routine transposes a source matrix (H here) of size nxm, stored in tiled format with TH=8, into the destination U, which is mxn also in tiled format, where however tiles are not continuous, but rather stored with a certain stride.
+2) d_lu_spd_kernel_8x8(L, U, H). Kernel computing the LU for an 8x8 block.
+3) d_trsm_cholesky_th8(L, H, nb, stride). This routine assumes that L is 8x8, lower-triangular and H is (8*nb)*8, where stride specifies the offset between consecutive tiles of H. The routine performs the operation H = H L^{-T}.
+4) d_lurank8_update(H, L, U, nb, stride). This routine performs the operation H -= L U', where L and U are assumed to be of size (nb*8)*8, and stride is the offset between their tiles.
+
+In the following section we outline the implementation of the d_lu_spd_kernel_8x8 microkernel.
+
+8x8 MICROKERNEL
+
+Input: 8x8 H of double precision fp numbers, such that H + H' \succ 0.
+Output: LU factorization of H.
+
+1) First compute LU of top 4x4 block.
+	# Load top-left 4x4 block of H
+	double L0[4] = load(H);
+	double U0[4] = load(Ht);
+	double L1[4] = load(H + 8);
+	double U1[4] = load(Ht + 8);
+	double L2[4] = load(H + 16);
+	double U2[4] = load(Ht + 16);
+	double L3[4] = load(H + 24);
+	double U3[4] = load(Ht + 24);
+	
+	# 0th diagonal + solve
+	double tmp = 1 / sqrt(L0[0]);
+	U0[:] *= tmp;
+	U0[0] = tmp;
+	L0[:] *= tmp;
+	L0[0] = tmp;
+	
+	# update trailing 3x3 block
+	L1[1:] -= L0[1:] * U0[1];	
+	U1[1:] -= U0[1:] * L0[1];
+	L2[2:] -= L0[2:] * U0[2];	
+	U2[2:] -= U0[2:] * L0[2];
+	L3[3] -= L0[3] * U0[3];	
+
+	# 1st diagonal + solve
+	tmp = 1 / sqrt(L1[1]);
+	U1[1:] *= tmp;
+	U1[1] = tmp;
+	L1[1:] *= tmp;
+	L1[1] = tmp;
+	
+	# update trailing 2x2 block
+	L2[2:] -= L1[2:] * U1[2];
+	U2[2:] -= U1[2:] * L1[2];
+	L3[3] -= L1[3] * U1[3];
+	
+	# 2nd diagonal + solve
+	tmp = 1 / sqrt(L2[2]);
+	U2[2] = tmp;
+	U2[3] *= tmp;
+	L2[2] = tmp;
+	L2[3] *= tmp;
+	
+	# update trailing 1x1 block;	
+	L3[3] -= L2[3] * U2[3];
+	
+	# 3rd diagonal + solve
+	tmp = 1 / sqrt(L3[3]);
+	L3[3] = U3[3] = tmp;
+
+	# Register cost for 128 bit vector registers:
+	# - L0, L1, U0, U1 contain > 2 and <= 4 doubles => 2 reg each => 8 reg total.
+	# - L2, L3, U2, U3 contain >= 1 and <= 2 doubles => 1 reg each => 12 reg total.
+	# - 1 reg for tmp;
+	# 13 reg total.
+
+2) Compute bottom-left 4x4 block of L, as L21 = H21 U11^-1.
+	# We perform the operation in place => we need an additional
+	# 8 reg for L21 and H21.
+	# Since we were using 12 registers to store L11 and U11,
+	# we can postpone storing.
+	double L210[:4] = load(H + 4);
+	double L211[:4] = load(H + 12);
+	double L212[:4] = load(H + 20);
+	double L213[:4] = load(H + 28);
+	
+	# 0th solve + update right-hand side
+	L210[:] *= U0[0];
+	L211[:] -= U0[1] * L210[:];
+	L212[:] -= U0[2] * L210[:];
+	L213[:] -= U0[3] * L210[:];
+	
+	# 1st solve + update right-hand side
+	L211[:] *= U1[1];
+	L212[:] -= U1[2] * L211[:];
+	L213[:] -= U1[3] * L211[:];
+	
+	# 2nd solve + update right-hand side
+	L212[:] *= U2[2];
+	L213[:] -= U2[3] * L212[:];
+	
+	# 3rd solve
+	L213[:] *= U3[3];
+	
+	
+	# At this point we won't need U11 anymore, we can store => 6 regs are freed.
+	store(U, U0);
+	store(U + 8, U1);
+	store(U + 16, U2);
+	store(U + 24, U3);
+
+3) Compute U12 as U12 = L11^{-1} H12. We actually transpose: U12' = H12' L11^{-T}
+	# We perform again the operation inplace => 8 more regs against
+	# the 6 that we just freed up. Total balance is 22 regs (8 + 8 + 6).
+	
+	# Note that from Ht we have access to the transpose of the H12
+	# block.
+	double U120[:4] = load(Ht + 4);
+	double U121[:4] = load(Ht + 12);
+	double U122[:4] = load(Ht + 20);
+	double U123[:4] = load(Ht + 28);
+	
+	# 0th solve + update right-hand side
+	U120[:] *= L0[0];
+	U121[:] -= L0[1] * U120[:];
+	U122[:] -= L0[2] * U120[:];
+	U123[:] -= L0[3] * U120[:];
+	
+	# 1st solve + update right-hand side	
+	U121[:] *= L1[1];
+	U122[:] -= L1[2] * U121[:];
+	U123[:] -= L1[3] * U121[:];
+	
+	# 2nd solve + update right-hand side
+	U122[:] *= L2[2];
+	U123[:] -= L2[3] * U122[:];
+
+	# 3rd solve
+	U123[:] *= L3[3];
+
+	
+	# Now we don't need L11 anymore so we store. 6 reg free up.
+	store(L, L0);
+	store(L + 8, L1);
+	store(L + 16, L2);
+	store(L + 24, L3);
+
+4) Update bottom-right block through a gemm-like operation. H22 -= L21 (U12')'.
+	# Here we are using 24 reg in total: 8 for H22, L21, U12.
+	L0 = load(H + 36);
+	L1 = load(H + 44);
+	L2 = load(H + 52);
+	L3 = load(H + 60);
+	
+	L0 -= L210[:] * U120[0];
+	L1 -= L210[:] * U120[1];
+	L2 -= L210[:] * U120[2];
+	L3 -= L210[:] * U120[3];
+	L0 -= L211[:] * U121[0];
+	L1 -= L211[:] * U121[1];
+	L2 -= L211[:] * U121[2];
+	L3 -= L211[:] * U121[3];
+	L0 -= L212[:] * U122[0];
+	L1 -= L212[:] * U122[1];
+	L2 -= L212[:] * U122[2];
+	L3 -= L212[:] * U122[3];
+	L0 -= L213[:] * U123[0];
+	L1 -= L213[:] * U123[1];
+	L2 -= L213[:] * U123[2];
+	L3 -= L213[:] * U123[3];
+	
+	# We won't need L21 and U21 anymore. We can store.
+	store(L + 4, L210);
+	store(L + 12, L211);
+	store(L + 20, L212);
+	store(L + 28, L213);
+	store(U + 4, U120);
+	store(U + 12, U121);
+	store(U + 20, U122);
+	store(U + 28, U123);
+
+5) Compute the LU of H22 - L21 U21.
+	# We have to do a in-register transpose of the current H22 - L21 U21
+	# to obtain U0, U1, U2, U3 from L0, L1, L2, L3. 
+	# At the end of this process our register consumption goes again up
+	# to 13, which will be require to perform the LU.
+	
+	# 0th diagonal + solve
+	tmp = 1 / sqrt(L0[0]);
+	L0[:] *= tmp;
+	U0[:] *= tmp;
+	L0[0] = U0[0] = tmp;
+	
+	# update trailing 3x3 submatrix	
+	L1[1:] -= L0[1:] * U0[1];
+	U1[1:] -= U0[1:] * L0[1];
+	L2[2:] -= L0[2:] * U0[2];
+	U2[2:] -= U0[2:] * L0[2];
+	L3[3] -= L0[3] * U0[3];
+	
+	# 1st diagonal + solve
+	tmp = 1 / sqrt(L1[1]);
+	L1[1:] *= tmp;
+	U1[1:] *= tmp;
+	L1[1] = tmp;
+	U1[1] = tmp;
+	
+	# update trailing 2x2 submatrix
+	L2[2:] -= L1[2:] * U1[2];
+	U2[2:] -= U1[2:] * L1[2];
+	L3[3] -= L1[3] * U1[3];
+	
+	# 2nd diagonal + solve
+	tmp = 1 / sqrt(L2[2]);
+	L2[3] *= tmp;
+	U2[3] *= tmp;
+	L2[2] = tmp;
+	U2[2] = tmp;
+	
+	# update trailing 1x1 submatrix
+	L3[3] -= L2[3] * U2[3];
+
+	# 3rd diagonal
+	L3[3] = U3[3] = 1 / sqrt(L3[3]);
+	
+	# Store
+	store(L + 36, L0);
+	store(U + 36, U0);
+	store(L + 44, L1);
+	store(U + 44, U1);
+	store(L + 52, L2);
+	store(U + 52, U2);
+	store(L + 60, L3);
+	store(U + 60, U3);
+
+6) Done.
