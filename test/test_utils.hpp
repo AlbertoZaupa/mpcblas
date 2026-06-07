@@ -3,6 +3,7 @@
 
 #include <defs.h>
 #include <cmath>
+#include <type_traits>
 #include <misc.h>
 
 #define TOL 1e-3
@@ -182,6 +183,39 @@ void cholesky_ref(real_t* L, real_t* P, u64 n, u64 th) {
     }
 }
 
+template <typename real_t>
+void lu_spd_ref(real_t* L, real_t* U, real_t* H, u64 n, u64 th) {
+    static_assert(std::is_same<real_t, f32>::value || std::is_same<real_t, f64>::value,
+                  "template type parameter must be either f32 or f64");
+
+    for (u64 k = 0; k < n; ++k) {
+        real_t pivot = H[to_tiled_idx(th, n, k, k)];
+        for (u64 p = 0; p < k; ++p) {
+            pivot -= L[to_tiled_idx(th, n, k, p)] * U[to_tiled_idx(th, n, k, p)];
+        }
+
+        real_t inv_diag = static_cast<real_t>(1.0) / static_cast<real_t>(std::sqrt(pivot));
+        L[to_tiled_idx(th, n, k, k)] = inv_diag;
+        U[to_tiled_idx(th, n, k, k)] = inv_diag;
+
+        for (u64 i = k + 1; i < n; ++i) {
+            real_t val = H[to_tiled_idx(th, n, i, k)];
+            for (u64 p = 0; p < k; ++p) {
+                val -= L[to_tiled_idx(th, n, i, p)] * U[to_tiled_idx(th, n, k, p)];
+            }
+            L[to_tiled_idx(th, n, i, k)] = val * inv_diag;
+        }
+
+        for (u64 j = k + 1; j < n; ++j) {
+            real_t val = H[to_tiled_idx(th, n, k, j)];
+            for (u64 p = 0; p < k; ++p) {
+                val -= L[to_tiled_idx(th, n, k, p)] * U[to_tiled_idx(th, n, j, p)];
+            }
+            U[to_tiled_idx(th, n, j, k)] = val * inv_diag;
+        }
+    }
+}
+
 template<typename real_t>
 void trsm_rlt_ref(real_t* B, real_t* X, real_t* L, u64 n, u64 m, u64 th) {
     // Solves X L^T = B via forward substitution (column j from 0 to m-1).
@@ -304,6 +338,25 @@ void build_spd_mat(real_t* dst, u32 n, u32 TH) {
     fma_mm_nt_ref<real_t>(dst, dst, H, H, n, n, n, TH);
     
     delete[] H;
+}
+
+// Builds H such that H + H' is positive definite.
+// Computes H = H1 + H2, with H1 = H1' positive definite,
+// and H2 = A - A', where A is randomly generated.
+template<typename real_t>
+void build_symm_pd(real_t* dst, u32 n, u32 TH) {
+    u32 numel = get_mat_numel(n, n, TH);
+    build_spd_mat(dst, n, TH);
+
+    real_t* A = new real_t[numel];
+    real_t* At = new real_t[numel];
+
+    for (u32 i=0; i<numel; ++i) A[i] = myrandom(numel, 1e2);
+    transpose_ref<real_t>(At, A, n, n, TH);
+    for (u32 i=0; i<numel; ++i) dst[i] = dst[i] + A[i] - At[i];
+
+    delete[] A;
+    delete[] At;
 }
 
 #endif

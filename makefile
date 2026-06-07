@@ -40,6 +40,8 @@ LINALG_OBJS := \
 	$(BUILD_DIR)/utils.o \
 	$(BUILD_DIR)/cholesky.o \
 	$(BUILD_DIR)/asm_cholesky.o \
+	$(BUILD_DIR)/lu.o \
+	$(BUILD_DIR)/asm_lu.o \
 	$(BUILD_DIR)/asm_trsm.o \
 	$(BUILD_DIR)/trsm.o \
 	$(BUILD_DIR)/intrins_cholesky.o \
@@ -90,6 +92,10 @@ trmm: test/trmm.cpp $(BUILD_DIR)/asm_trmm.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DI
 
 # Rule 5: cholesky
 cholesky: test/cholesky.cpp $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/intrins_cholesky.o $(BUILD_DIR)/misc.o $(BUILD_DIR)/asm_misc.o
+	@mkdir -p $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) -I test $^ -o $(BUILD_DIR)/$@.out
+
+lu: test/lu.cpp $(BUILD_DIR)/cholesky.o $(BUILD_DIR)/lu.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/asm_trsm.o $(BUILD_DIR)/asm_cholesky.o $(BUILD_DIR)/asm_lu.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/intrins_cholesky.o $(BUILD_DIR)/misc.o $(BUILD_DIR)/asm_misc.o
 	@mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) -I test $^ -o $(BUILD_DIR)/$@.out
 
