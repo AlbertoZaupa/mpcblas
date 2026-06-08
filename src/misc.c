@@ -24,14 +24,14 @@ u64 to_tiled_idx(u64 th, u64 ncols, u64 row, u64 col) {
     return (tile_idx * th * ncols) + (col * th) + row_rem;
 }
 
-void row_major_to_tiled(f32* src, f32* dst, u64 n, u64 m, u64 th) {
-    for (u64 i=0; i<n; ++i) 
-        for (u64 j=0; j<m; ++j)
-            dst[to_tiled_idx(th, m, i, j)] = src[i*m + j]; 
+#define row_major_to_tiled(src, dst, n, m, th) { \
+    for (u64 i=0; i<n; ++i) \
+        for (u64 j=0; j<m; ++j) \
+            dst[to_tiled_idx(th, m, i, j)] = src[i*m + j]; \
 }
 
-void tiled_to_row_major(f32* src, f32* dst, u64 n, u64 m, u64 th) {
-    for (u64 i=0; i<n; ++i)
-        for (u64 j=0; j<m; ++j)
-            dst[i*m + j] = src[to_tiled_idx(th, m, i, j)];
+#define tiled_to_row_major(src, dst, n, m, th) { \
+    for (u64 i=0; i<n; ++i) \
+        for (u64 j=0; j<m; ++j) \
+            dst[i*m + j] = src[to_tiled_idx(th, m, i, j)]; \
 }
