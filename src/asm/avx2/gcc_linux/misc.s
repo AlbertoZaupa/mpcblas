@@ -1541,6 +1541,213 @@ d_memcpy:
     .size d_memcpy, .-d_memcpy
 
 # ============================================================================
+# s_right_diag_multiply_th16
+# void s_right_diag_multiply_th16(f32* dst, f32* A, f32* d, u64 n, u64 m)
+#
+# Computes dst = A * diag(d) for an n x m fp32 matrix in TH=16 tiled format.
+# Handles arbitrary n and m by operating over padded final row tiles.
+# ============================================================================
+    .global s_right_diag_multiply_th16
+    .type s_right_diag_multiply_th16, @function
+    .p2align 5
+
+s_right_diag_multiply_th16:
+    # rdi = dst, rsi = A, rdx = d, rcx = n, r8 = m
+    pushq %rbx
+
+    testq %rcx, %rcx
+    je .Ls_rdiag16_done
+    testq %r8, %r8
+    je .Ls_rdiag16_done
+
+    movq %rdx, %rbx                # d base
+    movq %rdi, %r9                 # dst tile pointer
+    movq %rsi, %r10                # A tile pointer
+    leaq 15(%rcx), %r11
+    shrq $4, %r11                  # number of row tiles
+    movq %r8, %rax
+    shlq $6, %rax                  # tile stride = m * 16 * sizeof(f32)
+
+.Ls_rdiag16_tile_loop:
+    movq %r9, %rdi                 # dst column pointer
+    movq %r10, %rsi                # A column pointer
+    movq %rbx, %rcx                # d pointer
+    movq %r8, %rdx                 # columns remaining
+
+    .p2align 4
+.Ls_rdiag16_col_loop:
+    vbroadcastss (%rcx), %ymm4
+    vmulps    0(%rsi), %ymm4, %ymm0
+    vmulps   32(%rsi), %ymm4, %ymm1
+    vmovups %ymm0,    0(%rdi)
+    vmovups %ymm1,   32(%rdi)
+
+    addq $4, %rcx
+    addq $64, %rsi
+    addq $64, %rdi
+    decq %rdx
+    jne .Ls_rdiag16_col_loop
+
+    addq %rax, %r10
+    addq %rax, %r9
+    decq %r11
+    jne .Ls_rdiag16_tile_loop
+
+.Ls_rdiag16_done:
+    vzeroupper
+    popq %rbx
+    ret
+
+    .size s_right_diag_multiply_th16, .-s_right_diag_multiply_th16
+
+
+# ============================================================================
+# s_right_diag_multiply_th8
+# void s_right_diag_multiply_th8(f32* dst, f32* A, f32* d, u64 n, u64 m)
+#
+# Computes dst = A * diag(d) for an n x m fp32 matrix in TH=8 tiled format.
+# ============================================================================
+    .global s_right_diag_multiply_th8
+    .type s_right_diag_multiply_th8, @function
+    .p2align 5
+
+s_right_diag_multiply_th8:
+    # rdi = dst, rsi = A, rdx = d, rcx = n, r8 = m
+    pushq %rbx
+
+    testq %rcx, %rcx
+    je .Ls_rdiag8_done
+    testq %r8, %r8
+    je .Ls_rdiag8_done
+
+    movq %rdx, %rbx
+    movq %rdi, %r9
+    movq %rsi, %r10
+    leaq 7(%rcx), %r11
+    shrq $3, %r11                  # number of row tiles
+    movq %r8, %rax
+    shlq $5, %rax                  # tile stride = m * 8 * sizeof(f32)
+
+.Ls_rdiag8_tile_loop:
+    movq %r9, %rdi
+    movq %r10, %rsi
+    movq %rbx, %rcx
+    movq %r8, %rdx
+
+    .p2align 4
+.Ls_rdiag8_col4_loop:
+    cmpq $4, %rdx
+    jb .Ls_rdiag8_col_tail
+
+    vbroadcastss    0(%rcx), %ymm4
+    vbroadcastss    4(%rcx), %ymm5
+    vbroadcastss    8(%rcx), %ymm6
+    vbroadcastss   12(%rcx), %ymm7
+    vmulps    0(%rsi), %ymm4, %ymm0
+    vmulps   32(%rsi), %ymm5, %ymm1
+    vmulps   64(%rsi), %ymm6, %ymm2
+    vmulps   96(%rsi), %ymm7, %ymm3
+    vmovups %ymm0,    0(%rdi)
+    vmovups %ymm1,   32(%rdi)
+    vmovups %ymm2,   64(%rdi)
+    vmovups %ymm3,   96(%rdi)
+
+    addq $16, %rcx
+    addq $128, %rsi
+    addq $128, %rdi
+    subq $4, %rdx
+    jne .Ls_rdiag8_col4_loop
+
+.Ls_rdiag8_col_tail:
+    testq %rdx, %rdx
+    je .Ls_rdiag8_full_tile_done
+
+.Ls_rdiag8_col_tail_loop:
+    vbroadcastss (%rcx), %ymm4
+    vmulps    0(%rsi), %ymm4, %ymm0
+    vmovups %ymm0,    0(%rdi)
+
+    addq $4, %rcx
+    addq $32, %rsi
+    addq $32, %rdi
+    decq %rdx
+    jne .Ls_rdiag8_col_tail_loop
+
+.Ls_rdiag8_full_tile_done:
+    addq %rax, %r10
+    addq %rax, %r9
+    decq %r11
+    jne .Ls_rdiag8_tile_loop
+
+.Ls_rdiag8_done:
+    vzeroupper
+    popq %rbx
+    ret
+
+    .size s_right_diag_multiply_th8, .-s_right_diag_multiply_th8
+
+
+# ============================================================================
+# d_right_diag_multiply_th8
+# void d_right_diag_multiply_th8(f64* dst, f64* A, f64* d, u64 n, u64 m)
+#
+# Computes dst = A * diag(d) for an n x m fp64 matrix in TH=8 tiled format.
+# ============================================================================
+    .global d_right_diag_multiply_th8
+    .type d_right_diag_multiply_th8, @function
+    .p2align 5
+
+d_right_diag_multiply_th8:
+    # rdi = dst, rsi = A, rdx = d, rcx = n, r8 = m
+    pushq %rbx
+
+    testq %rcx, %rcx
+    je .Ld_rdiag8_done
+    testq %r8, %r8
+    je .Ld_rdiag8_done
+
+    movq %rdx, %rbx
+    movq %rdi, %r9
+    movq %rsi, %r10
+    leaq 7(%rcx), %r11
+    shrq $3, %r11                  # number of row tiles
+    movq %r8, %rax
+    shlq $6, %rax                  # tile stride = m * 8 * sizeof(f64)
+
+.Ld_rdiag8_tile_loop:
+    movq %r9, %rdi
+    movq %r10, %rsi
+    movq %rbx, %rcx
+    movq %r8, %rdx
+
+    .p2align 4
+.Ld_rdiag8_col_loop:
+    vbroadcastsd (%rcx), %ymm4
+    vmulpd    0(%rsi), %ymm4, %ymm0
+    vmulpd   32(%rsi), %ymm4, %ymm1
+    vmovupd %ymm0,    0(%rdi)
+    vmovupd %ymm1,   32(%rdi)
+
+    addq $8, %rcx
+    addq $64, %rsi
+    addq $64, %rdi
+    decq %rdx
+    jne .Ld_rdiag8_col_loop
+
+    addq %rax, %r10
+    addq %rax, %r9
+    decq %r11
+    jne .Ld_rdiag8_tile_loop
+
+.Ld_rdiag8_done:
+    vzeroupper
+    popq %rbx
+    ret
+
+    .size d_right_diag_multiply_th8, .-d_right_diag_multiply_th8
+
+
+# ============================================================================
 # d_zero(f64* dst, u64 n)
 #
 # Zeroes out n fp64 elements at dst.

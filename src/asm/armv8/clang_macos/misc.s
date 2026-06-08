@@ -7,6 +7,8 @@
     .globl _s_transpose_th16
     .globl _s_memreadwrite_th16
     .globl _s_memcpy
+    .globl _s_right_diag_multiply_th8
+    .globl _s_right_diag_multiply_th16
     .globl _s_scalar_multiply
     .globl _s_patch_chol_diag_th8
     .globl _s_patch_chol_diag_th16
@@ -18,6 +20,7 @@
     .globl _d_transpose_dst_strided_th8
     .globl _d_patch_chol_diag_th8
     .globl _d_memcpy
+    .globl _d_right_diag_multiply_th8
     .globl _d_scalar_multiply
     .p2align 2
 
@@ -1197,6 +1200,192 @@ L_d_memcpy_tail_loop:
 
 L_d_memcpy_done:
     ret
+
+// ============================================================================
+// _s_right_diag_multiply_th16
+// Computes dst = A * diag(d) for an n x m fp32 matrix in TH=16 tiled format.
+// x0 = dst, x1 = A, x2 = d, x3 = n, x4 = m
+// Handles arbitrary n and m by operating over padded final row tiles.
+// ============================================================================
+    .p2align 2
+_s_right_diag_multiply_th16:
+    cbz x3, L_s_rdiag16_done
+    cbz x4, L_s_rdiag16_done
+
+    mov x5, x0                    // dst tile pointer
+    mov x6, x1                    // A tile pointer
+    add x7, x3, #15
+    lsr x7, x7, #4                // number of row tiles
+    lsl x8, x4, #6                // tile stride in bytes = m * 16 * sizeof(f32)
+
+L_s_rdiag16_tile_loop:
+    mov x9, x5                    // dst column pointer
+    mov x10, x6                   // A column pointer
+    mov x11, x2                   // d pointer
+    mov x12, x4                   // columns remaining
+
+    .p2align 4
+L_s_rdiag16_col_loop:
+    ldr s31, [x11], #4
+    dup v31.4s, v31.s[0]
+
+    ldp q0, q1, [x10]
+    ldp q2, q3, [x10, #32]
+    fmul v0.4s, v0.4s, v31.4s
+    fmul v1.4s, v1.4s, v31.4s
+    fmul v2.4s, v2.4s, v31.4s
+    fmul v3.4s, v3.4s, v31.4s
+    stp q0, q1, [x9]
+    stp q2, q3, [x9, #32]
+
+    add x10, x10, #64
+    add x9, x9, #64
+    subs x12, x12, #1
+    b.ne L_s_rdiag16_col_loop
+
+    add x6, x6, x8
+    add x5, x5, x8
+    subs x7, x7, #1
+    b.ne L_s_rdiag16_tile_loop
+
+L_s_rdiag16_done:
+    ret
+
+
+// ============================================================================
+// _s_right_diag_multiply_th8
+// Computes dst = A * diag(d) for an n x m fp32 matrix in TH=8 tiled format.
+// x0 = dst, x1 = A, x2 = d, x3 = n, x4 = m
+// ============================================================================
+    .p2align 2
+_s_right_diag_multiply_th8:
+    cbz x3, L_s_rdiag8_done
+    cbz x4, L_s_rdiag8_done
+
+    mov x5, x0
+    mov x6, x1
+    add x7, x3, #7
+    lsr x7, x7, #3                // number of row tiles
+    lsl x8, x4, #5                // m * 8 * sizeof(f32)
+
+L_s_rdiag8_tile_loop:
+    mov x9, x5
+    mov x10, x6
+    mov x11, x2
+    mov x12, x4
+
+    .p2align 4
+L_s_rdiag8_col4_loop:
+    cmp x12, #4
+    b.lo L_s_rdiag8_col_tail
+
+    ldr s31, [x11], #4
+    ldr s30, [x11], #4
+    ldr s29, [x11], #4
+    ldr s28, [x11], #4
+    dup v31.4s, v31.s[0]
+    dup v30.4s, v30.s[0]
+    dup v29.4s, v29.s[0]
+    dup v28.4s, v28.s[0]
+
+    ldp q0, q1, [x10]
+    ldp q2, q3, [x10, #32]
+    ldp q4, q5, [x10, #64]
+    ldp q6, q7, [x10, #96]
+    fmul v0.4s, v0.4s, v31.4s
+    fmul v1.4s, v1.4s, v31.4s
+    fmul v2.4s, v2.4s, v30.4s
+    fmul v3.4s, v3.4s, v30.4s
+    fmul v4.4s, v4.4s, v29.4s
+    fmul v5.4s, v5.4s, v29.4s
+    fmul v6.4s, v6.4s, v28.4s
+    fmul v7.4s, v7.4s, v28.4s
+    stp q0, q1, [x9]
+    stp q2, q3, [x9, #32]
+    stp q4, q5, [x9, #64]
+    stp q6, q7, [x9, #96]
+
+    add x10, x10, #128
+    add x9, x9, #128
+    subs x12, x12, #4
+    b.ne L_s_rdiag8_col4_loop
+
+L_s_rdiag8_col_tail:
+    cbz x12, L_s_rdiag8_full_tile_done
+
+L_s_rdiag8_col_tail_loop:
+    ldr s31, [x11], #4
+    dup v31.4s, v31.s[0]
+
+    ldp q0, q1, [x10]
+    fmul v0.4s, v0.4s, v31.4s
+    fmul v1.4s, v1.4s, v31.4s
+    stp q0, q1, [x9]
+
+    add x10, x10, #32
+    add x9, x9, #32
+    subs x12, x12, #1
+    b.ne L_s_rdiag8_col_tail_loop
+
+L_s_rdiag8_full_tile_done:
+    add x6, x6, x8
+    add x5, x5, x8
+    subs x7, x7, #1
+    b.ne L_s_rdiag8_tile_loop
+
+L_s_rdiag8_done:
+    ret
+
+
+// ============================================================================
+// _d_right_diag_multiply_th8
+// Computes dst = A * diag(d) for an n x m fp64 matrix in TH=8 tiled format.
+// x0 = dst, x1 = A, x2 = d, x3 = n, x4 = m
+// ============================================================================
+    .p2align 2
+_d_right_diag_multiply_th8:
+    cbz x3, L_d_rdiag8_done
+    cbz x4, L_d_rdiag8_done
+
+    mov x5, x0
+    mov x6, x1
+    add x7, x3, #7
+    lsr x7, x7, #3                // number of row tiles
+    lsl x8, x4, #6                // m * 8 * sizeof(f64)
+
+L_d_rdiag8_tile_loop:
+    mov x9, x5
+    mov x10, x6
+    mov x11, x2
+    mov x12, x4
+
+    .p2align 4
+L_d_rdiag8_col_loop:
+    ldr d31, [x11], #8
+    dup v31.2d, v31.d[0]
+
+    ldp q0, q1, [x10]
+    ldp q2, q3, [x10, #32]
+    fmul v0.2d, v0.2d, v31.2d
+    fmul v1.2d, v1.2d, v31.2d
+    fmul v2.2d, v2.2d, v31.2d
+    fmul v3.2d, v3.2d, v31.2d
+    stp q0, q1, [x9]
+    stp q2, q3, [x9, #32]
+
+    add x10, x10, #64
+    add x9, x9, #64
+    subs x12, x12, #1
+    b.ne L_d_rdiag8_col_loop
+
+    add x6, x6, x8
+    add x5, x5, x8
+    subs x7, x7, #1
+    b.ne L_d_rdiag8_tile_loop
+
+L_d_rdiag8_done:
+    ret
+
 
 // ============================================================================
 // _d_zero

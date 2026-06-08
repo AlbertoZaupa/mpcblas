@@ -325,6 +325,19 @@ void trmm_rl_ref(real_t* dst, real_t* A, real_t* L, u64 n, u64 k, u64 TH) {
                                                 L[to_tiled_idx(TH, k, l, j)];
 }
 
+template<typename real_t>
+void right_diag_ref(real_t* dst, real_t* A, real_t* d, u64 n, u64 m, u64 TH) {
+    u64 numel = get_mat_numel(n, m, TH);
+    for (u64 i=0; i<numel; ++i) dst[i] = 0.0;
+
+    for (u64 i=0; i<n; ++i) {
+        for (u64 j=0; j<m; ++j) {
+            u64 idx = to_tiled_idx(TH, m, i, j);
+            dst[idx] = A[idx] * d[j];
+        }
+    }
+}
+
 // Builds a symmetric positive definite matrix
 // as P = I + H @ H', where H is a random matrix
 template<typename real_t>

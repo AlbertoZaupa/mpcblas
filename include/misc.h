@@ -31,6 +31,9 @@ void s_memcpy(f32* dst, f32* src, u64 n);
 void d_memcpy(f64* dst, f64* src, u64 n);
 void s_scalar_multiply(f32* dst, f32 a, u64 n);
 void d_scalar_multiply(f64* dst, f64 a, u64 n);
+void s_right_diag_multiply_th8(f32* dst, f32* A, f32* d, u64 n, u64 m);
+void s_right_diag_multiply_th16(f32* dst, f32* A, f32* d, u64 n, u64 m);
+void d_right_diag_multiply_th8(f64* dst, f64* A, f64* d, u64 n, u64 m);
 
 #if defined(__x86_64__) || defined(__i386__)
 #include <immintrin.h>

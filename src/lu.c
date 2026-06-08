@@ -17,6 +17,51 @@ static inline u64 d_lu_idx_th8(u64 ncols, u64 row, u64 col) {
 
 static void d_lu_solve_edge_panel_th8(f64* L, f64* U, f64* H, u64 n,
                                       u64 panel0, u64 edge0, u64 edge_rows) {
+#ifdef __ARM_NEON
+	u64 TS = n << 3;
+	u64 panel_base = (panel0 >> 3) * TS + panel0 * 8;
+	u64 edge_base = (edge0 >> 3) * TS;
+	f64* L_diag = L + panel_base;
+	f64* U_diag = U + panel_base;
+
+	for (u64 c = 0; c < 8; ++c) {
+		f64* l_col = L + edge_base + (panel0 + c) * 8;
+		f64* u_col = U + edge_base + (panel0 + c) * 8;
+		u64 rr = 0;
+
+		for (; rr + 1 < edge_rows; rr += 2) {
+			float64x2_t sum_l = vld1q_f64(H + edge_base + (panel0 + c) * 8 + rr);
+			float64x2_t sum_u = vld1q_f64(u_col + rr);
+
+			for (u64 p = 0; p < c; ++p) {
+				sum_l = vfmsq_n_f64(sum_l,
+				                    vld1q_f64(L + edge_base + (panel0 + p) * 8 + rr),
+				                    U_diag[p * 8 + c]);
+				sum_u = vfmsq_n_f64(sum_u,
+				                    vld1q_f64(U + edge_base + (panel0 + p) * 8 + rr),
+				                    L_diag[p * 8 + c]);
+			}
+
+			sum_l = vmulq_n_f64(sum_l, U_diag[c * 8 + c]);
+			sum_u = vmulq_n_f64(sum_u, L_diag[c * 8 + c]);
+			vst1q_f64(l_col + rr, sum_l);
+			vst1q_f64(u_col + rr, sum_u);
+		}
+
+		for (; rr < edge_rows; ++rr) {
+			f64 sum_l = H[edge_base + (panel0 + c) * 8 + rr];
+			f64 sum_u = u_col[rr];
+
+			for (u64 p = 0; p < c; ++p) {
+				sum_l -= L[edge_base + (panel0 + p) * 8 + rr] * U_diag[p * 8 + c];
+				sum_u -= U[edge_base + (panel0 + p) * 8 + rr] * L_diag[p * 8 + c];
+			}
+
+			l_col[rr] = sum_l * U_diag[c * 8 + c];
+			u_col[rr] = sum_u * L_diag[c * 8 + c];
+		}
+	}
+#else
 	for (u64 r = edge0; r < edge0 + edge_rows; ++r) {
 		for (u64 c = 0; c < 8; ++c) {
 			u64 col = panel0 + c;
@@ -33,6 +78,7 @@ static void d_lu_solve_edge_panel_th8(f64* L, f64* U, f64* H, u64 n,
 			U[d_lu_idx_th8(n, r, col)] = sum_u * L[d_lu_idx_th8(n, col, col)];
 		}
 	}
+#endif
 }
 
 static inline void d_lu_update_col_rows_th8(f64* h, f64* l, u64 rows,
@@ -40,25 +86,17 @@ static inline void d_lu_update_col_rows_th8(f64* h, f64* l, u64 rows,
                                             f64 u4, f64 u5, f64 u6, f64 u7) {
 #ifdef __ARM_NEON
 	u64 rr = 0;
-	float64x2_t vu0 = vdupq_n_f64(u0);
-	float64x2_t vu1 = vdupq_n_f64(u1);
-	float64x2_t vu2 = vdupq_n_f64(u2);
-	float64x2_t vu3 = vdupq_n_f64(u3);
-	float64x2_t vu4 = vdupq_n_f64(u4);
-	float64x2_t vu5 = vdupq_n_f64(u5);
-	float64x2_t vu6 = vdupq_n_f64(u6);
-	float64x2_t vu7 = vdupq_n_f64(u7);
 
 	for (; rr + 1 < rows; rr += 2) {
 		float64x2_t acc = vld1q_f64(h + rr);
-		acc = vfmsq_f64(acc, vld1q_f64(l + 0 * 8 + rr), vu0);
-		acc = vfmsq_f64(acc, vld1q_f64(l + 1 * 8 + rr), vu1);
-		acc = vfmsq_f64(acc, vld1q_f64(l + 2 * 8 + rr), vu2);
-		acc = vfmsq_f64(acc, vld1q_f64(l + 3 * 8 + rr), vu3);
-		acc = vfmsq_f64(acc, vld1q_f64(l + 4 * 8 + rr), vu4);
-		acc = vfmsq_f64(acc, vld1q_f64(l + 5 * 8 + rr), vu5);
-		acc = vfmsq_f64(acc, vld1q_f64(l + 6 * 8 + rr), vu6);
-		acc = vfmsq_f64(acc, vld1q_f64(l + 7 * 8 + rr), vu7);
+		acc = vfmsq_n_f64(acc, vld1q_f64(l + 0 * 8 + rr), u0);
+		acc = vfmsq_n_f64(acc, vld1q_f64(l + 1 * 8 + rr), u1);
+		acc = vfmsq_n_f64(acc, vld1q_f64(l + 2 * 8 + rr), u2);
+		acc = vfmsq_n_f64(acc, vld1q_f64(l + 3 * 8 + rr), u3);
+		acc = vfmsq_n_f64(acc, vld1q_f64(l + 4 * 8 + rr), u4);
+		acc = vfmsq_n_f64(acc, vld1q_f64(l + 5 * 8 + rr), u5);
+		acc = vfmsq_n_f64(acc, vld1q_f64(l + 6 * 8 + rr), u6);
+		acc = vfmsq_n_f64(acc, vld1q_f64(l + 7 * 8 + rr), u7);
 		vst1q_f64(h + rr, acc);
 	}
 
@@ -91,6 +129,162 @@ static inline void d_lu_update_col_rows_th8(f64* h, f64* l, u64 rows,
 #endif
 }
 
+static inline void d_lu_update_2cols_rows_th8(f64* h0, f64* h1, f64* l, u64 rows,
+                                              f64 u00, f64 u01, f64 u02, f64 u03,
+                                              f64 u04, f64 u05, f64 u06, f64 u07,
+                                              f64 u10, f64 u11, f64 u12, f64 u13,
+                                              f64 u14, f64 u15, f64 u16, f64 u17) {
+#ifdef __ARM_NEON
+	u64 rr = 0;
+
+	for (; rr + 1 < rows; rr += 2) {
+		float64x2_t acc0 = vld1q_f64(h0 + rr);
+		float64x2_t acc1 = vld1q_f64(h1 + rr);
+		float64x2_t lv = vld1q_f64(l + 0 * 8 + rr);
+		acc0 = vfmsq_n_f64(acc0, lv, u00);
+		acc1 = vfmsq_n_f64(acc1, lv, u10);
+		lv = vld1q_f64(l + 1 * 8 + rr);
+		acc0 = vfmsq_n_f64(acc0, lv, u01);
+		acc1 = vfmsq_n_f64(acc1, lv, u11);
+		lv = vld1q_f64(l + 2 * 8 + rr);
+		acc0 = vfmsq_n_f64(acc0, lv, u02);
+		acc1 = vfmsq_n_f64(acc1, lv, u12);
+		lv = vld1q_f64(l + 3 * 8 + rr);
+		acc0 = vfmsq_n_f64(acc0, lv, u03);
+		acc1 = vfmsq_n_f64(acc1, lv, u13);
+		lv = vld1q_f64(l + 4 * 8 + rr);
+		acc0 = vfmsq_n_f64(acc0, lv, u04);
+		acc1 = vfmsq_n_f64(acc1, lv, u14);
+		lv = vld1q_f64(l + 5 * 8 + rr);
+		acc0 = vfmsq_n_f64(acc0, lv, u05);
+		acc1 = vfmsq_n_f64(acc1, lv, u15);
+		lv = vld1q_f64(l + 6 * 8 + rr);
+		acc0 = vfmsq_n_f64(acc0, lv, u06);
+		acc1 = vfmsq_n_f64(acc1, lv, u16);
+		lv = vld1q_f64(l + 7 * 8 + rr);
+		acc0 = vfmsq_n_f64(acc0, lv, u07);
+		acc1 = vfmsq_n_f64(acc1, lv, u17);
+		vst1q_f64(h0 + rr, acc0);
+		vst1q_f64(h1 + rr, acc1);
+	}
+
+	if (rr == rows) return;
+	f64* l_tail = l + rr;
+	f64 acc0 = h0[rr];
+	f64 acc1 = h1[rr];
+	acc0 -= l_tail[0 * 8] * u00;
+	acc1 -= l_tail[0 * 8] * u10;
+	acc0 -= l_tail[1 * 8] * u01;
+	acc1 -= l_tail[1 * 8] * u11;
+	acc0 -= l_tail[2 * 8] * u02;
+	acc1 -= l_tail[2 * 8] * u12;
+	acc0 -= l_tail[3 * 8] * u03;
+	acc1 -= l_tail[3 * 8] * u13;
+	acc0 -= l_tail[4 * 8] * u04;
+	acc1 -= l_tail[4 * 8] * u14;
+	acc0 -= l_tail[5 * 8] * u05;
+	acc1 -= l_tail[5 * 8] * u15;
+	acc0 -= l_tail[6 * 8] * u06;
+	acc1 -= l_tail[6 * 8] * u16;
+	acc0 -= l_tail[7 * 8] * u07;
+	acc1 -= l_tail[7 * 8] * u17;
+	h0[rr] = acc0;
+	h1[rr] = acc1;
+#else
+	d_lu_update_col_rows_th8(h0, l, rows, u00, u01, u02, u03, u04, u05, u06, u07);
+	d_lu_update_col_rows_th8(h1, l, rows, u10, u11, u12, u13, u14, u15, u16, u17);
+#endif
+}
+
+static inline void d_lu_update_4cols_rows_th8(f64* h0, f64* h1, f64* h2, f64* h3,
+                                              f64* l, u64 rows,
+                                              f64 u00, f64 u01, f64 u02, f64 u03,
+                                              f64 u04, f64 u05, f64 u06, f64 u07,
+                                              f64 u10, f64 u11, f64 u12, f64 u13,
+                                              f64 u14, f64 u15, f64 u16, f64 u17,
+                                              f64 u20, f64 u21, f64 u22, f64 u23,
+                                              f64 u24, f64 u25, f64 u26, f64 u27,
+                                              f64 u30, f64 u31, f64 u32, f64 u33,
+                                              f64 u34, f64 u35, f64 u36, f64 u37) {
+#ifdef __ARM_NEON
+	u64 rr = 0;
+	for (; rr + 1 < rows; rr += 2) {
+		float64x2_t acc0 = vld1q_f64(h0 + rr);
+		float64x2_t acc1 = vld1q_f64(h1 + rr);
+		float64x2_t acc2 = vld1q_f64(h2 + rr);
+		float64x2_t acc3 = vld1q_f64(h3 + rr);
+		float64x2_t lv = vld1q_f64(l + 0 * 8 + rr);
+		acc0 = vfmsq_n_f64(acc0, lv, u00);
+		acc1 = vfmsq_n_f64(acc1, lv, u10);
+		acc2 = vfmsq_n_f64(acc2, lv, u20);
+		acc3 = vfmsq_n_f64(acc3, lv, u30);
+		lv = vld1q_f64(l + 1 * 8 + rr);
+		acc0 = vfmsq_n_f64(acc0, lv, u01);
+		acc1 = vfmsq_n_f64(acc1, lv, u11);
+		acc2 = vfmsq_n_f64(acc2, lv, u21);
+		acc3 = vfmsq_n_f64(acc3, lv, u31);
+		lv = vld1q_f64(l + 2 * 8 + rr);
+		acc0 = vfmsq_n_f64(acc0, lv, u02);
+		acc1 = vfmsq_n_f64(acc1, lv, u12);
+		acc2 = vfmsq_n_f64(acc2, lv, u22);
+		acc3 = vfmsq_n_f64(acc3, lv, u32);
+		lv = vld1q_f64(l + 3 * 8 + rr);
+		acc0 = vfmsq_n_f64(acc0, lv, u03);
+		acc1 = vfmsq_n_f64(acc1, lv, u13);
+		acc2 = vfmsq_n_f64(acc2, lv, u23);
+		acc3 = vfmsq_n_f64(acc3, lv, u33);
+		lv = vld1q_f64(l + 4 * 8 + rr);
+		acc0 = vfmsq_n_f64(acc0, lv, u04);
+		acc1 = vfmsq_n_f64(acc1, lv, u14);
+		acc2 = vfmsq_n_f64(acc2, lv, u24);
+		acc3 = vfmsq_n_f64(acc3, lv, u34);
+		lv = vld1q_f64(l + 5 * 8 + rr);
+		acc0 = vfmsq_n_f64(acc0, lv, u05);
+		acc1 = vfmsq_n_f64(acc1, lv, u15);
+		acc2 = vfmsq_n_f64(acc2, lv, u25);
+		acc3 = vfmsq_n_f64(acc3, lv, u35);
+		lv = vld1q_f64(l + 6 * 8 + rr);
+		acc0 = vfmsq_n_f64(acc0, lv, u06);
+		acc1 = vfmsq_n_f64(acc1, lv, u16);
+		acc2 = vfmsq_n_f64(acc2, lv, u26);
+		acc3 = vfmsq_n_f64(acc3, lv, u36);
+		lv = vld1q_f64(l + 7 * 8 + rr);
+		acc0 = vfmsq_n_f64(acc0, lv, u07);
+		acc1 = vfmsq_n_f64(acc1, lv, u17);
+		acc2 = vfmsq_n_f64(acc2, lv, u27);
+		acc3 = vfmsq_n_f64(acc3, lv, u37);
+		vst1q_f64(h0 + rr, acc0);
+		vst1q_f64(h1 + rr, acc1);
+		vst1q_f64(h2 + rr, acc2);
+		vst1q_f64(h3 + rr, acc3);
+	}
+
+	if (rr == rows) return;
+	f64* l_tail = l + rr;
+	f64 acc0 = h0[rr];
+	f64 acc1 = h1[rr];
+	f64 acc2 = h2[rr];
+	f64 acc3 = h3[rr];
+	acc0 -= l_tail[0 * 8] * u00; acc1 -= l_tail[0 * 8] * u10; acc2 -= l_tail[0 * 8] * u20; acc3 -= l_tail[0 * 8] * u30;
+	acc0 -= l_tail[1 * 8] * u01; acc1 -= l_tail[1 * 8] * u11; acc2 -= l_tail[1 * 8] * u21; acc3 -= l_tail[1 * 8] * u31;
+	acc0 -= l_tail[2 * 8] * u02; acc1 -= l_tail[2 * 8] * u12; acc2 -= l_tail[2 * 8] * u22; acc3 -= l_tail[2 * 8] * u32;
+	acc0 -= l_tail[3 * 8] * u03; acc1 -= l_tail[3 * 8] * u13; acc2 -= l_tail[3 * 8] * u23; acc3 -= l_tail[3 * 8] * u33;
+	acc0 -= l_tail[4 * 8] * u04; acc1 -= l_tail[4 * 8] * u14; acc2 -= l_tail[4 * 8] * u24; acc3 -= l_tail[4 * 8] * u34;
+	acc0 -= l_tail[5 * 8] * u05; acc1 -= l_tail[5 * 8] * u15; acc2 -= l_tail[5 * 8] * u25; acc3 -= l_tail[5 * 8] * u35;
+	acc0 -= l_tail[6 * 8] * u06; acc1 -= l_tail[6 * 8] * u16; acc2 -= l_tail[6 * 8] * u26; acc3 -= l_tail[6 * 8] * u36;
+	acc0 -= l_tail[7 * 8] * u07; acc1 -= l_tail[7 * 8] * u17; acc2 -= l_tail[7 * 8] * u27; acc3 -= l_tail[7 * 8] * u37;
+	h0[rr] = acc0;
+	h1[rr] = acc1;
+	h2[rr] = acc2;
+	h3[rr] = acc3;
+#else
+	d_lu_update_col_rows_th8(h0, l, rows, u00, u01, u02, u03, u04, u05, u06, u07);
+	d_lu_update_col_rows_th8(h1, l, rows, u10, u11, u12, u13, u14, u15, u16, u17);
+	d_lu_update_col_rows_th8(h2, l, rows, u20, u21, u22, u23, u24, u25, u26, u27);
+	d_lu_update_col_rows_th8(h3, l, rows, u30, u31, u32, u33, u34, u35, u36, u37);
+#endif
+}
+
 static void d_lu_update_edge_trailing_th8(f64* L, f64* U, f64* H, u64 n,
                                           u64 panel0, u64 trailing0, u64 edge0) {
 	u64 TS = n << 3;
@@ -98,7 +292,83 @@ static void d_lu_update_edge_trailing_th8(f64* L, f64* U, f64* H, u64 n,
 	u64 edge_tile = edge0 >> 3;
 	u64 edge_rows = n - edge0;
 
-	for (u64 c = edge0; c < n; ++c) {
+	u64 c = edge0;
+	for (; c + 3 < n; c += 4) {
+		f64 u00 = U[d_lu_idx_th8(n, c, panel0 + 0)];
+		f64 u01 = U[d_lu_idx_th8(n, c, panel0 + 1)];
+		f64 u02 = U[d_lu_idx_th8(n, c, panel0 + 2)];
+		f64 u03 = U[d_lu_idx_th8(n, c, panel0 + 3)];
+		f64 u04 = U[d_lu_idx_th8(n, c, panel0 + 4)];
+		f64 u05 = U[d_lu_idx_th8(n, c, panel0 + 5)];
+		f64 u06 = U[d_lu_idx_th8(n, c, panel0 + 6)];
+		f64 u07 = U[d_lu_idx_th8(n, c, panel0 + 7)];
+		f64 u10 = U[d_lu_idx_th8(n, c + 1, panel0 + 0)];
+		f64 u11 = U[d_lu_idx_th8(n, c + 1, panel0 + 1)];
+		f64 u12 = U[d_lu_idx_th8(n, c + 1, panel0 + 2)];
+		f64 u13 = U[d_lu_idx_th8(n, c + 1, panel0 + 3)];
+		f64 u14 = U[d_lu_idx_th8(n, c + 1, panel0 + 4)];
+		f64 u15 = U[d_lu_idx_th8(n, c + 1, panel0 + 5)];
+		f64 u16 = U[d_lu_idx_th8(n, c + 1, panel0 + 6)];
+		f64 u17 = U[d_lu_idx_th8(n, c + 1, panel0 + 7)];
+		f64 u20 = U[d_lu_idx_th8(n, c + 2, panel0 + 0)];
+		f64 u21 = U[d_lu_idx_th8(n, c + 2, panel0 + 1)];
+		f64 u22 = U[d_lu_idx_th8(n, c + 2, panel0 + 2)];
+		f64 u23 = U[d_lu_idx_th8(n, c + 2, panel0 + 3)];
+		f64 u24 = U[d_lu_idx_th8(n, c + 2, panel0 + 4)];
+		f64 u25 = U[d_lu_idx_th8(n, c + 2, panel0 + 5)];
+		f64 u26 = U[d_lu_idx_th8(n, c + 2, panel0 + 6)];
+		f64 u27 = U[d_lu_idx_th8(n, c + 2, panel0 + 7)];
+		f64 u30 = U[d_lu_idx_th8(n, c + 3, panel0 + 0)];
+		f64 u31 = U[d_lu_idx_th8(n, c + 3, panel0 + 1)];
+		f64 u32 = U[d_lu_idx_th8(n, c + 3, panel0 + 2)];
+		f64 u33 = U[d_lu_idx_th8(n, c + 3, panel0 + 3)];
+		f64 u34 = U[d_lu_idx_th8(n, c + 3, panel0 + 4)];
+		f64 u35 = U[d_lu_idx_th8(n, c + 3, panel0 + 5)];
+		f64 u36 = U[d_lu_idx_th8(n, c + 3, panel0 + 6)];
+		f64 u37 = U[d_lu_idx_th8(n, c + 3, panel0 + 7)];
+
+		for (u64 t = trailing_tile; t <= edge_tile; ++t) {
+			u64 rows = (t == edge_tile) ? edge_rows : 8;
+			f64* h0 = H + t * TS + c * 8;
+			f64* l = L + t * TS + panel0 * 8;
+			d_lu_update_4cols_rows_th8(h0, h0 + 8, h0 + 16, h0 + 24, l, rows,
+			                            u00, u01, u02, u03, u04, u05, u06, u07,
+			                            u10, u11, u12, u13, u14, u15, u16, u17,
+			                            u20, u21, u22, u23, u24, u25, u26, u27,
+			                            u30, u31, u32, u33, u34, u35, u36, u37);
+		}
+	}
+
+	for (; c + 1 < n; c += 2) {
+		f64 u00 = U[d_lu_idx_th8(n, c, panel0 + 0)];
+		f64 u01 = U[d_lu_idx_th8(n, c, panel0 + 1)];
+		f64 u02 = U[d_lu_idx_th8(n, c, panel0 + 2)];
+		f64 u03 = U[d_lu_idx_th8(n, c, panel0 + 3)];
+		f64 u04 = U[d_lu_idx_th8(n, c, panel0 + 4)];
+		f64 u05 = U[d_lu_idx_th8(n, c, panel0 + 5)];
+		f64 u06 = U[d_lu_idx_th8(n, c, panel0 + 6)];
+		f64 u07 = U[d_lu_idx_th8(n, c, panel0 + 7)];
+		f64 u10 = U[d_lu_idx_th8(n, c + 1, panel0 + 0)];
+		f64 u11 = U[d_lu_idx_th8(n, c + 1, panel0 + 1)];
+		f64 u12 = U[d_lu_idx_th8(n, c + 1, panel0 + 2)];
+		f64 u13 = U[d_lu_idx_th8(n, c + 1, panel0 + 3)];
+		f64 u14 = U[d_lu_idx_th8(n, c + 1, panel0 + 4)];
+		f64 u15 = U[d_lu_idx_th8(n, c + 1, panel0 + 5)];
+		f64 u16 = U[d_lu_idx_th8(n, c + 1, panel0 + 6)];
+		f64 u17 = U[d_lu_idx_th8(n, c + 1, panel0 + 7)];
+
+		for (u64 t = trailing_tile; t <= edge_tile; ++t) {
+			u64 rows = (t == edge_tile) ? edge_rows : 8;
+			f64* h0 = H + t * TS + c * 8;
+			f64* h1 = h0 + 8;
+			f64* l = L + t * TS + panel0 * 8;
+			d_lu_update_2cols_rows_th8(h0, h1, l, rows,
+			                            u00, u01, u02, u03, u04, u05, u06, u07,
+			                            u10, u11, u12, u13, u14, u15, u16, u17);
+		}
+	}
+
+	for (; c < n; ++c) {
 		f64 u0 = U[d_lu_idx_th8(n, c, panel0 + 0)];
 		f64 u1 = U[d_lu_idx_th8(n, c, panel0 + 1)];
 		f64 u2 = U[d_lu_idx_th8(n, c, panel0 + 2)];
@@ -116,18 +386,45 @@ static void d_lu_update_edge_trailing_th8(f64* L, f64* U, f64* H, u64 n,
 		}
 	}
 
-	for (u64 c = trailing0; c < edge0; ++c) {
-		f64 u0 = U[d_lu_idx_th8(n, c, panel0 + 0)];
-		f64 u1 = U[d_lu_idx_th8(n, c, panel0 + 1)];
-		f64 u2 = U[d_lu_idx_th8(n, c, panel0 + 2)];
-		f64 u3 = U[d_lu_idx_th8(n, c, panel0 + 3)];
-		f64 u4 = U[d_lu_idx_th8(n, c, panel0 + 4)];
-		f64 u5 = U[d_lu_idx_th8(n, c, panel0 + 5)];
-		f64 u6 = U[d_lu_idx_th8(n, c, panel0 + 6)];
-		f64 u7 = U[d_lu_idx_th8(n, c, panel0 + 7)];
-		f64* h = H + edge_tile * TS + c * 8;
-		f64* l = L + edge_tile * TS + panel0 * 8;
-		d_lu_update_col_rows_th8(h, l, edge_rows, u0, u1, u2, u3, u4, u5, u6, u7);
+	if (edge_rows & 1) {
+		for (c = trailing0; c < edge0; ++c) {
+			f64 u0 = U[d_lu_idx_th8(n, c, panel0 + 0)];
+			f64 u1 = U[d_lu_idx_th8(n, c, panel0 + 1)];
+			f64 u2 = U[d_lu_idx_th8(n, c, panel0 + 2)];
+			f64 u3 = U[d_lu_idx_th8(n, c, panel0 + 3)];
+			f64 u4 = U[d_lu_idx_th8(n, c, panel0 + 4)];
+			f64 u5 = U[d_lu_idx_th8(n, c, panel0 + 5)];
+			f64 u6 = U[d_lu_idx_th8(n, c, panel0 + 6)];
+			f64 u7 = U[d_lu_idx_th8(n, c, panel0 + 7)];
+			f64* h = H + edge_tile * TS + c * 8;
+			f64* l = L + edge_tile * TS + panel0 * 8;
+			d_lu_update_col_rows_th8(h, l, edge_rows, u0, u1, u2, u3, u4, u5, u6, u7);
+		}
+	} else {
+		for (c = trailing0; c < edge0; c += 2) {
+			f64 u00 = U[d_lu_idx_th8(n, c, panel0 + 0)];
+			f64 u01 = U[d_lu_idx_th8(n, c, panel0 + 1)];
+			f64 u02 = U[d_lu_idx_th8(n, c, panel0 + 2)];
+			f64 u03 = U[d_lu_idx_th8(n, c, panel0 + 3)];
+			f64 u04 = U[d_lu_idx_th8(n, c, panel0 + 4)];
+			f64 u05 = U[d_lu_idx_th8(n, c, panel0 + 5)];
+			f64 u06 = U[d_lu_idx_th8(n, c, panel0 + 6)];
+			f64 u07 = U[d_lu_idx_th8(n, c, panel0 + 7)];
+			f64 u10 = U[d_lu_idx_th8(n, c + 1, panel0 + 0)];
+			f64 u11 = U[d_lu_idx_th8(n, c + 1, panel0 + 1)];
+			f64 u12 = U[d_lu_idx_th8(n, c + 1, panel0 + 2)];
+			f64 u13 = U[d_lu_idx_th8(n, c + 1, panel0 + 3)];
+			f64 u14 = U[d_lu_idx_th8(n, c + 1, panel0 + 4)];
+			f64 u15 = U[d_lu_idx_th8(n, c + 1, panel0 + 5)];
+			f64 u16 = U[d_lu_idx_th8(n, c + 1, panel0 + 6)];
+			f64 u17 = U[d_lu_idx_th8(n, c + 1, panel0 + 7)];
+			f64* h0 = H + edge_tile * TS + c * 8;
+			f64* h1 = h0 + 8;
+			f64* l = L + edge_tile * TS + panel0 * 8;
+			d_lu_update_2cols_rows_th8(h0, h1, l, edge_rows,
+			                            u00, u01, u02, u03, u04, u05, u06, u07,
+			                            u10, u11, u12, u13, u14, u15, u16, u17);
+		}
 	}
 }
 
