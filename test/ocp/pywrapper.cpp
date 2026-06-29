@@ -190,15 +190,19 @@ static py::tuple c_lqr(
             for (u64 i = 0; i < n; ++i)
                 for (u64 j = 0; j < m; ++j)
                     Bt_rm[j * n + i] = B_rm[i * m + j];
-            row_major_to_tiled(Bt_rm.data(), B_t + t * nm, m, n, TH);
+            f32* B_dst = B_t + t * nm;
+            row_major_to_tiled(Bt_rm.data(), B_dst, m, n, TH);
         }
     }
 
     /* Convert Ft (n*N, n) → N stages of n×n tiled */
     {
         f32* Ft_rm = static_cast<f32*>(Ft_in.request().ptr);
-        for (u64 t = 0; t < N; ++t)
-            row_major_to_tiled(Ft_rm + t * nn, Ft_t + t * nn, n, n, TH);
+        for (u64 t = 0; t < N; ++t) {
+            f32* Ft_src = Ft_rm + t * nn;
+            f32* Ft_dst = Ft_t + t * nn;
+            row_major_to_tiled(Ft_src, Ft_dst, n, n, TH);
+        }
     }
 
     /* Convert K (m*N, n) → Kt (n×m per stage, tiled).
@@ -210,7 +214,8 @@ static py::tuple c_lqr(
             for (u64 i = 0; i < m; ++i)
                 for (u64 j = 0; j < n; ++j)
                     tmp[j * m + i] = K_rm[t * m * n + i * n + j];
-            row_major_to_tiled(tmp.data(), Kt_t + t * nm, n, m, TH);
+            f32* K_dst = Kt_t + t * nm;
+            row_major_to_tiled(tmp.data(), K_dst, n, m, TH);
         }
     }
 
@@ -223,11 +228,15 @@ static py::tuple c_lqr(
             for (u64 t = 0; t < N; ++t) {
                 std::memcpy(S_stage.data(), S_rm + t * mm, mm * sizeof(f32));
                 for (u64 i = 0; i < m; ++i) S_stage[i * m + i] = 1.0f / S_stage[i * m + i];
-                row_major_to_tiled(S_stage.data(), S_t + t * mm, m, m, TH);
+                f32* S_dst = S_t + t * mm;
+                row_major_to_tiled(S_stage.data(), S_dst, m, m, TH);
             }
         } else {
-            for (u64 t = 0; t < N; ++t)
-                row_major_to_tiled(S_rm + t * mm, S_t + t * mm, m, m, TH);
+            for (u64 t = 0; t < N; ++t) {
+                f32* S_src = S_rm + t * mm;
+                f32* S_dst = S_t + t * mm;
+                row_major_to_tiled(S_src, S_dst, m, m, TH);
+            }
         }
     }
 

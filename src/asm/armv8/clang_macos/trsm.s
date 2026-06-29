@@ -426,6 +426,12 @@ L_Walk_down_cols:
 
 _s_trsm_rlt_16x16_th16:
     .cfi_startproc
+    // Preserve Darwin arm64 callee-saved SIMD lanes v8-v15.d[0].
+    stp d8,  d9,  [sp, #-16]!
+    stp d10, d11, [sp, #-16]!
+    stp d12, d13, [sp, #-16]!
+    stp d14, d15, [sp, #-16]!
+
     // Convert TS to bytes
     lsl x4, x4, #2
 
@@ -1352,6 +1358,10 @@ L_blocks_loop_16:
     cmp x1, x5
     b.lt L_blocks_loop_16
 
+    ldp d14, d15, [sp], #16
+    ldp d12, d13, [sp], #16
+    ldp d10, d11, [sp], #16
+    ldp d8,  d9,  [sp], #16
     ret
     .cfi_endproc
 

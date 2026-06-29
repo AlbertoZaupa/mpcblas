@@ -14,6 +14,10 @@
     .p2align 2
 _s_fma_mv_n_th16_c4:
     stp x19, x20, [sp, #-16]!
+    stp d8,  d9,  [sp, #-16]!
+    stp d10, d11, [sp, #-16]!
+    stp d12, d13, [sp, #-16]!
+    stp d14, d15, [sp, #-16]!
     mov x19, x1
     mov x1, x2
     mov x2, x3
@@ -335,6 +339,10 @@ L_n_th16_c4_TailReduce:
     st1 {v3.s}[2], [x15], #4
 
 L_n_th16_c4_Done:
+    ldp d14, d15, [sp], #16
+    ldp d12, d13, [sp], #16
+    ldp d10, d11, [sp], #16
+    ldp d8,  d9,  [sp], #16
     ldp x19, x20, [sp], #16
     ret
 
@@ -1045,6 +1053,10 @@ L_d_t8_Done:
     .p2align 2
 _d_fma_mv_n_th8_c4:
     stp x19, x20, [sp, #-16]!
+    stp d8,  d9,  [sp, #-16]!
+    stp d10, d11, [sp, #-16]!
+    stp d12, d13, [sp, #-16]!
+    stp d14, d15, [sp, #-16]!
     mov x19, x1
     mov x1, x2
     mov x2, x3
@@ -1313,5 +1325,9 @@ L_d_n8_c4_TailReduce:
     st1 {v3.d}[0], [x15], #8
 
 L_d_n8_c4_Done:
+    ldp d14, d15, [sp], #16
+    ldp d12, d13, [sp], #16
+    ldp d10, d11, [sp], #16
+    ldp d8,  d9,  [sp], #16
     ldp x19, x20, [sp], #16
     ret
