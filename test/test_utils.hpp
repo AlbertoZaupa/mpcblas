@@ -108,6 +108,48 @@ void fma_mv_t_ref(real_t* dst, real_t* y, real_t* A, real_t* x, u64 rows, u64 co
     }
 }
 
+// dst = y - A * x
+// A: rows x cols. Tiled (tile_height).
+// y,dst: rows. x: cols.
+template<typename real_t>
+void fms_mv_n_ref(real_t* dst, real_t* y, real_t* A, real_t* x, u64 rows, u64 cols, u64 tile_height) {
+    for (u64 i = 0; i < rows; i++) dst[i] = y[i];
+    // Iterate over vertical tiles
+    for (u64 r = 0; r < rows; r += tile_height) {
+        u64 tile_offset = r * cols;
+
+        for (u64 c = 0; c < cols; c++) {
+            for (u64 tr = 0; tr < tile_height; tr++) {
+                u64 i = r + tr;
+                if (i < rows) {
+                    dst[i] -= A[tile_offset + c * tile_height + tr] * x[c];
+                }
+            }
+        }
+    }
+}
+
+// dst = y - A^T * x
+// A: rows x cols. Tiled (tile_height).
+// y,dst: cols. x: rows.
+template<typename real_t>
+void fms_mv_t_ref(real_t* dst, real_t* y, real_t* A, real_t* x, u64 rows, u64 cols, u64 tile_height) {
+    for (u64 i = 0; i < cols; i++) dst[i] = y[i];
+    // Iterate over vertical tiles
+    for (u64 r = 0; r < rows; r += tile_height) {
+        u64 tile_offset = r * cols;
+
+        for (u64 c = 0; c < cols; c++) {
+            for (u64 tr = 0; tr < tile_height; tr++) {
+                u64 i = r + tr;
+                if (i < rows) {
+                    dst[c] -= A[tile_offset + c * tile_height + tr] * x[i];
+                }
+            }
+        }
+    }
+}
+
 // dst = C + A @ B.T
 // A, B, C tiled with configurable tile height
 template <typename real_t>
