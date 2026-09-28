@@ -1,177 +1,112 @@
 #include <chrono>
+#include <cmath>
 #include <iostream>
-#include <string>
-#include <algorithm>
-#include <ocp/riccati.h>
-#include <ocp/lqr.h>
-#include <misc.h>
+#include <vector>
+#include "benchmark_common.hpp"
 
-using namespace std;
+using namespace ocp_bench;
 
-void print_usage(const char* prog_name) {
-    cout << "Usage: " << prog_name << " [options]\n"
-         << "Options:\n"
-         << "  --N <uint>      Horizon length (default: 30)\n"
-         << "  --n <uint>      State dimension, multiple of 16 (default: 64)\n"
-         << "  --m <uint>      Input dimension, multiple of 16 (default: 32)\n"
-         << "  --nreps <uint>  (log2 of) number of repetitions (default: 4096 = 2^12)\n"
-         << "  --id <uint>     Identifier of LQR algorithm (0=inv, 1=hybrid, default: 0)\n"
-         << "  --ti <0|1>      Use time-invariant A,B kernels (default: 0)\n"
-         << "  --help          Show this message\n";
+static const char* variants[] = {"inv", "hybrid", "chol"};
+static const std::string options[] = {
+    "--id", "--precision", "--N", "--n", "--m", "--nreps", "--ti", "--check", "--help", "-h"
+};
+
+static void print_usage(const char* program) {
+    std::cout << "Usage: " << program << " [options]\n"
+              << "  --id <0..2>       LQR variant: 0=inv, 1=hybrid, 2=chol (default: 0)\n"
+              << "  --precision <s|d> Single/TH=16 or double/TH=8 (default: s)\n"
+              << "  --N <uint>        Horizon length (default: 30)\n"
+              << "  --n <uint>        State dimension (default: 64)\n"
+              << "  --m <uint>        Input dimension (default: 32)\n"
+              << "  --nreps <uint>    Log2 of repetitions (default: 12)\n"
+              << "  --ti <0|1>        Time invariant A,B kernels (default: 0)\n"
+              << "  --check <0|1>     Verify repeatability and finite output (default: 1)\n"
+              << "  --help            Show this message\n"
+              << "N, n, m and nreps accept comma separated lists or space separated values.\n"
+              << "Matrices use TH-tiled storage; dimensions are used as given.\n";
 }
 
-int main(int argc, char** argv) {
-    u64 N = 30;
-    u64 n = 64;
-    u64 m = 32;
-    u64 nreps = 1ULL << 16;
-    u64 id = 0;
-    u64 ti = 0;
+template<typename T>
+static bool same(const T* a, const T* b, u64 size) {
+    const T tol = sizeof(T) == sizeof(f32) ? T(2e-5) : T(1e-12);
+    for (u64 i = 0; i < size; ++i)
+        if (!std::isfinite(a[i]) || !std::isfinite(b[i]) ||
+            std::abs(a[i] - b[i]) > tol * (T(1) + std::abs(a[i]))) return false;
+    return true;
+}
 
-    for (int i = 1; i < argc; ++i) {
-        string arg = argv[i];
-        if (arg == "--help") {
-            print_usage(argv[0]);
-            return 0;
-        } else if (arg == "--N" && i + 1 < argc) {
-            N = (u64) stoull(argv[++i]);
-        } else if (arg == "--n" && i + 1 < argc) {
-            n = (u64) stoull(argv[++i]);
-        } else if (arg == "--m" && i + 1 < argc) {
-            m = (u64) stoull(argv[++i]);
-        } else if (arg == "--nreps" && i + 1 < argc) {
-            nreps = 1ULL << ((u64) stoull(argv[++i]));
-        } else if (arg == "--id" && i + 1 < argc) {
-            id = (u64) stoull(argv[++i]);
-        } else if (arg == "--ti" && i + 1 < argc) {
-            ti = (u64) stoull(argv[++i]);
-        } else {
-            cerr << "Unknown argument: " << arg << "\n";
-            print_usage(argv[0]);
-            return 1;
+template<typename T>
+static void run(const Case& c, u64 id, bool ti, bool check) {
+    auto input = make_inputs<T>(c);
+    typename Api<T>::RicWs ric;
+    Api<T>::init_ric(&ric, input.A, input.B, input.Q, input.R, c.n, c.m, c.N);
+    Api<T>::ric_solver(id, ti)(&ric);
+
+    std::vector<T> x0(c.n), q((c.N+1)*c.n), r(c.N*c.m);
+    for (u64 i = 0; i < c.n; ++i) x0[i] = T(1) / T(i+1);
+    for (u64 t = 0; t <= c.N; ++t)
+        for (u64 i = 0; i < c.n; ++i)
+            q[t*c.n+i] = T(0.001) * T(1 + i % 7);
+    for (u64 t = 0; t < c.N; ++t)
+        for (u64 i = 0; i < c.m; ++i)
+            r[t*c.m+i] = T(0.001) * T(1 + i % 5);
+
+    typename Api<T>::LqrWs ws;
+    // Hybrid and Cholesky kernels consume the tiled transpose of B.
+    T* lqr_B = id == 0 ? ric.B : ric.Bt;
+    Api<T>::init_lqr(&ws, lqr_B, ric.Ft, ric.Kt, ric.S,
+                     q.data(), r.data(), x0.data(), c.n, c.m, c.N, id != 0);
+    auto solver = Api<T>::lqr_solver(id, ti);
+    const std::vector<T> q0(ws.q, ws.q + q.size());
+    auto restore = [&] {
+        std::copy(q0.begin(), q0.end(), ws.q);
+        std::copy(x0.begin(), x0.end(), ws.x);
+    };
+
+    solver(&ws);
+    if (check) {
+        const std::vector<T> x(ws.x, ws.x + (c.N+1)*c.n);
+        const std::vector<T> u(ws.u, ws.u + c.N*c.m);
+        restore();
+        solver(&ws);
+        if (!same(x.data(), ws.x, x.size()) || !same(u.data(), ws.u, u.size())) {
+            std::cerr << "LQR output is nonfinite or changes between identical runs.\n";
+            std::exit(1);
         }
     }
 
-    if (N == 0 || n == 0 || m == 0 || nreps == 0) {
-        cerr << "Error: N, n, m, nreps must all be positive.\n";
+    double total_ns = 0;
+    for (u64 rep = 0; rep < c.nreps; ++rep) {
+        restore();
+        const auto start = std::chrono::steady_clock::now();
+        solver(&ws);
+        const auto end = std::chrono::steady_clock::now();
+        total_ns += std::chrono::duration<double, std::nano>(end - start).count();
+    }
+    std::cout << "N=" << c.N << ", n=" << c.n << ", m=" << c.m
+              << ", nreps=" << c.nreps << ": Average time: "
+              << total_ns / c.nreps / 1e3 << " us\n";
+    Api<T>::free_lqr(&ws);
+    Api<T>::free_ric(&ric);
+    mempool_free(&input.pool);
+}
+
+int main(int argc, char** argv) {
+    enable_ftz_daz();
+    auto args = test_parser::parse_and_validate(argc, argv, print_usage,
+        options, sizeof(options)/sizeof(options[0]), {});
+    const u64 id = args.u64_value("--id", 0);
+    const bool ti = args.bool_value("--ti", false);
+    const bool check = args.bool_value("--check", true);
+    const std::string precision = args.string_value("--precision", "s");
+    if (id >= 3 || (precision != "s" && precision != "d")) {
+        std::cerr << "Expected --id 0..2 and --precision s or d.\n";
         return 1;
     }
-    if ((n % 16) != 0 || (m % 16) != 0) {
-        cerr << "Error: n and m must be multiples of 16 (TH=16).\n";
-        return 1;
+    std::cout << "Running LQR " << variants[id] << (ti ? " time invariant" : "")
+              << " (" << precision << ", TH=" << (precision == "s" ? 16 : 8) << ")\n";
+    for (const auto& c : cases(args, precision == "s" ? 16 : 8)) {
+        if (precision == "s") run<f32>(c, id, ti, check);
+        else run<f64>(c, id, ti, check);
     }
-    if (id > 2) {
-        std::cout << "Unrecognized lqr id " << id << "\n";
-        return 1;
-    }
-    if (ti > 1) {
-        std::cout << "Invalid --ti value " << ti << ". Expected 0 or 1.\n";
-        return 1;
-    }
-
-    void (*lqr_solver)(struct lqrws*);
-    void (*riccati_solver)(struct riccatiws*);
-    if (id == 0) {
-        lqr_solver = ti ? lqrsolve_inv_time_invariant : lqrsolve_inv;
-        riccati_solver = ti ? riccati_solve_inv_time_invariant : riccati_solve_inv;
-    } else if (id == 1) {
-        lqr_solver = ti ? lqrsolve_hybrid_time_invariant : lqrsolve_hybrid;
-        riccati_solver = ti ? riccati_solve_hybrid_time_invariant : riccati_solve_hybrid;
-    }
-    else if (id == 2) {
-        lqr_solver = ti ? lqrsolve_chol_time_invariant : lqrsolve_chol;
-        riccati_solver = ti ? riccati_solve_chol_time_invariant : riccati_solve_chol;
-    }
-
-    cout << "=== LQR Timing Utility ===\n";
-        cout << "N=" << N << ", n=" << n << ", m=" << m << ", nreps=" << nreps
-            << ", id=" << id << ", ti=" << ti << "\n";
-
-    u64 a_stage = n * n;
-    u64 b_stage = n * m;
-    u64 q_stage = n * n;
-    u64 r_stage = m * m;
-    u64 a_total = N * a_stage;
-    u64 b_total = N * b_stage;
-    u64 q_total = N * q_stage;
-    u64 r_total = N * r_stage;
-    u64 qvec_len = (N + 1) * n;
-    u64 rvec_len = N * m;
-
-    u64 n_floats = a_total + b_total + q_total + r_total +
-                   a_stage + b_stage + qvec_len + rvec_len + n + qvec_len;
-
-    mempool pool;
-    mempool_init(&pool, n_floats * sizeof(f32), 1);
-
-    f32* A = (f32*) mempool_alloc_64B_aligned(&pool, a_total * sizeof(f32));
-    f32* B = (f32*) mempool_alloc_64B_aligned(&pool, b_total * sizeof(f32));
-    f32* Q = (f32*) mempool_alloc_64B_aligned(&pool, q_total * sizeof(f32));
-    f32* R = (f32*) mempool_alloc_64B_aligned(&pool, r_total * sizeof(f32));
-    f32* A_rm = (f32*) mempool_alloc_64B_aligned(&pool, a_stage * sizeof(f32));
-    f32* B_rm = (f32*) mempool_alloc_64B_aligned(&pool, b_stage * sizeof(f32));
-    f32* x0 = (f32*) mempool_alloc_64B_aligned(&pool, n * sizeof(f32));
-    f32* qv = (f32*) mempool_alloc_64B_aligned(&pool, qvec_len * sizeof(f32));
-    f32* rv = (f32*) mempool_alloc_64B_aligned(&pool, rvec_len * sizeof(f32));
-    f32* qv_ref = (f32*) mempool_alloc_64B_aligned(&pool, qvec_len * sizeof(f32));
-
-    for (u64 i = 0; i < a_stage; ++i) A_rm[i] = 0.0f;
-    for (u64 i = 0; i < b_stage; ++i) B_rm[i] = 0.0f;
-
-    for (u64 i = 0; i < n; ++i) {
-        A_rm[i * n + i] = 0.90f;
-        if (i > 0) A_rm[i * n + (i - 1)] = 0.05f;
-        x0[i] = 1.0f / (f32) (i + 1);
-    }
-    if (n > 1) A_rm[n - 1] = 0.02f;
-
-    u64 d = min(n, m);
-    for (u64 i = 0; i < d; ++i) B_rm[i * m + i] = 1.0f;
-
-    row_major_to_tiled(A_rm, A, n, n, 16);
-    row_major_to_tiled(B_rm, B, n, m, 16);
-
-    s_materialize_identity_th16(Q, n);
-    s_materialize_identity_th16(R, m);
-
-    for (u64 k = 1; k < N; ++k) {
-        s_memcpy(A + k * a_stage, A, a_stage);
-        s_memcpy(B + k * b_stage, B, b_stage);
-        s_memcpy(Q + k * q_stage, Q, q_stage);
-        s_memcpy(R + k * r_stage, R, r_stage);
-    }
-
-    for (u64 i = 0; i < qvec_len; ++i) {
-        qv[i] = 0.0f;
-        qv_ref[i] = 0.0f;
-    }
-    for (u64 i = 0; i < rvec_len; ++i) rv[i] = 0.0f;
-
-    riccatiws ric_ws;
-    init_riccati_ws(&ric_ws, A, B, Q, R, n, m, N);
-
-    // As requested: run Riccati once to produce Ft/Kt/S used by LQR.
-    riccati_solver(&ric_ws);
-
-    lqrws lqr_ws;
-    init_lqrws(&lqr_ws, B, ric_ws.Ft, ric_ws.Kt, ric_ws.S,
-               qv, rv, x0, n, m, N);
-
-    lqr_solver(&lqr_ws);
-
-    auto start = chrono::high_resolution_clock::now();
-    for (u64 r = 0; r < nreps; ++r)
-        lqr_solver(&lqr_ws);
-    auto end = chrono::high_resolution_clock::now();
-
-    f64 total_ns = chrono::duration<f64, nano>(end - start).count();
-    f64 avg_ns = total_ns / (f64) nreps;
-
-    cout << "Average time: " << avg_ns / 1e3 << " us\n";
-
-    lqrws_dealloc(&lqr_ws);
-    riccati_ws_dealloc(&ric_ws);
-    mempool_free(&pool);
-
-    return 0;
 }

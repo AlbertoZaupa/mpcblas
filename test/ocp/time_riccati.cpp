@@ -1,146 +1,96 @@
 #include <chrono>
+#include <cmath>
 #include <iostream>
-#include <string>
-#include <algorithm>
-#include <ocp/riccati.h>
-#include <misc.h>
+#include <vector>
+#include "benchmark_common.hpp"
 
-using namespace std;
+using namespace ocp_bench;
 
-void print_usage(const char* prog_name) {
-    cout << "Usage: " << prog_name << " [options]\n"
-         << "Options:\n"
-         << "  --N <uint>      Horizon length (default: 30)\n"
-         << "  --n <uint>      State dimension, multiple of 16 (default: 64)\n"
-         << "  --m <uint>      Input dimension, multiple of 16 (default: 32)\n"
-         << "  --nreps <uint>  (log2 of) number of repetitions (default: 4096 = 2^12)\n"
-         << "  --id <uint>     Identifier of Riccati algorithm (default: 0)\n"
-         << "  --ti <0|1>      Use time-invariant A,B kernels (default: 0)\n"
-         << "  --help          Show this message\n";
+static const char* variants[] = {"inv", "hybrid", "chol", "sqrt"};
+static const std::string options[] = {
+    "--id", "--precision", "--N", "--n", "--m", "--nreps", "--ti", "--check", "--help", "-h"
+};
+
+static void print_usage(const char* program) {
+    std::cout << "Usage: " << program << " [options]\n"
+              << "  --id <0..3>       Riccati variant: 0=inv, 1=hybrid, 2=chol, 3=sqrt (default: 0)\n"
+              << "  --precision <s|d> Single/TH=16 or double/TH=8 (default: s)\n"
+              << "  --N <uint>        Horizon length (default: 30)\n"
+              << "  --n <uint>        State dimension (default: 64)\n"
+              << "  --m <uint>        Input dimension (default: 32)\n"
+              << "  --nreps <uint>    Log2 of repetitions (default: 12)\n"
+              << "  --ti <0|1>        Time invariant A,B kernels (default: 0)\n"
+              << "  --check <0|1>     Verify repeatability and finite output (default: 1)\n"
+              << "  --help            Show this message\n"
+              << "N, n, m and nreps accept comma separated lists or space separated values.\n"
+              << "Matrices use TH-tiled storage; dimensions are used as given.\n";
 }
 
-int main(int argc, char** argv) {
-    u64 N = 30;
-    u64 n = 64;
-    u64 m = 32;
-    u64 nreps = 1ULL << 12;
-    u64 id = 0;
-    u64 ti = 0;
-    void (*riccati_solver)(struct riccatiws*) = riccati_solve_inv;
+template<typename T>
+static bool same(const T* a, const T* b, u64 size) {
+    const T tol = sizeof(T) == sizeof(f32) ? T(2e-5) : T(1e-12);
+    for (u64 i = 0; i < size; ++i)
+        if (!std::isfinite(a[i]) || !std::isfinite(b[i]) ||
+            std::abs(a[i] - b[i]) > tol * (T(1) + std::abs(a[i]))) return false;
+    return true;
+}
 
-    for (int i = 1; i < argc; ++i) {
-        string arg = argv[i];
-        if (arg == "--help") {
-            print_usage(argv[0]);
-            return 0;
-        } else if (arg == "--N" && i + 1 < argc) {
-            N = (u64) stoull(argv[++i]);
-        } else if (arg == "--n" && i + 1 < argc) {
-            n = (u64) stoull(argv[++i]);
-        } else if (arg == "--m" && i + 1 < argc) {
-            m = (u64) stoull(argv[++i]);
-        } else if (arg == "--nreps" && i + 1 < argc) {
-            nreps = 1 << ((u64) stoull(argv[++i]));
-        } else if (arg == "--id" && i + 1 < argc) {
-            id = (u64) stoull(argv[++i]);
-        } else if (arg == "--ti" && i + 1 < argc) {
-            ti = (u64) stoull(argv[++i]);
-        } else {
-            cerr << "Unknown argument: " << arg << "\n";
-            print_usage(argv[0]);
-            return 1;
+template<typename T>
+static void run(const Case& c, u64 id, bool ti, bool check) {
+    auto input = make_inputs<T>(c);
+    typename Api<T>::RicWs ws;
+    Api<T>::init_ric(&ws, input.A, input.B, input.Q, input.R, c.n, c.m, c.N);
+    auto solver = Api<T>::ric_solver(id, ti);
+    const u64 qsize = c.N*input.q_stage, fsize = qsize;
+    const std::vector<T> q0(ws.Q, ws.Q + qsize), f0(ws.Ft, ws.Ft + fsize);
+    auto restore = [&] {
+        std::copy(q0.begin(), q0.end(), ws.Q);
+        std::copy(f0.begin(), f0.end(), ws.Ft);
+    };
+
+    solver(&ws);
+    if (check) {
+        const std::vector<T> k(ws.Kt, ws.Kt + c.N*input.b_stage);
+        const std::vector<T> s(ws.S, ws.S + c.N*input.r_stage);
+        restore();
+        solver(&ws);
+        if (!same(k.data(), ws.Kt, k.size()) || !same(s.data(), ws.S, s.size())) {
+            std::cerr << "Riccati output is nonfinite or changes between identical runs.\n";
+            std::exit(1);
         }
     }
 
-    if (id > 3) {
-        printf("Unknown identifier for riccati solver: %d.\n", (int) id);
+    double total_ns = 0;
+    for (u64 r = 0; r < c.nreps; ++r) {
+        restore();
+        const auto start = std::chrono::steady_clock::now();
+        solver(&ws);
+        const auto end = std::chrono::steady_clock::now();
+        total_ns += std::chrono::duration<double, std::nano>(end - start).count();
+    }
+    std::cout << "N=" << c.N << ", n=" << c.n << ", m=" << c.m
+              << ", nreps=" << c.nreps << ": Average time: "
+              << total_ns / c.nreps / 1e3 << " us\n";
+    Api<T>::free_ric(&ws);
+    mempool_free(&input.pool);
+}
+
+int main(int argc, char** argv) {
+    enable_ftz_daz();
+    auto args = test_parser::parse_and_validate(argc, argv, print_usage,
+        options, sizeof(options)/sizeof(options[0]), {});
+    const u64 id = args.u64_value("--id", 0);
+    const bool ti = args.bool_value("--ti", false);
+    const bool check = args.bool_value("--check", true);
+    const std::string precision = args.string_value("--precision", "s");
+    if (id >= 4 || (precision != "s" && precision != "d")) {
+        std::cerr << "Expected --id 0..3 and --precision s or d.\n";
         return 1;
     }
-    if (ti > 1) {
-        printf("Invalid --ti value %d. Expected 0 or 1.\n", (int) ti);
-        return 1;
+    std::cout << "Running Riccati " << variants[id] << (ti ? " time invariant" : "")
+              << " (" << precision << ", TH=" << (precision == "s" ? 16 : 8) << ")\n";
+    for (const auto& c : cases(args, precision == "s" ? 16 : 8)) {
+        if (precision == "s") run<f32>(c, id, ti, check);
+        else run<f64>(c, id, ti, check);
     }
-
-    if (id == 0) riccati_solver = ti ? riccati_solve_inv_time_invariant : riccati_solve_inv;
-    else if (id == 1) riccati_solver = ti ? riccati_solve_hybrid_time_invariant : riccati_solve_hybrid;
-    else if (id == 2) riccati_solver = ti ? riccati_solve_chol_time_invariant : riccati_solve_chol;
-    else if (id == 3) riccati_solver = ti ? riccati_solve_sqrt_time_invariant : riccati_solve_sqrt;
-
-    if (N == 0 || n == 0 || m == 0 || nreps == 0) {
-        cerr << "Error: N, n, m, nreps must all be positive.\n";
-        return 1;
-    }
-    if ((n % 16) != 0 || (m % 16) != 0) {
-        cerr << "Error: n and m must be multiples of 16 (TH=16).\n";
-        return 1;
-    }
-
-    cout << "=== Riccati Timing Utility ===\n";
-        cout << "N=" << N << ", n=" << n << ", m=" << m << ", nreps=" << nreps
-            << ", id=" << id << ", ti=" << ti << "\n";
-
-    u64 a_stage = n * n;
-    u64 b_stage = n * m;
-    u64 q_stage = n * n;
-    u64 r_stage = m * m;
-    u64 a_total = N * a_stage;
-    u64 b_total = N * b_stage;
-    u64 q_total = N * q_stage;
-    u64 r_total = N * r_stage;
-
-    u64 n_floats = a_total + b_total + q_total + r_total + a_stage + b_stage;
-
-    mempool pool;
-    mempool_init(&pool, n_floats * sizeof(f32), 1);
-
-    f32* A = (f32*) mempool_alloc_64B_aligned(&pool, a_total * sizeof(f32));
-    f32* B = (f32*) mempool_alloc_64B_aligned(&pool, b_total * sizeof(f32));
-    f32* Q = (f32*) mempool_alloc_64B_aligned(&pool, q_total * sizeof(f32));
-    f32* R = (f32*) mempool_alloc_64B_aligned(&pool, r_total * sizeof(f32));
-    f32* A_rm = (f32*) mempool_alloc_64B_aligned(&pool, a_stage * sizeof(f32));
-    f32* B_rm = (f32*) mempool_alloc_64B_aligned(&pool, b_stage * sizeof(f32));
-
-    for (u64 i = 0; i < a_stage; ++i) A_rm[i] = 0.0f;
-    for (u64 i = 0; i < b_stage; ++i) B_rm[i] = 0.0f;
-
-    for (u64 i = 0; i < n; ++i) {
-        A_rm[i * n + i] = 0.90f;
-        if (i > 0) A_rm[i * n + (i - 1)] = 0.05f;
-    }
-    if (n > 1) A_rm[n - 1] = 0.02f;
-
-    u64 d = min(n, m);
-    for (u64 i = 0; i < d; ++i) B_rm[i * m + i] = 1.0f;
-
-    row_major_to_tiled(A_rm, A, n, n, 16);
-    row_major_to_tiled(B_rm, B, n, m, 16);
-
-    s_materialize_identity_th16(Q, n);
-    s_materialize_identity_th16(R, m);
-
-    for (u64 k = 1; k < N; ++k) {
-        s_memcpy(A + k * a_stage, A, a_stage);
-        s_memcpy(B + k * b_stage, B, b_stage);
-        s_memcpy(Q + k * q_stage, Q, q_stage);
-        s_memcpy(R + k * r_stage, R, r_stage);
-    }
-
-    riccatiws ws;
-    init_riccati_ws(&ws, A, B, Q, R, n, m, N);
-
-    riccati_solver(&ws);
-
-    auto start = chrono::high_resolution_clock::now();
-    for (u64 r = 0; r < nreps; ++r) riccati_solver(&ws);
-    auto end = chrono::high_resolution_clock::now();
-
-    f64 total_ns = chrono::duration<f64, micro>(end - start).count() * 1e3;
-    f64 avg_ns = total_ns / (f64) nreps;
-
-    cout << "Average time: " << avg_ns / 1e3 << " us\n";
-
-    riccati_ws_dealloc(&ws);
-    mempool_free(&pool);
-
-    return 0;
 }
