@@ -7,6 +7,18 @@
 extern "C" {
 #endif
 
+#define row_major_to_tiled(src, dst, n, m, th) { \
+    for (u64 i=0; i<n; ++i) \
+        for (u64 j=0; j<m; ++j) \
+            dst[to_tiled_idx(th, m, i, j)] = src[i*m + j]; \
+}
+
+#define tiled_to_row_major(src, dst, n, m, th) { \
+    for (u64 i=0; i<n; ++i) \
+        for (u64 j=0; j<m; ++j) \
+            dst[i*m + j] = src[to_tiled_idx(th, m, i, j)]; \
+}
+
 void s_materialize_identity_th8(f32* dst, u64 n);
 void s_materialize_identity_th16(f32* dst, u64 n);
 void d_materialize_identity_th8(f64* dst, u64 n);
@@ -16,8 +28,6 @@ void mask_out_upper_triangular_part(f32* L, u64 n, u64 th);
 u32 get_mat_numel(u32 rows, u32 cols, u32 TH);
 u64 to_tiled_idx(u64 th, u64 ncols, u64 row, u64 col);
 void linear_tiled_idx_to_row_major(u64 th, u64 ncols, u64 idx, u64* row, u64* col);
-void row_major_to_tiled(f32* src, f32* dst, u64 n, u64 m, u64 th);
-void tiled_to_row_major(f32* src, f32* dst, u64 n, u64 m, u64 th);
 void s_add(f32* x, f32* y, u64 n);
 void d_add(f64* x, f64* y, u64 n);
 void s_axpy(f32* x, f32* y, f32 a, f32 b, u64 n);

@@ -5,6 +5,12 @@
 
 _s_cholesky_asm_8x8:
     .cfi_startproc
+    // Preserve Darwin arm64 callee-saved SIMD lanes v8-v15.d[0].
+    stp d8,  d9,  [sp, #-16]!
+    stp d10, d11, [sp, #-16]!
+    stp d12, d13, [sp, #-16]!
+    stp d14, d15, [sp, #-16]!
+
     // Load P columns (16 registers, 256 bytes)
     // x1 is input P
     mov x2, x1
@@ -248,6 +254,10 @@ _s_cholesky_asm_8x8:
     st1 {v14.4s, v15.4s}, [x3]
     str s17, [x3, #28]
 
+    ldp d14, d15, [sp], #16
+    ldp d12, d13, [sp], #16
+    ldp d10, d11, [sp], #16
+    ldp d8,  d9,  [sp], #16
     ret
     .cfi_endproc
 
@@ -1009,6 +1019,10 @@ _s_cholesky_rank16_update:
     stp x19, x20, [sp, #-16]!
     stp x21, x22, [sp, #-16]!
     stp x23, x24, [sp, #-16]!
+    stp d8,  d9,  [sp, #-16]!
+    stp d10, d11, [sp, #-16]!
+    stp d12, d13, [sp, #-16]!
+    stp d14, d15, [sp, #-16]!
     
     mov x19, x0              // L_panel base
     mov x20, x1              // P_trailing base
@@ -1500,6 +1514,10 @@ L_End_i_16:
 
 L_End_16:
     // Restore callee-saved registers
+    ldp d14, d15, [sp], #16
+    ldp d12, d13, [sp], #16
+    ldp d10, d11, [sp], #16
+    ldp d8,  d9,  [sp], #16
     ldp x23, x24, [sp], #16
     ldp x21, x22, [sp], #16
     ldp x19, x20, [sp], #16
