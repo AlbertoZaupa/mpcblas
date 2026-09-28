@@ -13,21 +13,29 @@ using namespace std;
 const char* fma_mm_names[] = {
     "s_fma_mm_nt_16x4_th16",
     "s_fma_mm_nt_8x8_th8",
-    "d_fma_mm_nt_8x4_th8"
+    "d_fma_mm_nt_8x4_th8",
+#if defined(__AVX2__) && defined(__linux__)
+    "d_fma_mm_nt_8x6_th8",
+    "s_fma_mm_nt_16x6_th16",
+#endif
 };
 void* kernels[] = {
     (void*) s_fma_mm_nt_16x4_th16,
     (void*) s_fma_mm_nt_8x8_th8,
     (void*) d_fma_mm_nt_8x4_th8,
+#if defined(__AVX2__) && defined(__linux__)
+    (void*) d_fma_mm_nt_8x6_th8,
+    (void*) s_fma_mm_nt_16x6_th16,
+#endif
 };
 const u32 NUM_KERNELS = sizeof(fma_mm_names) / sizeof(fma_mm_names[0]);
 
 u32 TH_id(u32 kernel_id) {
-    return kernel_id == 0 ? 16 : 8;
+    return kernel_id == 0 || kernel_id == 4 ? 16 : 8;
 }
 
 bool is_f64_id(u32 kernel_id) {
-    return kernel_id == 2;
+    return kernel_id == 2 || kernel_id == 3;
 }
 
 template <typename real_t>

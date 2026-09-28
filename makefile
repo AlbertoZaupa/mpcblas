@@ -80,6 +80,13 @@ fma_mm: test/fma_mm.cpp $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/utils.o $(BUILD_D
 	@mkdir -p $(BUILD_DIR)
 	$(CXX) $(CXXFLAGS) -I test $^ -o $(BUILD_DIR)/$@.out
 
+# Paired benchmarks and guarded correctness checks for the Linux AVX2 variants.
+ifeq ($(TARGET)/$(TOOLCHAIN),avx2/gcc_linux)
+fma_mm_compare: test/fma_mm_compare.cpp $(BUILD_DIR)/asm_fma_mm.o
+	@mkdir -p $(BUILD_DIR)
+	$(CXX) $(CXXFLAGS) -O3 $^ -o $(BUILD_DIR)/$@.out
+endif
+
 # Rule 4b: syrk (symmetric rank-k update benchmark)
 syrk: test/syrk.cpp $(BUILD_DIR)/asm_syrk.o $(BUILD_DIR)/asm_fma_mm.o $(BUILD_DIR)/utils.o $(BUILD_DIR)/misc.o $(BUILD_DIR)/asm_misc.o
 	@mkdir -p $(BUILD_DIR)

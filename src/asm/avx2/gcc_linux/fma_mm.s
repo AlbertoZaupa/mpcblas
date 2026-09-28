@@ -2214,4 +2214,139 @@ s_rank16_update:
      
     .size s_rank16_update, .-s_rank16_update
 
+# ============================================================================
+# Wider AVX2 register blocks: 8x6 f64 / 16x6 f32.
+# Process 16 output columns as 6 + 5 + 5, using 12 / 10 / 10 accumulators.
+# This reduces A loads and k-loop setup by 25% versus four 4-column blocks.
+# ymm0:11 = C, ymm12:13 = A, ymm14 = broadcast B (ymm15 is spare).
+#
+# Fast path: n multiple of TH, m multiple of 16, positive k multiple of 4.
+# Other dimensions use the existing kernels, including k=0 and padded rows.
+# Unaligned pointers and dst == C are supported. dst must not overlap A/B.
+# Accumulation follows increasing k, starting with C, as in the baselines.
+# ============================================================================
+    .macro MM6_PAIR op, bc, elem, th, col, offset, lo, hi
+    .if \col < \th
+    vbroadcast\bc (\offset + \col * \elem - 128)(%rbx), %ymm14
+    .else
+    vbroadcast\bc (\offset + (\col - \th) * \elem - 128)(%rbp), %ymm14
+    .endif
+    vfmadd231\op %ymm12, %ymm14, %ymm\lo
+    vfmadd231\op %ymm13, %ymm14, %ymm\hi
+    .endm
+
+    .macro MM6_STEP op, bc, elem, th, col, width, offset
+    vmovu\op (\offset - 128)(%r11), %ymm12
+    vmovu\op (\offset - 96)(%r11), %ymm13
+    MM6_PAIR \op, \bc, \elem, \th, (\col+0), \offset, 0, 1
+    MM6_PAIR \op, \bc, \elem, \th, (\col+1), \offset, 2, 3
+    MM6_PAIR \op, \bc, \elem, \th, (\col+2), \offset, 4, 5
+    MM6_PAIR \op, \bc, \elem, \th, (\col+3), \offset, 6, 7
+    MM6_PAIR \op, \bc, \elem, \th, (\col+4), \offset, 8, 9
+    .if \width == 6
+    MM6_PAIR \op, \bc, \elem, \th, (\col+5), \offset, 10, 11
+    .endif
+    .endm
+
+    .macro MM6_BLOCK op, bc, elem, th, col, width
+    # Bias k pointers so the first four k steps mostly use disp8 addressing.
+    leaq 128(%rdx), %r11
+    leaq 128(%r10), %rbx
+    .if \th == 8
+    leaq 128(%r10,%r12), %rbp      # second B tile for columns 8:15
+    .endif
+    .irp reg, 0,1,2,3,4,5,6,7,8,9,10,11
+    .if \reg < 2 * \width
+    vmovu\op (\col * 64 + \reg * 32)(%rsi), %ymm\reg
+    .endif
+    .endr
+
+    .p2align 6
+.L_mm6_k\@:
+    MM6_STEP \op, \bc, \elem, \th, \col, \width, 0
+    MM6_STEP \op, \bc, \elem, \th, \col, \width, 64
+    MM6_STEP \op, \bc, \elem, \th, \col, \width, 128
+    MM6_STEP \op, \bc, \elem, \th, \col, \width, 192
+    addq $256, %r11
+    addq $256, %rbx
+    .if \th == 8
+    addq $256, %rbp
+    .endif
+    cmpq %r13, %r11
+    jb .L_mm6_k\@
+
+    .irp reg, 0,1,2,3,4,5,6,7,8,9,10,11
+    .if \reg < 2 * \width
+    vmovu\op %ymm\reg, (\col * 64 + \reg * 32)(%rdi)
+    .endif
+    .endr
+    .endm
+
+    .macro MM6_FUNCTION name, fallback, op, bc, elem, th
+    .p2align 6
+    .global \name
+    .type \name, @function
+\name:
+    # ABI: dst, C, A, B, n, m in rdi,rsi,rdx,rcx,r8,r9; k at rsp+8.
+    testq %r8, %r8
+    je .L_mm6_ret\@
+    testq %r9, %r9
+    je .L_mm6_ret\@
+    testq $(\th-1), %r8
+    jne \fallback
+    testq $15, %r9
+    jne \fallback
+    movq 8(%rsp), %rax
+    testq %rax, %rax
+    je \fallback
+    testq $3, %rax
+    jne \fallback
+
+    pushq %rbx
+    pushq %rbp
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
+    movq %rax, %r12
+    shlq $6, %r12                  # A/B tile stride (both formats: 64*k)
+    leaq 128(%rdx,%r12), %r13      # biased A end for the k loop
+    imulq %r9, %r8
+    leaq (%rdi,%r8,\elem), %r14    # dst end
+    imulq %rax, %r9
+    leaq (%rcx,%r9,\elem), %r15    # B end
+.L_mm6_rows\@:
+    movq %rcx, %r10
+.L_mm6_cols\@:
+    MM6_BLOCK \op, \bc, \elem, \th, 0, 6
+    MM6_BLOCK \op, \bc, \elem, \th, 6, 5
+    MM6_BLOCK \op, \bc, \elem, \th, 11, 5
+    addq $1024, %rsi
+    addq $1024, %rdi
+    leaq (%r10,%r12,(16/\th)), %r10
+    cmpq %r15, %r10
+    jb .L_mm6_cols\@
+    addq %r12, %rdx
+    addq %r12, %r13
+    cmpq %r14, %rdi
+    jb .L_mm6_rows\@
+    popq %r15
+    popq %r14
+    popq %r13
+    popq %r12
+    popq %rbp
+    popq %rbx
+    vzeroupper
+.L_mm6_ret\@:
+    ret
+    .size \name, .-\name
+    .endm
+
+    MM6_FUNCTION d_fma_mm_nt_8x6_th8, d_fma_mm_nt_8x4_th8, pd, sd, 8, 8
+    MM6_FUNCTION s_fma_mm_nt_16x6_th16, s_fma_mm_nt_16x4_th16, ps, ss, 4, 16
+    .purgem MM6_FUNCTION
+    .purgem MM6_BLOCK
+    .purgem MM6_STEP
+    .purgem MM6_PAIR
+
     .section .note.GNU-stack,"",@progbits
