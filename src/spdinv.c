@@ -12,7 +12,7 @@ extern void d_spdinv_UUt_kernel_th8(f64* dst, f64* U, u64 n);
 // The routine takes ownership of Ps memory.
 void s_spdinv_th16(f32* dst, f32* P, u64 n) {
     // We start by computing the cholesky factorization of P
-    s_zero(dst, n*n); // cholesky assumes zeroed out L
+    s_zero(dst, ((n + 15) / 16) * 16 * n); // cholesky assumes zeroed out L
     s_cholesky_th16(dst, P, n);
 
     // We compute (L⁻1)' by solving X L' = I

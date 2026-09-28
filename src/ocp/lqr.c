@@ -1,42 +1,56 @@
 #include <linalg.h>
 #include <misc.h>
 #include <ocp/lqr.h>
+#include "stride.h"
+#ifndef OCP_TH
+#define OCP_TH 16
+#endif
 
-void init_lqrws(struct lqrws *ws, f32* B,
+void init_lqrws_layout(struct lqrws *ws, f32* B,
                 f32* Ft, f32* Kt, f32* S, 
                 f32* q, f32* r, f32* x0,
-                u64 n, u64 m, u64 N)
+                u64 n, u64 m, u64 N, u64 transposed_B)
 {
     ws->n = n;
     ws->m = m;
     ws->N = N;
+    u64 M = n > m ? n : m;
+    u64 nn = ocp_matrix_elems(n, n, OCP_TH);
+    u64 nm = ocp_matrix_elems(n, m, OCP_TH);
+    u64 mm = ocp_matrix_elems(m, m, OCP_TH);
+    u64 bstride = transposed_B ? ocp_matrix_elems(m, n, OCP_TH) : nm;
 
-    u64 n_floats = N*(n*n + n*m) + // FtB
-        N*n*m + // Kt
-        N*m*m + // S
+    u64 n_elems = N*(nn + bstride) + // FtB
+        N*nm + // Kt
+        N*mm + // S
         N*m + (N+1)*n + // xu
         N*m + (N+1)*n + // qr
-        n + // tmp
-        n;   // zeros 
-    mempool_init(&ws->pool, n_floats << 2, 1);
-    ws->B = (f32*) mempool_alloc_64B_aligned(&ws->pool, N*n*m*sizeof(f32));
-    ws->Ft = (f32*) mempool_alloc_64B_aligned(&ws->pool, N*n*n*sizeof(f32));
-    ws->Kt = (f32*) mempool_alloc_64B_aligned(&ws->pool, N*n*m*sizeof(f32));
-    ws->S = (f32*) mempool_alloc_64B_aligned(&ws->pool, N*m*m*sizeof(f32));
+        M + // tmp
+        M;   // zeros
+    mempool_init(&ws->pool, n_elems * sizeof(f32) + 10 * 64, 1);
+    ws->B = (f32*) mempool_alloc_64B_aligned(&ws->pool, N*bstride*sizeof(f32));
+    ws->Ft = (f32*) mempool_alloc_64B_aligned(&ws->pool, N*nn*sizeof(f32));
+    ws->Kt = (f32*) mempool_alloc_64B_aligned(&ws->pool, N*nm*sizeof(f32));
+    ws->S = (f32*) mempool_alloc_64B_aligned(&ws->pool, N*mm*sizeof(f32));
     ws->x = (f32*) mempool_alloc_64B_aligned(&ws->pool, (N+1)*n*sizeof(f32));
     ws->u = (f32*) mempool_alloc_64B_aligned(&ws->pool, N*m*sizeof(f32));
     ws->q = (f32*) mempool_alloc_64B_aligned(&ws->pool, (N*n+n)*sizeof(f32));
     ws->r = (f32*) mempool_alloc_64B_aligned(&ws->pool, N*m*sizeof(f32));
-    ws->tmp = (f32*) mempool_alloc_64B_aligned(&ws->pool, n*sizeof(f32));
-    ws->zeros = (f32*) mempool_alloc_64B_aligned(&ws->pool, n*sizeof(f32));
+    ws->tmp = (f32*) mempool_alloc_64B_aligned(&ws->pool, M*sizeof(f32));
+    ws->zeros = (f32*) mempool_alloc_64B_aligned(&ws->pool, M*sizeof(f32));
 
-    s_memcpy(ws->B, B, N*n*m);
-    s_memcpy(ws->Ft, Ft, N*n*n);
-    s_memcpy(ws->Kt, Kt, N*n*m);
-    s_memcpy(ws->S, S, N*m*m);
+    s_memcpy(ws->B, B, N*bstride);
+    s_memcpy(ws->Ft, Ft, N*nn);
+    s_memcpy(ws->Kt, Kt, N*nm);
+    s_memcpy(ws->S, S, N*mm);
     for (u64 i=0; i<n; i++) ws->x[i] = x0[i];
     s_memcpy(ws->q, q, N*n+n);
     s_memcpy(ws->r, r, N*m);
+}
+
+void init_lqrws(struct lqrws *ws, f32* B, f32* Ft, f32* Kt, f32* S,
+                f32* q, f32* r, f32* x0, u64 n, u64 m, u64 N) {
+    init_lqrws_layout(ws, B, Ft, Kt, S, q, r, x0, n, m, N, 0);
 }
 
 void lqrws_dealloc(struct lqrws* ws) {
@@ -68,6 +82,10 @@ void lqrsolve_inv(struct lqrws *ws) {
     u64 n = ws->n;
     u64 m = ws->m;
     u64 N = ws->N;
+    u64 nn = ocp_matrix_elems(n, n, OCP_TH);
+    u64 nm = ocp_matrix_elems(n, m, OCP_TH);
+    u64 mm = ocp_matrix_elems(m, m, OCP_TH);
+    u64 bstride = nm;
     f32* x = ws->x;
     f32* u = ws->u;
     f32* q = ws->q;
@@ -81,21 +99,23 @@ void lqrsolve_inv(struct lqrws *ws) {
 
     u64 idx_m = (N-1)*m;
     u64 idx_n = (N-1)*n;
-    u64 idx_nm = (N-1)*n*m;
-    u64 idx_mm = (N-1)*m*m;
-    u64 idx_nn = (N-1)*n*n;
+    u64 idx_nm = (N-1)*nm;
+    u64 idx_b = (N-1)*bstride;
+    u64 idx_mm = (N-1)*mm;
+    u64 idx_nn = (N-1)*nn;
     for (i32 t=N-1; t>0; t--) {
-        fma_mv_t(tmp, r + idx_m, B + idx_nm, q + idx_n+n, n, m);
+        fma_mv_t(tmp, r + idx_m, B + idx_b, q + idx_n+n, n, m);
         fma_mv_n(u + idx_m, zeros, S + idx_mm, tmp, m, m);
-        fma_mv_n(x + idx_n+n, zeros, B + idx_nm, u + idx_m, n, m);
+        fma_mv_n(x + idx_n+n, zeros, B + idx_b, u + idx_m, n, m);
         fma_mv_n(q + idx_n, q + idx_n, Kt + idx_nm, r + idx_m, n, m);
         fma_mv_n(q + idx_n, q + idx_n, Ft + idx_nn, q + idx_n+n, n, n);
         
         idx_m -= m;
         idx_n -= n;
-        idx_nm -= n*m;
-        idx_nn -= n*n;
-        idx_mm -= m*m;
+        idx_nm -= nm;
+        idx_b -= bstride;
+        idx_nn -= nn;
+        idx_mm -= mm;
     } 
     fma_mv_t(tmp, r, B, q + n, n, m);
     fma_mv_n(u, zeros, S, tmp, m, m);
@@ -107,8 +127,9 @@ void lqrsolve_inv(struct lqrws *ws) {
 
         idx_m += m;
         idx_n += n;
-        idx_nm += n*m;
-        idx_nn += n*n;
+        idx_nm += nm;
+        idx_b += bstride;
+        idx_nn += nn;
     }
 }
 
@@ -116,6 +137,10 @@ void lqrsolve_inv_time_invariant(struct lqrws *ws) {
     u64 n = ws->n;
     u64 m = ws->m;
     u64 N = ws->N;
+    u64 nn = ocp_matrix_elems(n, n, OCP_TH);
+    u64 nm = ocp_matrix_elems(n, m, OCP_TH);
+    u64 mm = ocp_matrix_elems(m, m, OCP_TH);
+    u64 bstride = nm;
     f32* x = ws->x;
     f32* u = ws->u;
     f32* q = ws->q;
@@ -129,9 +154,10 @@ void lqrsolve_inv_time_invariant(struct lqrws *ws) {
 
     u64 idx_m = (N-1)*m;
     u64 idx_n = (N-1)*n;
-    u64 idx_nm = (N-1)*n*m;
-    u64 idx_mm = (N-1)*m*m;
-    u64 idx_nn = (N-1)*n*n;
+    u64 idx_nm = (N-1)*nm;
+    u64 idx_b = (N-1)*bstride;
+    u64 idx_mm = (N-1)*mm;
+    u64 idx_nn = (N-1)*nn;
     for (i32 t=N-1; t>0; t--) {
         fma_mv_t(tmp, r + idx_m, B, q + idx_n+n, n, m);
         fma_mv_n(u + idx_m, zeros, S + idx_mm, tmp, m, m);
@@ -141,9 +167,10 @@ void lqrsolve_inv_time_invariant(struct lqrws *ws) {
         
         idx_m -= m;
         idx_n -= n;
-        idx_nm -= n*m;
-        idx_nn -= n*n;
-        idx_mm -= m*m;
+        idx_nm -= nm;
+        idx_b -= bstride;
+        idx_nn -= nn;
+        idx_mm -= mm;
     } 
     fma_mv_t(tmp, r, B, q + n, n, m);
     fma_mv_n(u, zeros, S, tmp, m, m);
@@ -155,8 +182,9 @@ void lqrsolve_inv_time_invariant(struct lqrws *ws) {
 
         idx_m += m;
         idx_n += n;
-        idx_nm += n*m;
-        idx_nn += n*n;
+        idx_nm += nm;
+        idx_b += bstride;
+        idx_nn += nn;
     }
 }
 
@@ -176,6 +204,10 @@ void lqrsolve_hybrid(struct lqrws *ws) {
     u64 n = ws->n;
     u64 m = ws->m;
     u64 N = ws->N;
+    u64 nn = ocp_matrix_elems(n, n, OCP_TH);
+    u64 nm = ocp_matrix_elems(n, m, OCP_TH);
+    u64 mm = ocp_matrix_elems(m, m, OCP_TH);
+    u64 bstride = ocp_matrix_elems(m, n, OCP_TH);
     f32* x = ws->x;
     f32* u = ws->u;
     f32* q = ws->q;
@@ -189,33 +221,36 @@ void lqrsolve_hybrid(struct lqrws *ws) {
 
     u64 idx_m = (N-1)*m;
     u64 idx_n = (N-1)*n;
-    u64 idx_nm = (N-1)*n*m;
-    u64 idx_mm = (N-1)*m*m;
-    u64 idx_nn = (N-1)*n*n;
+    u64 idx_nm = (N-1)*nm;
+    u64 idx_b = (N-1)*bstride;
+    u64 idx_mm = (N-1)*mm;
+    u64 idx_nn = (N-1)*nn;
     for (i32 t=N-1; t>0; t--) {
-        fma_mv_n(tmp, r + idx_m, Bt + idx_nm, q + idx_n+n, m, n);
+        fma_mv_n(tmp, r + idx_m, Bt + idx_b, q + idx_n+n, m, n);
         fma_mv_n(u + idx_m, zeros, S + idx_mm, tmp, m, m);
         fma_mv_n(q + idx_n, q + idx_n, Kt + idx_nm, tmp, n, m);
         fma_mv_n(q + idx_n, q + idx_n, At + idx_nn, q + idx_n+n, n, n);
         
         idx_m -= m;
         idx_n -= n;
-        idx_nm -= n*m;
-        idx_nn -= n*n;
-        idx_mm -= m*m;
+        idx_nm -= nm;
+        idx_b -= bstride;
+        idx_nn -= nn;
+        idx_mm -= mm;
     } 
-    fma_mv_n(tmp, r, Bt, q + n, n, m);
+    fma_mv_n(tmp, r, Bt, q + n, m, n);
     fma_mv_n(u, zeros, S, tmp, m, m);
 
     for (u64 t=0; t<N; t++) {
         fma_mv_t(u + idx_m, u + idx_m, Kt + idx_nm, x + idx_n, n, m);
-        fma_mv_t(x + idx_n+n, zeros, Bt + idx_nm, u + idx_m, m, n);
+        fma_mv_t(x + idx_n+n, zeros, Bt + idx_b, u + idx_m, m, n);
         fma_mv_t(x + idx_n+n, x + idx_n+n, At + idx_nn, x + idx_n, n, n);
 
         idx_m += m;
         idx_n += n;
-        idx_nm += n*m;
-        idx_nn += n*n;
+        idx_nm += nm;
+        idx_b += bstride;
+        idx_nn += nn;
     }
 }
 
@@ -226,6 +261,10 @@ void lqrsolve_hybrid_time_invariant(struct lqrws *ws) {
     u64 n = ws->n;
     u64 m = ws->m;
     u64 N = ws->N;
+    u64 nn = ocp_matrix_elems(n, n, OCP_TH);
+    u64 nm = ocp_matrix_elems(n, m, OCP_TH);
+    u64 mm = ocp_matrix_elems(m, m, OCP_TH);
+    u64 bstride = ocp_matrix_elems(m, n, OCP_TH);
     f32* x = ws->x;
     f32* u = ws->u;
     f32* q = ws->q;
@@ -239,9 +278,10 @@ void lqrsolve_hybrid_time_invariant(struct lqrws *ws) {
 
     u64 idx_m = (N-1)*m;
     u64 idx_n = (N-1)*n;
-    u64 idx_nm = (N-1)*n*m;
-    u64 idx_mm = (N-1)*m*m;
-    u64 idx_nn = (N-1)*n*n;
+    u64 idx_nm = (N-1)*nm;
+    u64 idx_b = (N-1)*bstride;
+    u64 idx_mm = (N-1)*mm;
+    u64 idx_nn = (N-1)*nn;
     for (i32 t=N-1; t>0; t--) {
         fma_mv_n(tmp, r + idx_m, Bt, q + idx_n+n, m, n);
         fma_mv_n(u + idx_m, zeros, S + idx_mm, tmp, m, m);
@@ -250,11 +290,12 @@ void lqrsolve_hybrid_time_invariant(struct lqrws *ws) {
         
         idx_m -= m;
         idx_n -= n;
-        idx_nm -= n*m;
-        idx_nn -= n*n;
-        idx_mm -= m*m;
+        idx_nm -= nm;
+        idx_b -= bstride;
+        idx_nn -= nn;
+        idx_mm -= mm;
     } 
-    fma_mv_n(tmp, r, Bt, q + n, n, m);
+    fma_mv_n(tmp, r, Bt, q + n, m, n);
     fma_mv_n(u, zeros, S, tmp, m, m);
 
     for (u64 t=0; t<N; t++) {
@@ -264,8 +305,9 @@ void lqrsolve_hybrid_time_invariant(struct lqrws *ws) {
 
         idx_m += m;
         idx_n += n;
-        idx_nm += n*m;
-        idx_nn += n*n;
+        idx_nm += nm;
+        idx_b += bstride;
+        idx_nn += nn;
     }
 }
 
@@ -284,6 +326,10 @@ void lqrsolve_chol(struct lqrws *ws) {
     u64 n = ws->n;
     u64 m = ws->m;
     u64 N = ws->N;
+    u64 nn = ocp_matrix_elems(n, n, OCP_TH);
+    u64 nm = ocp_matrix_elems(n, m, OCP_TH);
+    u64 mm = ocp_matrix_elems(m, m, OCP_TH);
+    u64 bstride = ocp_matrix_elems(m, n, OCP_TH);
     f32* x = ws->x;
     f32* u = ws->u;
     f32* q = ws->q;
@@ -297,11 +343,12 @@ void lqrsolve_chol(struct lqrws *ws) {
 
     u32 idx_m = (N-1)*m;
     u32 idx_n = (N-1)*n;
-    u32 idx_nm = (N-1)*n*m;
-    u32 idx_mm = (N-1)*m*m;
-    u32 idx_nn = (N-1)*n*n;
+    u64 idx_nm = (N-1)*nm;
+    u64 idx_b = (N-1)*bstride;
+    u64 idx_mm = (N-1)*mm;
+    u64 idx_nn = (N-1)*nn;
     for (i32 t=N-1; t>0; t--) {
-        fma_mv_n(tmp, r + idx_m, Bt + idx_nm, q + idx_n + n, m, n);
+        fma_mv_n(tmp, r + idx_m, Bt + idx_b, q + idx_n + n, m, n);
         s_zero(u + idx_m, m);
         trsv_lower_n(tmp, u + idx_m, Lam + idx_mm, m);
         s_scalar_multiply(u + idx_m, -1.0f, m);
@@ -310,9 +357,10 @@ void lqrsolve_chol(struct lqrws *ws) {
                 
         idx_m -= m;
         idx_n -= n;
-        idx_nm -= n*m;
-        idx_nn -= n*n;
-        idx_mm -= m*m;
+        idx_nm -= nm;
+        idx_b -= bstride;
+        idx_nn -= nn;
+        idx_mm -= mm;
     } 
     fma_mv_n(tmp, r, Bt, q + n, m, n);
     s_zero(u, m);
@@ -324,14 +372,15 @@ void lqrsolve_chol(struct lqrws *ws) {
         s_axpy(u + idx_m, tmp, 1.0f, -1.0f, m);
         s_zero(u + idx_m, m);
         trsv_lower_t(tmp, u + idx_m, Lam + idx_mm, m);
-        fma_mv_t(x + idx_n+n, zeros, Bt + idx_nm, u + idx_m, m, n);
+        fma_mv_t(x + idx_n+n, zeros, Bt + idx_b, u + idx_m, m, n);
         fma_mv_t(x + idx_n+n, x + idx_n+n, At + idx_nn, x + idx_n, n, n);
 
-        idx_mm += m*m;
+        idx_mm += mm;
         idx_m += m;
         idx_n += n;
-        idx_nm += n*m;
-        idx_nn += n*n;
+        idx_nm += nm;
+        idx_b += bstride;
+        idx_nn += nn;
     }
 }
 
@@ -342,6 +391,10 @@ void lqrsolve_chol_time_invariant(struct lqrws *ws) {
     u64 n = ws->n;
     u64 m = ws->m;
     u64 N = ws->N;
+    u64 nn = ocp_matrix_elems(n, n, OCP_TH);
+    u64 nm = ocp_matrix_elems(n, m, OCP_TH);
+    u64 mm = ocp_matrix_elems(m, m, OCP_TH);
+    u64 bstride = ocp_matrix_elems(m, n, OCP_TH);
     f32* x = ws->x;
     f32* u = ws->u;
     f32* q = ws->q;
@@ -355,9 +408,10 @@ void lqrsolve_chol_time_invariant(struct lqrws *ws) {
 
     u32 idx_m = (N-1)*m;
     u32 idx_n = (N-1)*n;
-    u32 idx_nm = (N-1)*n*m;
-    u32 idx_mm = (N-1)*m*m;
-    u32 idx_nn = (N-1)*n*n;
+    u64 idx_nm = (N-1)*nm;
+    u64 idx_b = (N-1)*bstride;
+    u64 idx_mm = (N-1)*mm;
+    u64 idx_nn = (N-1)*nn;
     for (i32 t=N-1; t>0; t--) {
         fma_mv_n(tmp, r + idx_m, Bt, q + idx_n + n, m, n);
         s_zero(u + idx_m, m);
@@ -368,9 +422,10 @@ void lqrsolve_chol_time_invariant(struct lqrws *ws) {
                 
         idx_m -= m;
         idx_n -= n;
-        idx_nm -= n*m;
-        idx_nn -= n*n;
-        idx_mm -= m*m;
+        idx_nm -= nm;
+        idx_b -= bstride;
+        idx_nn -= nn;
+        idx_mm -= mm;
     } 
     fma_mv_n(tmp, r, Bt, q + n, m, n);
     s_zero(u, m);
@@ -385,10 +440,11 @@ void lqrsolve_chol_time_invariant(struct lqrws *ws) {
         fma_mv_t(x + idx_n+n, zeros, Bt, u + idx_m, m, n);
         fma_mv_t(x + idx_n+n, x + idx_n+n, At, x + idx_n, n, n);
 
-        idx_mm += m*m;
+        idx_mm += mm;
         idx_m += m;
         idx_n += n;
-        idx_nm += n*m;
-        idx_nn += n*n;
+        idx_nm += nm;
+        idx_b += bstride;
+        idx_nn += nn;
     }
 }

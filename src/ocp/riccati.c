@@ -1,38 +1,44 @@
 #include <ocp/riccati.h>
+#include "stride.h"
+#ifndef OCP_TH
+#define OCP_TH 16
+#endif
 
 void init_riccati_ws(struct riccatiws* ws, f32* A, f32* B,
                     f32* Q, f32* R, u64 n, u64 m, u64 N)
 {
     u64 M = n > m ? n : m;
+    u64 nn = ocp_matrix_elems(n, n, OCP_TH);
+    u64 nm = ocp_matrix_elems(n, m, OCP_TH);
+    u64 mn = ocp_matrix_elems(m, n, OCP_TH);
+    u64 mm = ocp_matrix_elems(m, m, OCP_TH);
+    u64 tmp_elems = ocp_matrix_elems(M, M, OCP_TH);
     ws->N = N;
     ws->n = n;
     ws->m = m;
-    u64 n_f32s = 3 * N * n * m + // B, Bt, K
-        2 * N * n * n + // Ft, Q
-        2 * N * m * m + // S, R
-        5 * M * M; // tmp1, tmp2, tmp3, zeros
-    mempool_init(&ws->pool, n_f32s << 2, 1);
+    u64 n_elems = N * (2*nm + mn + 2*nn + 2*mm) + 5*tmp_elems;
+    mempool_init(&ws->pool, n_elems * sizeof(f32) + 12 * 64, 1);
 
-    ws->Ft = (f32*) mempool_alloc_64B_aligned(&ws->pool, N*n*n*sizeof(f32));
-    ws->Bt = (f32*) mempool_alloc_64B_aligned(&ws->pool, N*n*m*sizeof(f32));
-    ws->B = (f32*) mempool_alloc_64B_aligned(&ws->pool, N*n*m*sizeof(f32));
-    ws->S = (f32*) mempool_alloc_64B_aligned(&ws->pool, N*m*m*sizeof(f32));
-    ws->Kt = (f32*) mempool_alloc_64B_aligned(&ws->pool, N*n*m*sizeof(f32));
-    ws->Q = (f32*) mempool_alloc_64B_aligned(&ws->pool, N*n*n*sizeof(f32));
-    ws->R = (f32*) mempool_alloc_64B_aligned(&ws->pool, N*m*m*sizeof(f32));
-    ws->tmp1 = (f32*) mempool_alloc_64B_aligned(&ws->pool, M*M*sizeof(f32));
-    ws->tmp2 = (f32*) mempool_alloc_64B_aligned(&ws->pool, M*M*sizeof(f32));
-    ws->tmp3 = (f32*) mempool_alloc_64B_aligned(&ws->pool, M*M*sizeof(f32));
-    ws->tmp4 = (f32*) mempool_alloc_64B_aligned(&ws->pool, M*M*sizeof(f32));
-    ws->zeros = (f32*) mempool_alloc_64B_aligned(&ws->pool, n*n*sizeof(f32));
+    ws->Ft = (f32*) mempool_alloc_64B_aligned(&ws->pool, N*nn*sizeof(f32));
+    ws->Bt = (f32*) mempool_alloc_64B_aligned(&ws->pool, N*mn*sizeof(f32));
+    ws->B = (f32*) mempool_alloc_64B_aligned(&ws->pool, N*nm*sizeof(f32));
+    ws->S = (f32*) mempool_alloc_64B_aligned(&ws->pool, N*mm*sizeof(f32));
+    ws->Kt = (f32*) mempool_alloc_64B_aligned(&ws->pool, N*nm*sizeof(f32));
+    ws->Q = (f32*) mempool_alloc_64B_aligned(&ws->pool, N*nn*sizeof(f32));
+    ws->R = (f32*) mempool_alloc_64B_aligned(&ws->pool, N*mm*sizeof(f32));
+    ws->tmp1 = (f32*) mempool_alloc_64B_aligned(&ws->pool, tmp_elems*sizeof(f32));
+    ws->tmp2 = (f32*) mempool_alloc_64B_aligned(&ws->pool, tmp_elems*sizeof(f32));
+    ws->tmp3 = (f32*) mempool_alloc_64B_aligned(&ws->pool, tmp_elems*sizeof(f32));
+    ws->tmp4 = (f32*) mempool_alloc_64B_aligned(&ws->pool, tmp_elems*sizeof(f32));
+    ws->zeros = (f32*) mempool_alloc_64B_aligned(&ws->pool, tmp_elems*sizeof(f32));
     
     for (u64 t=0; t < N; ++t)
-        transpose(ws->Ft + t*n*n, A + t*n*n, n, n);
-    s_memcpy(ws->B, B, N*n*m);
+        transpose(ws->Ft + t*nn, A + t*nn, n, n);
+    s_memcpy(ws->B, B, N*nm);
     for (u64 t=0; t<N; ++t)
-        transpose(ws->Bt + t*n*m, B + t*n*m, n, m);
-    s_memcpy(ws->Q, Q, N*n*n);
-    s_memcpy(ws->R, R, N*m*m);
+        transpose(ws->Bt + t*mn, B + t*nm, n, m);
+    s_memcpy(ws->Q, Q, N*nn);
+    s_memcpy(ws->R, R, N*mm);
 }
 
 void riccati_ws_dealloc(struct riccatiws* ws) {
@@ -57,6 +63,10 @@ void riccati_solve_inv(struct riccatiws* ws) {
     u64 n = ws->n;
     u64 m = ws->m;
     u64 N = ws->N;
+    u64 nn = ocp_matrix_elems(n, n, OCP_TH);
+    u64 nm = ocp_matrix_elems(n, m, OCP_TH);
+    u64 mn = ocp_matrix_elems(m, n, OCP_TH);
+    u64 mm = ocp_matrix_elems(m, m, OCP_TH);
     f32* Bt = ws->Bt;
     f32* B = ws->B;
     f32* Ft = ws->Ft;
@@ -70,24 +80,24 @@ void riccati_solve_inv(struct riccatiws* ws) {
     f32* Q = ws->Q;
 
     for (i64 t = N-1; t>=1; t--) {
-        fma_mm_nt(tmp1, zeros, Bt + t*n*m, Q + t*n*n, m, n, n);
-        fma_mm_nt(tmp2, zeros, Ft + t*n*n, Q + t*n*n, n, n, n);
-        fma_mm_nt(tmp3, R + t*m*m, tmp1, Bt + t*n*m, m, m, n);
-        spdinv(S + t*m*m, tmp3, m);
-        s_scalar_multiply(S + t*m*m, -1.0f, m*m);
-        fma_mm_nt(tmp3, zeros, S + t*m*m, B + t*n*m, m, n, m);
-        fma_mm_nt(Kt + t*n*m, zeros, tmp2, tmp3, n, m, n);
-        fma_mm_nt(Ft + t*n*n, Ft + t*n*n, Kt + t*n*m, B + t*n*m, n, n, m);
-        fma_mm_nt(Q + (t-1)*n*n, Q + (t-1)*n*n, tmp2, Ft + t*n*n, n, n, n);
-        transpose(tmp2, Q + (t-1)*n*n, n, n);
-        s_axpy(tmp2, Q + (t-1)*n*n, 0.5, 0.5, n*n);
+        fma_mm_nt(tmp1, zeros, Bt + t*mn, Q + t*nn, m, n, n);
+        fma_mm_nt(tmp2, zeros, Ft + t*nn, Q + t*nn, n, n, n);
+        fma_mm_nt(tmp3, R + t*mm, tmp1, Bt + t*mn, m, m, n);
+        spdinv(S + t*mm, tmp3, m);
+        s_scalar_multiply(S + t*mm, -1.0f, mm);
+        fma_mm_nt(tmp3, zeros, S + t*mm, B + t*nm, m, n, m);
+        fma_mm_nt(Kt + t*nm, zeros, tmp2, tmp3, n, m, n);
+        fma_mm_nt(Ft + t*nn, Ft + t*nn, Kt + t*nm, B + t*nm, n, n, m);
+        fma_mm_nt(Q + (t-1)*nn, Q + (t-1)*nn, tmp2, Ft + t*nn, n, n, n);
+        transpose(tmp2, Q + (t-1)*nn, n, n);
+        s_axpy(tmp2, Q + (t-1)*nn, 0.5, 0.5, nn);
     }
 
     fma_mm_nt(tmp1, zeros, Bt, Q, m, n, n);
     fma_mm_nt(tmp2, zeros, Ft, Q, n, n, n);
     fma_mm_nt(tmp3, R, tmp1, Bt, m, m, n);
     spdinv(S, tmp3, m);
-    s_scalar_multiply(S, -1.0f, m*m);
+    s_scalar_multiply(S, -1.0f, mm);
     fma_mm_nt(tmp3, zeros, S, B, m, n, m);
     fma_mm_nt(Kt, zeros, tmp2, tmp3, n, m, n);
     fma_mm_nt(Ft, Ft, Kt, B, n, n, m);
@@ -99,6 +109,10 @@ void riccati_solve_inv_time_invariant(struct riccatiws* ws) {
     u64 n = ws->n;
     u64 m = ws->m;
     u64 N = ws->N;
+    u64 nn = ocp_matrix_elems(n, n, OCP_TH);
+    u64 nm = ocp_matrix_elems(n, m, OCP_TH);
+    u64 mn = ocp_matrix_elems(m, n, OCP_TH);
+    u64 mm = ocp_matrix_elems(m, m, OCP_TH);
     f32* Bt = ws->Bt;
     f32* B = ws->B;
     f32* Ft = ws->Ft;
@@ -112,24 +126,24 @@ void riccati_solve_inv_time_invariant(struct riccatiws* ws) {
     f32* Q = ws->Q;
 
     for (i64 t = N-1; t>=1; t--) {
-        fma_mm_nt(tmp1, zeros, Bt, Q + t*n*n, m, n, n);
-        fma_mm_nt(tmp2, zeros, Ft + t*n*n, Q + t*n*n, n, n, n);
-        fma_mm_nt(tmp3, R + t*m*m, tmp1, Bt + t*n*m, m, m, n);
-        spdinv(S + t*m*m, tmp3, m);
-        s_scalar_multiply(S + t*m*m, -1.0f, m*m);
-        fma_mm_nt(tmp3, zeros, S + t*m*m, B, m, n, m);
-        fma_mm_nt(Kt + t*n*m, zeros, tmp2, tmp3, n, m, n);
-        fma_mm_nt(Ft + t*n*n, Ft + t*n*n, Kt + t*n*m, B, n, n, m);
-        fma_mm_nt(Q + (t-1)*n*n, Q + (t-1)*n*n, tmp2, Ft + t*n*n, n, n, n);
-        transpose(tmp2, Q + (t-1)*n*n, n, n);
-        s_axpy(tmp2, Q + (t-1)*n*n, 0.5, 0.5, n*n);
+        fma_mm_nt(tmp1, zeros, Bt, Q + t*nn, m, n, n);
+        fma_mm_nt(tmp2, zeros, Ft + t*nn, Q + t*nn, n, n, n);
+        fma_mm_nt(tmp3, R + t*mm, tmp1, Bt + t*mn, m, m, n);
+        spdinv(S + t*mm, tmp3, m);
+        s_scalar_multiply(S + t*mm, -1.0f, mm);
+        fma_mm_nt(tmp3, zeros, S + t*mm, B, m, n, m);
+        fma_mm_nt(Kt + t*nm, zeros, tmp2, tmp3, n, m, n);
+        fma_mm_nt(Ft + t*nn, Ft + t*nn, Kt + t*nm, B, n, n, m);
+        fma_mm_nt(Q + (t-1)*nn, Q + (t-1)*nn, tmp2, Ft + t*nn, n, n, n);
+        transpose(tmp2, Q + (t-1)*nn, n, n);
+        s_axpy(tmp2, Q + (t-1)*nn, 0.5, 0.5, nn);
     }
 
     fma_mm_nt(tmp1, zeros, Bt, Q, m, n, n);
     fma_mm_nt(tmp2, zeros, Ft, Q, n, n, n);
     fma_mm_nt(tmp3, R, tmp1, Bt, m, m, n);
     spdinv(S, tmp3, m);
-    s_scalar_multiply(S, -1.0f, m*m);
+    s_scalar_multiply(S, -1.0f, mm);
     fma_mm_nt(tmp3, zeros, S, B, m, n, m);
     fma_mm_nt(Kt, zeros, tmp2, tmp3, n, m, n);
     fma_mm_nt(Ft, Ft, Kt, B, n, n, m);
@@ -159,6 +173,10 @@ void riccati_solve_chol(struct riccatiws* ws) {
     u64 N = ws->N;
     u64 n = ws->n;
     u64 m = ws->m;
+    u64 nn = ocp_matrix_elems(n, n, OCP_TH);
+    u64 nm = ocp_matrix_elems(n, m, OCP_TH);
+    u64 mn = ocp_matrix_elems(m, n, OCP_TH);
+    u64 mm = ocp_matrix_elems(m, m, OCP_TH);
     f32* Q = ws->Q;
     f32* R = ws->R;
     f32* At = ws->Ft;
@@ -172,23 +190,23 @@ void riccati_solve_chol(struct riccatiws* ws) {
     f32* zeros = ws->zeros;
 
     for (i32 t = N-1; t>=1; t--) {
-        fma_mm_nt(tmp1, zeros, At + t*n*n, Q + t*n*n, n, n, n);
-        fma_mm_nt(tmp2, zeros, Bt + t*n*m, Q + t*n*n, m, n, n);
-        fma_mm_nt(tmp3, R + t*m*m, tmp2, Bt + t*n*m, m, m, n);
-        s_zero(Lam + t*m*m, m*m);
-        cholesky(Lam + t*m*m, tmp3, m);
-        fma_mm_nt(L + t*n*m, zeros, tmp1, Bt + t*n*m, n, m, n);
-        trsm_right_lower_t(L + t*n*m, L + t*n*m, Lam + t*m*m, n, m);
-        fma_mm_nt(Q + (t-1)*n*n, Q + (t-1)*n*n, tmp1, At + t*n*n, n, n, n);
-        synrk_nt(Q + (t-1)*n*n, Q + (t-1)*n*n, L + t*n*m, n, m);
-        transpose(tmp2, Q + (t-1)*n*n, n, n);
-        s_axpy(tmp2, Q + (t-1)*n*n, 0.5, 0.5, n*n);
+        fma_mm_nt(tmp1, zeros, At + t*nn, Q + t*nn, n, n, n);
+        fma_mm_nt(tmp2, zeros, Bt + t*mn, Q + t*nn, m, n, n);
+        fma_mm_nt(tmp3, R + t*mm, tmp2, Bt + t*mn, m, m, n);
+        s_zero(Lam + t*mm, mm);
+        cholesky(Lam + t*mm, tmp3, m);
+        fma_mm_nt(L + t*nm, zeros, tmp1, Bt + t*mn, n, m, n);
+        trsm_right_lower_t(L + t*nm, L + t*nm, Lam + t*mm, n, m);
+        fma_mm_nt(Q + (t-1)*nn, Q + (t-1)*nn, tmp1, At + t*nn, n, n, n);
+        synrk_nt(Q + (t-1)*nn, Q + (t-1)*nn, L + t*nm, n, m);
+        transpose(tmp2, Q + (t-1)*nn, n, n);
+        s_axpy(tmp2, Q + (t-1)*nn, 0.5, 0.5, nn);
     }
 
     fma_mm_nt(tmp1, zeros, At, Q, n, n, n);
     fma_mm_nt(tmp2, zeros, Bt, Q, m, n, n);
     fma_mm_nt(tmp3, R, tmp2, Bt, m, m, n);
-    s_zero(Lam, m*m);
+    s_zero(Lam, mm);
     cholesky(Lam, tmp3, m);
     fma_mm_nt(L, zeros, tmp1, Bt, n, m, n);
     trsm_right_lower_t(L, L, Lam, n, m);
@@ -201,6 +219,10 @@ void riccati_solve_chol_time_invariant(struct riccatiws* ws) {
     u64 N = ws->N;
     u64 n = ws->n;
     u64 m = ws->m;
+    u64 nn = ocp_matrix_elems(n, n, OCP_TH);
+    u64 nm = ocp_matrix_elems(n, m, OCP_TH);
+    u64 mn = ocp_matrix_elems(m, n, OCP_TH);
+    u64 mm = ocp_matrix_elems(m, m, OCP_TH);
     f32* Q = ws->Q;
     f32* R = ws->R;
     f32* At = ws->Ft;
@@ -214,23 +236,23 @@ void riccati_solve_chol_time_invariant(struct riccatiws* ws) {
     f32* zeros = ws->zeros;
 
     for (i32 t = N-1; t>=1; t--) {
-        fma_mm_nt(tmp1, zeros, At, Q + t*n*n, n, n, n);
-        fma_mm_nt(tmp2, zeros, Bt, Q + t*n*n, m, n, n);
-        fma_mm_nt(tmp3, R + t*m*m, tmp2, Bt, m, m, n);
-        s_zero(Lam + t*m*m, m*m);
-        cholesky(Lam + t*m*m, tmp3, m);
-        fma_mm_nt(L + t*n*m, zeros, tmp1, Bt, n, m, n);
-        trsm_right_lower_t(L + t*n*m, L + t*n*m, Lam + t*m*m, n, m);
-        fma_mm_nt(Q + (t-1)*n*n, Q + (t-1)*n*n, tmp1, At, n, n, n);
-        synrk_nt(Q + (t-1)*n*n, Q + (t-1)*n*n, L + t*n*m, n, m);
-        transpose(tmp2, Q + (t-1)*n*n, n, n);
-        s_axpy(tmp2, Q + (t-1)*n*n, 0.5, 0.5, n*n);
+        fma_mm_nt(tmp1, zeros, At, Q + t*nn, n, n, n);
+        fma_mm_nt(tmp2, zeros, Bt, Q + t*nn, m, n, n);
+        fma_mm_nt(tmp3, R + t*mm, tmp2, Bt, m, m, n);
+        s_zero(Lam + t*mm, mm);
+        cholesky(Lam + t*mm, tmp3, m);
+        fma_mm_nt(L + t*nm, zeros, tmp1, Bt, n, m, n);
+        trsm_right_lower_t(L + t*nm, L + t*nm, Lam + t*mm, n, m);
+        fma_mm_nt(Q + (t-1)*nn, Q + (t-1)*nn, tmp1, At, n, n, n);
+        synrk_nt(Q + (t-1)*nn, Q + (t-1)*nn, L + t*nm, n, m);
+        transpose(tmp2, Q + (t-1)*nn, n, n);
+        s_axpy(tmp2, Q + (t-1)*nn, 0.5, 0.5, nn);
     }
 
     fma_mm_nt(tmp1, zeros, At, Q, n, n, n);
     fma_mm_nt(tmp2, zeros, Bt, Q, m, n, n);
     fma_mm_nt(tmp3, R, tmp2, Bt, m, m, n);
-    s_zero(Lam, m*m);
+    s_zero(Lam, mm);
     cholesky(Lam, tmp3, m);
     fma_mm_nt(L, zeros, tmp1, Bt, n, m, n);
     trsm_right_lower_t(L, L, Lam, n, m);
@@ -255,6 +277,10 @@ void riccati_solve_hybrid(struct riccatiws* ws) {
     u64 N = ws->N;
     u64 n = ws->n;
     u64 m = ws->m;
+    u64 nn = ocp_matrix_elems(n, n, OCP_TH);
+    u64 nm = ocp_matrix_elems(n, m, OCP_TH);
+    u64 mn = ocp_matrix_elems(m, n, OCP_TH);
+    u64 mm = ocp_matrix_elems(m, m, OCP_TH);
     f32* Q = ws->Q;
     f32* R = ws->R;
     f32* At = ws->Ft;
@@ -268,40 +294,40 @@ void riccati_solve_hybrid(struct riccatiws* ws) {
     f32* zeros = ws->zeros;
 
     for (i32 t = N-1; t>=1; t--) {
-        fma_mm_nt(tmp1, zeros, At + t*n*n, Q + t*n*n, n, n, n);
-        fma_mm_nt(tmp2, zeros, Bt + t*n*m, Q + t*n*n, m, n, n);
-        fma_mm_nt(tmp3, R + t*m*m, tmp2, Bt + t*n*m, m, m, n);
-        s_zero(S + t*m*m, m*m);
-        cholesky(S + t*m*m, tmp3, m);
-        fma_mm_nt(tmp3, zeros, tmp1, Bt + t*n*m, n, m, n);
-        trsm_right_lower_t(tmp3, tmp3, S + t*m*m, n, m);
-        fma_mm_nt(Q + (t-1)*n*n, Q + (t-1)*n*n, tmp1, At + t*n*n, n, n, n);
-        synrk_nt(Q + (t-1)*n*n, Q + (t-1)*n*n, tmp3, n, m);
-        transpose(tmp2, Q + (t-1)*n*n, n, n);
-        s_axpy(tmp2, Q + (t-1)*n*n, 0.5, 0.5, n*n);
+        fma_mm_nt(tmp1, zeros, At + t*nn, Q + t*nn, n, n, n);
+        fma_mm_nt(tmp2, zeros, Bt + t*mn, Q + t*nn, m, n, n);
+        fma_mm_nt(tmp3, R + t*mm, tmp2, Bt + t*mn, m, m, n);
+        s_zero(S + t*mm, mm);
+        cholesky(S + t*mm, tmp3, m);
+        fma_mm_nt(tmp3, zeros, tmp1, Bt + t*mn, n, m, n);
+        trsm_right_lower_t(tmp3, tmp3, S + t*mm, n, m);
+        fma_mm_nt(Q + (t-1)*nn, Q + (t-1)*nn, tmp1, At + t*nn, n, n, n);
+        synrk_nt(Q + (t-1)*nn, Q + (t-1)*nn, tmp3, n, m);
+        transpose(tmp2, Q + (t-1)*nn, n, n);
+        s_axpy(tmp2, Q + (t-1)*nn, 0.5, 0.5, nn);
         
         materialize_identity(tmp2, m);
-        trsm_right_lower_t(tmp2, tmp2, S + t*m*m, m, m);
-        s_scalar_multiply(tmp2, -1.0f, m*m);
-        fma_mm_nt(Kt + t*n*m, zeros, tmp3, tmp2, n, m, m);
-        spdinv_UUt_kernel(S + t*m*m, tmp2, m);
-        s_scalar_multiply(S + t*m*m, -1.0f, m*m);
+        trsm_right_lower_t(tmp2, tmp2, S + t*mm, m, m);
+        s_scalar_multiply(tmp2, -1.0f, mm);
+        fma_mm_nt(Kt + t*nm, zeros, tmp3, tmp2, n, m, m);
+        spdinv_UUt_kernel(S + t*mm, tmp2, m);
+        s_scalar_multiply(S + t*mm, -1.0f, mm);
     }
 
     fma_mm_nt(tmp1, zeros, At, Q, n, n, n);
     fma_mm_nt(tmp2, zeros, Bt, Q, m, n, n);
     fma_mm_nt(tmp3, R, tmp2, Bt, m, m, n);
-    s_zero(S, m*m);
+    s_zero(S, mm);
     cholesky(S, tmp3, m);
     fma_mm_nt(tmp3, zeros, tmp1, Bt, n, m, n);
     trsm_right_lower_t(tmp3, tmp3, S, n, m);
     
     materialize_identity(tmp2, m);
     trsm_right_lower_t(tmp2, tmp2, S, m, m);
-    s_scalar_multiply(tmp2, -1.0f, m*m);
+    s_scalar_multiply(tmp2, -1.0f, mm);
     fma_mm_nt(Kt, zeros, tmp3, tmp2, n, m, m);
     spdinv_UUt_kernel(S, tmp2, m);
-    s_scalar_multiply(S, -1.0f, m*m);
+    s_scalar_multiply(S, -1.0f, mm);
 }
 
 void riccati_solve_hybrid_time_invariant(struct riccatiws* ws) {
@@ -310,6 +336,10 @@ void riccati_solve_hybrid_time_invariant(struct riccatiws* ws) {
     u64 N = ws->N;
     u64 n = ws->n;
     u64 m = ws->m;
+    u64 nn = ocp_matrix_elems(n, n, OCP_TH);
+    u64 nm = ocp_matrix_elems(n, m, OCP_TH);
+    u64 mn = ocp_matrix_elems(m, n, OCP_TH);
+    u64 mm = ocp_matrix_elems(m, m, OCP_TH);
     f32* Q = ws->Q;
     f32* R = ws->R;
     f32* At = ws->Ft;
@@ -323,40 +353,40 @@ void riccati_solve_hybrid_time_invariant(struct riccatiws* ws) {
     f32* zeros = ws->zeros;
 
     for (i32 t = N-1; t>=1; t--) {
-        fma_mm_nt(tmp1, zeros, At, Q + t*n*n, n, n, n);
-        fma_mm_nt(tmp2, zeros, Bt, Q + t*n*n, m, n, n);
-        fma_mm_nt(tmp3, R + t*m*m, tmp2, Bt, m, m, n);
-        s_zero(S + t*m*m, m*m);
-        cholesky(S + t*m*m, tmp3, m);
+        fma_mm_nt(tmp1, zeros, At, Q + t*nn, n, n, n);
+        fma_mm_nt(tmp2, zeros, Bt, Q + t*nn, m, n, n);
+        fma_mm_nt(tmp3, R + t*mm, tmp2, Bt, m, m, n);
+        s_zero(S + t*mm, mm);
+        cholesky(S + t*mm, tmp3, m);
         fma_mm_nt(tmp3, zeros, tmp1, Bt, n, m, n);
-        trsm_right_lower_t(tmp3, tmp3, S + t*m*m, n, m);
-        fma_mm_nt(Q + (t-1)*n*n, Q + (t-1)*n*n, tmp1, At, n, n, n);
-        synrk_nt(Q + (t-1)*n*n, Q + (t-1)*n*n, tmp3, n, m);
-        transpose(tmp2, Q + (t-1)*n*n, n, n);
-        s_axpy(tmp2, Q + (t-1)*n*n, 0.5, 0.5, n*n);
+        trsm_right_lower_t(tmp3, tmp3, S + t*mm, n, m);
+        fma_mm_nt(Q + (t-1)*nn, Q + (t-1)*nn, tmp1, At, n, n, n);
+        synrk_nt(Q + (t-1)*nn, Q + (t-1)*nn, tmp3, n, m);
+        transpose(tmp2, Q + (t-1)*nn, n, n);
+        s_axpy(tmp2, Q + (t-1)*nn, 0.5, 0.5, nn);
         
         materialize_identity(tmp2, m);
-        trsm_right_lower_t(tmp2, tmp2, S + t*m*m, m, m);
-        s_scalar_multiply(tmp2, -1.0f, m*m);
-        fma_mm_nt(Kt + t*n*m, zeros, tmp3, tmp2, n, m, m);
-        spdinv_UUt_kernel(S + t*m*m, tmp2, m);
-        s_scalar_multiply(S + t*m*m, -1.0f, m*m);
+        trsm_right_lower_t(tmp2, tmp2, S + t*mm, m, m);
+        s_scalar_multiply(tmp2, -1.0f, mm);
+        fma_mm_nt(Kt + t*nm, zeros, tmp3, tmp2, n, m, m);
+        spdinv_UUt_kernel(S + t*mm, tmp2, m);
+        s_scalar_multiply(S + t*mm, -1.0f, mm);
     }
 
     fma_mm_nt(tmp1, zeros, At, Q, n, n, n);
     fma_mm_nt(tmp2, zeros, Bt, Q, m, n, n);
     fma_mm_nt(tmp3, R, tmp2, Bt, m, m, n);
-    s_zero(S, m*m);
+    s_zero(S, mm);
     cholesky(S, tmp3, m);
     fma_mm_nt(tmp3, zeros, tmp1, Bt, n, m, n);
     trsm_right_lower_t(tmp3, tmp3, S, n, m);
     
     materialize_identity(tmp2, m);
     trsm_right_lower_t(tmp2, tmp2, S, m, m);
-    s_scalar_multiply(tmp2, -1.0f, m*m);
+    s_scalar_multiply(tmp2, -1.0f, mm);
     fma_mm_nt(Kt, zeros, tmp3, tmp2, n, m, m);
     spdinv_UUt_kernel(S, tmp2, m);
-    s_scalar_multiply(S, -1.0f, m*m);
+    s_scalar_multiply(S, -1.0f, mm);
 }
 
 /*
@@ -375,6 +405,10 @@ void riccati_solve_sqrt(struct riccatiws* ws) {
     u64 N = ws->N;
     u64 n = ws->n;
     u64 m = ws->m;
+    u64 nn = ocp_matrix_elems(n, n, OCP_TH);
+    u64 nm = ocp_matrix_elems(n, m, OCP_TH);
+    u64 mn = ocp_matrix_elems(m, n, OCP_TH);
+    u64 mm = ocp_matrix_elems(m, m, OCP_TH);
     f32* Q = ws->Q;
     f32* R = ws->R;
     f32* At = ws->Ft;
@@ -387,29 +421,29 @@ void riccati_solve_sqrt(struct riccatiws* ws) {
     f32* tmp4 = ws->tmp4;
     f32* zeros = ws->zeros;
 
-    s_zero(tmp4, n*n);
-    cholesky(tmp4, Q + (N-1)*n*n, n);
+    s_zero(tmp4, nn);
+    cholesky(tmp4, Q + (N-1)*nn, n);
     patch_chol_diag(tmp4, n);
     for (i32 t = N-1; t>=1; t--) {
-        trmm_right_lower(tmp1, Bt + t*n*m, tmp4, m, n);
-        trmm_right_lower(tmp2, At + t*n*n, tmp4, n, n);
-        syrk_nt(tmp3, R + t*m*m, tmp1, m, n);
-        s_zero(Lam + t*m*m, m*m);
-        cholesky(Lam + t*m*m, tmp3, m);
+        trmm_right_lower(tmp1, Bt + t*mn, tmp4, m, n);
+        trmm_right_lower(tmp2, At + t*nn, tmp4, n, n);
+        syrk_nt(tmp3, R + t*mm, tmp1, m, n);
+        s_zero(Lam + t*mm, mm);
+        cholesky(Lam + t*mm, tmp3, m);
 
-        fma_mm_nt(L + t*n*m, zeros, tmp2, tmp1, n, m, n);
-        trsm_right_lower_t(L + t*n*m, L + t*n*m, Lam + t*m*m, n, m);
-        syrk_nt(Q + (t-1)*n*n, Q + (t-1)*n*n, tmp2, n, n);
-        synrk_nt(Q + (t-1)*n*n, Q + (t-1)*n*n, L + t*n*m, n, m);
-        s_zero(tmp4, n*n);
-        cholesky(tmp4, Q + (t-1)*n*n, n);
+        fma_mm_nt(L + t*nm, zeros, tmp2, tmp1, n, m, n);
+        trsm_right_lower_t(L + t*nm, L + t*nm, Lam + t*mm, n, m);
+        syrk_nt(Q + (t-1)*nn, Q + (t-1)*nn, tmp2, n, n);
+        synrk_nt(Q + (t-1)*nn, Q + (t-1)*nn, L + t*nm, n, m);
+        s_zero(tmp4, nn);
+        cholesky(tmp4, Q + (t-1)*nn, n);
         patch_chol_diag(tmp4, n);
     }
 
     trmm_right_lower(tmp1, Bt, tmp4, m, n);
     trmm_right_lower(tmp2, At, tmp4, n, n);
     syrk_nt(tmp3, R, tmp1, m, n);
-    s_zero(Lam, m*m);
+    s_zero(Lam, mm);
     cholesky(Lam, tmp3, m);
 
     fma_mm_nt(L, zeros, tmp2, tmp1, n, m, n);
@@ -422,6 +456,10 @@ void riccati_solve_sqrt_time_invariant(struct riccatiws* ws) {
     u64 N = ws->N;
     u64 n = ws->n;
     u64 m = ws->m;
+    u64 nn = ocp_matrix_elems(n, n, OCP_TH);
+    u64 nm = ocp_matrix_elems(n, m, OCP_TH);
+    u64 mn = ocp_matrix_elems(m, n, OCP_TH);
+    u64 mm = ocp_matrix_elems(m, m, OCP_TH);
     f32* Q = ws->Q;
     f32* R = ws->R;
     f32* At = ws->Ft;
@@ -434,29 +472,29 @@ void riccati_solve_sqrt_time_invariant(struct riccatiws* ws) {
     f32* tmp4 = ws->tmp4;
     f32* zeros = ws->zeros;
 
-    s_zero(tmp4, n*n);
-    cholesky(tmp4, Q + (N-1)*n*n, n);
+    s_zero(tmp4, nn);
+    cholesky(tmp4, Q + (N-1)*nn, n);
     patch_chol_diag(tmp4, n);
     for (i32 t = N-1; t>=1; t--) {
         trmm_right_lower(tmp1, Bt, tmp4, m, n);
         trmm_right_lower(tmp2, At, tmp4, n, n);
-        syrk_nt(tmp3, R + t*m*m, tmp1, m, n);
-        s_zero(Lam + t*m*m, m*m);
-        cholesky(Lam + t*m*m, tmp3, m);
+        syrk_nt(tmp3, R + t*mm, tmp1, m, n);
+        s_zero(Lam + t*mm, mm);
+        cholesky(Lam + t*mm, tmp3, m);
 
-        fma_mm_nt(L + t*n*m, zeros, tmp2, tmp1, n, m, n);
-        trsm_right_lower_t(L + t*n*m, L + t*n*m, Lam + t*m*m, n, m);
-        syrk_nt(Q + (t-1)*n*n, Q + (t-1)*n*n, tmp2, n, n);
-        synrk_nt(Q + (t-1)*n*n, Q + (t-1)*n*n, L + t*n*m, n, m);
-        s_zero(tmp4, n*n);
-        cholesky(tmp4, Q + (t-1)*n*n, n);
+        fma_mm_nt(L + t*nm, zeros, tmp2, tmp1, n, m, n);
+        trsm_right_lower_t(L + t*nm, L + t*nm, Lam + t*mm, n, m);
+        syrk_nt(Q + (t-1)*nn, Q + (t-1)*nn, tmp2, n, n);
+        synrk_nt(Q + (t-1)*nn, Q + (t-1)*nn, L + t*nm, n, m);
+        s_zero(tmp4, nn);
+        cholesky(tmp4, Q + (t-1)*nn, n);
         patch_chol_diag(tmp4, n);
     }
 
     trmm_right_lower(tmp1, Bt, tmp4, m, n);
     trmm_right_lower(tmp2, At, tmp4, n, n);
     syrk_nt(tmp3, R, tmp1, m, n);
-    s_zero(Lam, m*m);
+    s_zero(Lam, mm);
     cholesky(Lam, tmp3, m);
 
     fma_mm_nt(L, zeros, tmp2, tmp1, n, m, n);
