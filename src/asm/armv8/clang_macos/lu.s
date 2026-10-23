@@ -4,16 +4,10 @@
 .globl _d_lu_rank8_update
 .p2align 2
 
-.macro rsqrt_nr_f64 x:req, y:req, tmp:req
-    frsqrte \y, \x          // y = approx 1/sqrt(x)
-	// First refinement
-    fmul    \tmp, \x, \y    // tmp = x*y
-    frsqrts \tmp, \tmp, \y  // tmp = (3 - x*y*y)/2
-    fmul    \y, \y, \tmp    // y *= tmp
-	// Second refinement
-    fmul    \tmp, \x, \y    // tmp = x*y
-    frsqrts \tmp, \tmp, \y  // tmp = (3 - x*y*y)/2
-    fmul    \y, \y, \tmp    // y *= tmp
+.macro inv_sqrt_f64 x:req, y:req, tmp:req
+    fsqrt \y, \x
+    fmov \tmp, #1.0
+    fdiv \y, \tmp, \y       // y = 1/sqrt(x)
 .endm
 
 _d_lu_spd_kernel_8x8:
@@ -33,7 +27,7 @@ _d_lu_spd_kernel_8x8:
 	ldr q18, [x1, #144]  			// double U2[2] = load(U + 18);
 
 	// 0th diagonal + solve
-	rsqrt_nr_f64 d0, d19, d20		// d19 = 1 / sqrt(d0), tmp = 1 / sqrt(L0[0]);
+	inv_sqrt_f64 d0, d19, d20		// d19 = 1 / sqrt(L0[0]);
 	fmul v0.2d, v0.2d, v19.d[0] 	// L0[:] *= d19
 	fmul v1.2d, v1.2d, v19.d[0]		// L0[:] *= d19
 	fmul v6.2d, v6.2d, v19.d[0]		// U0[:] *= d19
@@ -52,7 +46,7 @@ _d_lu_spd_kernel_8x8:
 
 	// 1st diagonal + solve
 	mov v31.d[0], v2.d[1]
-	rsqrt_nr_f64 d31, d19, d20  // d19 = 1 / sqrt(L1[1]);
+	inv_sqrt_f64 d31, d19, d20  // d19 = 1 / sqrt(L1[1]);
 	fmul v2.2d, v2.2d, v19.d[0]		// L1[1:] *= d19
 	fmul v3.2d, v3.2d, v19.d[0]		// L1[1:] *= d19
 	fmul v16.2d, v16.2d, v19.d[0]	// U1[1:] *= d19
@@ -66,7 +60,7 @@ _d_lu_spd_kernel_8x8:
 	fmls v18.2d, v17.2d, v3.d[0]	// U2[2:] -= U1[2:] * L1[2]
 	
 	// 2nd diagonal + solve
-	rsqrt_nr_f64 d4, d19, d20		// d19 = 1 / sqrt(L2[2])
+	inv_sqrt_f64 d4, d19, d20		// d19 = 1 / sqrt(L2[2])
 	fmul v4.2d, v4.2d, v19.d[0]     // L2[2:] *= d19
 	fmul v18.2d, v18.2d, v19.d[0]	// U2[2:] *= d19
 	mov v4.d[0], v19.d[0]						// L2[2] = d19
@@ -77,7 +71,7 @@ _d_lu_spd_kernel_8x8:
 	
 	// 3rd diagonal + solve
 	mov v31.d[0], v5.d[1]
-	rsqrt_nr_f64 d31, d19, d20			// d19 = 1 / sqrt(L3[3])
+	inv_sqrt_f64 d31, d19, d20			// d19 = 1 / sqrt(L3[3])
 	mov v5.d[1], v19.d[0]				// L3[3] = d19
 
 	// 2) Compute bottom-left 4x4 block of L, as L21 = H21 U11^-1.
@@ -241,7 +235,7 @@ _d_lu_spd_kernel_8x8:
 	// v23 contains U2
 
 	// 0th diagonal + solve
-	rsqrt_nr_f64 d0, d24, d25		// d24 = 1 / sqrt(L0[0]);
+	inv_sqrt_f64 d0, d24, d25		// d24 = 1 / sqrt(L0[0]);
 	fmul v0.2d, v0.2d, v24.d[0] 	// L0[:] *= d24
 	fmul v1.2d, v1.2d, v24.d[0]		// L0[:] *= d24
 	fmul v19.2d, v19.2d, v24.d[0]		// U0[:] *= d24
@@ -260,7 +254,7 @@ _d_lu_spd_kernel_8x8:
 
 	// 1st diagonal + solve
 	mov v18.d[0], v2.d[1]
-	rsqrt_nr_f64 d18, d24, d25  // d24 = 1 / sqrt(L1[1]);
+	inv_sqrt_f64 d18, d24, d25  // d24 = 1 / sqrt(L1[1]);
 	fmul v2.2d, v2.2d, v24.d[0]		// L1[1:] *= d24
 	fmul v3.2d, v3.2d, v24.d[0]		// L1[1:] *= d24
 	fmul v21.2d, v21.2d, v24.d[0]	// U1[1:] *= d24
@@ -274,7 +268,7 @@ _d_lu_spd_kernel_8x8:
 	fmls v23.2d, v22.2d, v3.d[0]	// U2[2:] -= U1[2:] * L1[2]
 	
 	// 2nd diagonal + solve
-	rsqrt_nr_f64 d5, d24, d25		// d24 = 1 / sqrt(L2[2])
+	inv_sqrt_f64 d5, d24, d25		// d24 = 1 / sqrt(L2[2])
 	fmul v5.2d, v5.2d, v24.d[0]     // L2[2:] *= d24
 	fmul v23.2d, v23.2d, v24.d[0]	// U2[2:] *= d24
 	mov v5.d[0], v24.d[0]						// L2[2] = d24
@@ -285,7 +279,7 @@ _d_lu_spd_kernel_8x8:
 	
 	// 3rd diagonal + solve
 	mov v18.d[0], v31.d[1]
-	rsqrt_nr_f64 d18, d24, d25		// d24 = 1 / sqrt(L3[3])
+	inv_sqrt_f64 d18, d24, d25		// d24 = 1 / sqrt(L3[3])
 	mov v31.d[1], v24.d[0]				// L3[3] = d24
 	
 	// Store L22 and U22'

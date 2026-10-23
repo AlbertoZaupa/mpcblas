@@ -21,13 +21,9 @@ _s_cholesky_asm_8x8:
 
     // ================== COLUMN 0 ==================
     dup v16.4s, v0.s[0]         // x
-    frsqrte v17.4s, v16.4s      // y0
-    fmul v18.4s, v17.4s, v17.4s // y0^2
-    frsqrts v18.4s, v16.4s, v18.4s // step
-    fmul v17.4s, v17.4s, v18.4s // y1
-    fmul v18.4s, v17.4s, v17.4s // y1^2
-    frsqrts v18.4s, v16.4s, v18.4s // step2
-    fmul v17.4s, v17.4s, v18.4s // y2 (1/sqrt(x))
+    fsqrt v17.4s, v16.4s
+    fmov v18.4s, #1.0
+    fdiv v17.4s, v18.4s, v17.4s // 1/sqrt(pivot)
 
     // Scale Col 0
     fmul v0.4s, v0.4s, v17.4s
@@ -62,13 +58,9 @@ _s_cholesky_asm_8x8:
 
     // ================== COLUMN 1 ==================
     dup v16.4s, v2.s[1]
-    frsqrte v17.4s, v16.4s
-    fmul v18.4s, v17.4s, v17.4s
-    frsqrts v18.4s, v16.4s, v18.4s
-    fmul v17.4s, v17.4s, v18.4s
-    fmul v18.4s, v17.4s, v17.4s
-    frsqrts v18.4s, v16.4s, v18.4s
-    fmul v17.4s, v17.4s, v18.4s
+    fsqrt v17.4s, v16.4s
+    fmov v18.4s, #1.0
+    fdiv v17.4s, v18.4s, v17.4s // 1/sqrt(pivot)
 
     fmul v2.4s, v2.4s, v17.4s
     fmul v3.4s, v3.4s, v17.4s
@@ -99,13 +91,9 @@ _s_cholesky_asm_8x8:
 
     // ================== COLUMN 2 ==================
     dup v16.4s, v4.s[2]
-    frsqrte v17.4s, v16.4s
-    fmul v18.4s, v17.4s, v17.4s
-    frsqrts v18.4s, v16.4s, v18.4s
-    fmul v17.4s, v17.4s, v18.4s
-    fmul v18.4s, v17.4s, v17.4s
-    frsqrts v18.4s, v16.4s, v18.4s
-    fmul v17.4s, v17.4s, v18.4s
+    fsqrt v17.4s, v16.4s
+    fmov v18.4s, #1.0
+    fdiv v17.4s, v18.4s, v17.4s // 1/sqrt(pivot)
 
     fmul v4.4s, v4.4s, v17.4s
     fmul v5.4s, v5.4s, v17.4s
@@ -133,13 +121,9 @@ _s_cholesky_asm_8x8:
 
     // ================== COLUMN 3 ==================
     dup v16.4s, v6.s[3]
-    frsqrte v17.4s, v16.4s
-    fmul v18.4s, v17.4s, v17.4s
-    frsqrts v18.4s, v16.4s, v18.4s
-    fmul v17.4s, v17.4s, v18.4s
-    fmul v18.4s, v17.4s, v17.4s
-    frsqrts v18.4s, v16.4s, v18.4s
-    fmul v17.4s, v17.4s, v18.4s
+    fsqrt v17.4s, v16.4s
+    fmov v18.4s, #1.0
+    fdiv v17.4s, v18.4s, v17.4s // 1/sqrt(pivot)
 
     fmul v6.4s, v6.4s, v17.4s
     fmul v7.4s, v7.4s, v17.4s
@@ -164,13 +148,9 @@ _s_cholesky_asm_8x8:
 
     // ================== COLUMN 4 ==================
     dup v16.4s, v9.s[0]
-    frsqrte v17.4s, v16.4s
-    fmul v18.4s, v17.4s, v17.4s
-    frsqrts v18.4s, v16.4s, v18.4s
-    fmul v17.4s, v17.4s, v18.4s
-    fmul v18.4s, v17.4s, v17.4s
-    frsqrts v18.4s, v16.4s, v18.4s
-    fmul v17.4s, v17.4s, v18.4s
+    fsqrt v17.4s, v16.4s
+    fmov v18.4s, #1.0
+    fdiv v17.4s, v18.4s, v17.4s // 1/sqrt(pivot)
 
     fmul v8.4s, v8.4s, v17.4s
     fmul v9.4s, v9.4s, v17.4s
@@ -192,13 +172,9 @@ _s_cholesky_asm_8x8:
 
     // ================== COLUMN 5 ==================
     dup v16.4s, v11.s[1]
-    frsqrte v17.4s, v16.4s
-    fmul v18.4s, v17.4s, v17.4s
-    frsqrts v18.4s, v16.4s, v18.4s
-    fmul v17.4s, v17.4s, v18.4s
-    fmul v18.4s, v17.4s, v17.4s
-    frsqrts v18.4s, v16.4s, v18.4s
-    fmul v17.4s, v17.4s, v18.4s
+    fsqrt v17.4s, v16.4s
+    fmov v18.4s, #1.0
+    fdiv v17.4s, v18.4s, v17.4s // 1/sqrt(pivot)
 
     fmul v10.4s, v10.4s, v17.4s
     fmul v11.4s, v11.4s, v17.4s
@@ -217,13 +193,9 @@ _s_cholesky_asm_8x8:
 
     // ================== COLUMN 6 ==================
     dup v16.4s, v13.s[2]
-    frsqrte v17.4s, v16.4s
-    fmul v18.4s, v17.4s, v17.4s
-    frsqrts v18.4s, v16.4s, v18.4s
-    fmul v17.4s, v17.4s, v18.4s
-    fmul v18.4s, v17.4s, v17.4s
-    frsqrts v18.4s, v16.4s, v18.4s
-    fmul v17.4s, v17.4s, v18.4s
+    fsqrt v17.4s, v16.4s
+    fmov v18.4s, #1.0
+    fdiv v17.4s, v18.4s, v17.4s // 1/sqrt(pivot)
 
     fmul v12.4s, v12.4s, v17.4s
     fmul v13.4s, v13.4s, v17.4s
@@ -239,13 +211,9 @@ _s_cholesky_asm_8x8:
 
     // ================== COLUMN 7 ==================
     dup v16.4s, v15.s[3]
-    frsqrte v17.4s, v16.4s
-    fmul v18.4s, v17.4s, v17.4s
-    frsqrts v18.4s, v16.4s, v18.4s
-    fmul v17.4s, v17.4s, v18.4s
-    fmul v18.4s, v17.4s, v17.4s
-    frsqrts v18.4s, v16.4s, v18.4s
-    fmul v17.4s, v17.4s, v18.4s
+    fsqrt v17.4s, v16.4s
+    fmov v18.4s, #1.0
+    fdiv v17.4s, v18.4s, v17.4s // 1/sqrt(pivot)
 
     fmul v14.4s, v14.4s, v17.4s
     fmul v15.4s, v15.4s, v17.4s
