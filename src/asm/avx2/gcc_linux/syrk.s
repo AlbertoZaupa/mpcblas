@@ -2901,6 +2901,10 @@ d_synrk_nt_8x4_th8:
     subq %r11, %rax
     movq %rax, %r10
     call .s_generic_make_args_row
+    # The last 1-3 diagonal columns can start at an unaligned row within
+    # the tile. Rounding their row count to four can cross the tile end.
+    cmpq $4, %r10
+    jb .s_generic_diag_col1_masked
     cmpq $12, %r10
     ja .s_generic_diag_col1_full
     cmpq $8, %r10
@@ -2951,6 +2955,15 @@ d_synrk_nt_8x4_th8:
 .s_generic_diag_after_col1:
     incq 40(%rsp)
     jmp .s_generic_diag_col
+
+.s_generic_diag_col1_masked:
+    cmpq $0, 32(%rsp)
+    jne .s_generic_diag_col1_masked_sub
+    call .s_edge1_masked_add
+    jmp .s_generic_diag_after_col1
+.s_generic_diag_col1_masked_sub:
+    call .s_edge1_masked_sub
+    jmp .s_generic_diag_after_col1
 
 .s_generic_after_block:
     movq (%rsp), %r9
@@ -4443,5 +4456,47 @@ d_synrk_nt_8x4_th8:
     popq %r12
     vzeroupper
     ret
+
+# Only the final 1-3 rows use masked accesses. Keep both the full-tile
+# kernels and the existing four-way unrolling over k unchanged.
+    .macro S_EDGE1_MASKED_ADD_STEP off
+    vmaskmovps \off(%rdx), %xmm15, %xmm8
+    vbroadcastss \off(%rcx), %xmm10
+    vfmadd231ps %xmm8, %xmm10, %xmm0
+    .endm
+
+    .macro S_EDGE1_MASKED_SUB_STEP off
+    vmaskmovps \off(%rdx), %xmm15, %xmm8
+    vbroadcastss \off(%rcx), %xmm10
+    vfnmadd231ps %xmm8, %xmm10, %xmm0
+    .endm
+
+# rdi=dst, rsi=B, rdx=Ai, rcx=Aj, r8=k, r10=remaining rows (1-3).
+    .p2align 5
+.s_edge1_masked_add:
+    vmovd %r10d, %xmm15
+    vpshufd $0, %xmm15, %xmm15
+    vpcmpgtd .s_tail_lanes(%rip), %xmm15, %xmm15
+    vmaskmovps (%rsi), %xmm15, %xmm0
+    S_RUN_K4 .s_masked_add_k4, .s_masked_add_tail, .s_masked_add_tail_k, .s_masked_add_store, S_EDGE1_MASKED_ADD_STEP
+.s_masked_add_store:
+    vmaskmovps %xmm0, %xmm15, (%rdi)
+    ret
+
+    .p2align 5
+.s_edge1_masked_sub:
+    vmovd %r10d, %xmm15
+    vpshufd $0, %xmm15, %xmm15
+    vpcmpgtd .s_tail_lanes(%rip), %xmm15, %xmm15
+    vmaskmovps (%rsi), %xmm15, %xmm0
+    S_RUN_K4 .s_masked_sub_k4, .s_masked_sub_tail, .s_masked_sub_tail_k, .s_masked_sub_store, S_EDGE1_MASKED_SUB_STEP
+.s_masked_sub_store:
+    vmaskmovps %xmm0, %xmm15, (%rdi)
+    ret
+
+    .section .rodata
+    .p2align 4
+.s_tail_lanes:
+    .long 0, 1, 2, 3
 
     .section .note.GNU-stack,"",@progbits
