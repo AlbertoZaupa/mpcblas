@@ -60,7 +60,7 @@ OCP_OBJS := \
 # ==========================================
 
 # The default target when you just run 'make'
-all: membw fptp fma_mv fma_mm syrk trmm cholesky libcholesky testrunner trsm trsv spdinv_UUt spdinv transpose right_diag time_riccati time_lqr libocp linalg.so linalg.a
+all: membw fptp fma_mv fma_mm syrk trmm cholesky lu libcholesky testrunner trsm trsv spdinv_UUt spdinv transpose right_diag time_riccati time_lqr libocp linalg.so linalg.a
 
 # Rule 1: membw (Depends on membw.cpp and membw.o from src)
 membw: test/probe/membw.cpp $(BUILD_DIR)/asm_membw.o $(BUILD_DIR)/utils.o

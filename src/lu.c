@@ -3,6 +3,9 @@
 #ifdef __ARM_NEON
 #include <arm_neon.h>
 #endif
+#ifdef __AVX2__
+#include <immintrin.h>
+#endif
 
 extern void d_transpose_dst_strided_th8(f64*, f64*, u64, u64, u64);
 extern void d_trsm_rlt_8x8_th8(f64*, f64*, f64*, u64, u64);
@@ -15,6 +18,75 @@ static inline u64 d_lu_idx_th8(u64 ncols, u64 row, u64 col) {
 	return (tile_idx * 8 * ncols) + (col * 8) + row_rem;
 }
 
+#ifdef __AVX2__
+/* Tile row padding is allocated even for an edge. Solving all eight lanes
+ * keeps the existing panel kernel on the fast path; padding lanes never
+ * participate in a pivot or in a valid trailing element. */
+static void d_lu_solve_edge_panel_th8(f64* L, f64* U, f64* H, u64 n,
+                                      u64 panel0, u64 edge0, u64 edge_rows) {
+    u64 TS = n * 8;
+    u64 diag = (panel0 >> 3) * TS + panel0 * 8;
+    u64 edge = (edge0 >> 3) * TS + panel0 * 8;
+    (void)edge_rows;
+    d_trsm_rlt_8x8_th8(L + diag, U + edge, U + edge, 1, TS);
+    d_trsm_rlt_8x8_th8(U + diag, H + edge, L + edge, 1, TS);
+}
+
+/* Constant column counts let GCC keep up to eight accumulators in registers.
+ * Only actual columns are accessed; the final tile's row padding is allowed.
+ * U points at consecutive rows of the transposed upper panel. */
+static inline __attribute__((always_inline))
+void d_lu_update_edge_block_avx2(f64* H, const f64* L, const f64* U, u64 cols) {
+    __m256d lo[4], hi[4];
+    for (u64 c = 0; c < cols; ++c) {
+        lo[c] = _mm256_loadu_pd(H + c * 8);
+        hi[c] = _mm256_loadu_pd(H + c * 8 + 4);
+    }
+    for (u64 k = 0; k < 8; ++k) {
+        __m256d l0 = _mm256_loadu_pd(L + k * 8);
+        __m256d l1 = _mm256_loadu_pd(L + k * 8 + 4);
+        for (u64 c = 0; c < cols; ++c) {
+            __m256d u = _mm256_set1_pd(U[k * 8 + c]);
+            lo[c] = _mm256_fnmadd_pd(l0, u, lo[c]);
+            hi[c] = _mm256_fnmadd_pd(l1, u, hi[c]);
+        }
+    }
+    for (u64 c = 0; c < cols; ++c) {
+        _mm256_storeu_pd(H + c * 8, lo[c]);
+        _mm256_storeu_pd(H + c * 8 + 4, hi[c]);
+    }
+}
+
+static void d_lu_update_edge_trailing_th8(f64* L, f64* U, f64* H, u64 n,
+                                          u64 panel0, u64 trailing0, u64 edge0) {
+    u64 TS = n * 8;
+    u64 edge_base = (edge0 >> 3) * TS;
+    /* Right strip, including the bottom-right corner. */
+    for (u64 t = trailing0 >> 3; t <= edge0 >> 3; ++t) {
+        f64* h = H + t * TS + edge0 * 8;
+        const f64* l = L + t * TS + panel0 * 8;
+        const f64* u = U + edge_base + panel0 * 8;
+        u64 cols = n - edge0;
+        if (cols >= 4) {
+            d_lu_update_edge_block_avx2(h, l, u, 4);
+            h += 32;
+            u += 4;
+            cols -= 4;
+        }
+        switch (cols) {
+        case 3: d_lu_update_edge_block_avx2(h, l, u, 3); break;
+        case 2: d_lu_update_edge_block_avx2(h, l, u, 2); break;
+        case 1: d_lu_update_edge_block_avx2(h, l, u, 1); break;
+        }
+    }
+    /* Bottom strip, excluding the corner already updated above. */
+    const f64* l = L + edge_base + panel0 * 8;
+    for (u64 c = trailing0; c < edge0; c += 4) {
+        const f64* u = U + (c >> 3) * TS + panel0 * 8 + (c & 7);
+        d_lu_update_edge_block_avx2(H + edge_base + c * 8, l, u, 4);
+    }
+}
+#else
 static void d_lu_solve_edge_panel_th8(f64* L, f64* U, f64* H, u64 n,
                                       u64 panel0, u64 edge0, u64 edge_rows) {
 #ifdef __ARM_NEON
@@ -427,6 +499,8 @@ static void d_lu_update_edge_trailing_th8(f64* L, f64* U, f64* H, u64 n,
 		}
 	}
 }
+
+#endif
 
 static void d_lu_edge_diag_th8(f64* L, f64* U, f64* H, u64 n, u64 edge0, u64 edge_rows) {
 	for (u64 k = 0; k < edge_rows; ++k) {
