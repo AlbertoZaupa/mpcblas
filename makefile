@@ -5,11 +5,23 @@
 # Include local configuration if it exists
 -include config.mk
 
-# Target architecture and compiler
-# Target architecture and compiler
-TARGET    ?= armv8
-TOOLCHAIN ?= clang_macos
+# Detect defaults while preserving config.mk and command-line overrides.
 SYSTEM := $(shell uname -s)
+MACHINE := $(shell uname -m)
+
+ifneq ($(filter arm64 aarch64,$(MACHINE)),)
+TARGET ?= armv8
+else
+TARGET ?= avx2
+endif
+
+ifeq ($(SYSTEM),Darwin)
+TOOLCHAIN ?= clang_macos
+else ifeq ($(SYSTEM),Linux)
+TOOLCHAIN ?= gcc_linux
+else
+$(error Only macOS and Linux are supported)
+endif
 
 # Directories
 C_SRC_DIR        := src
@@ -26,7 +38,11 @@ CXX      ?= clang++
 # Compiler Flags
 # -I$(INC_DIR) tells the compiler to look in the 'include' folder for header files
 CFLAGS        := -I$(INC_DIR) -O3 -funroll-loops -ffast-math -fPIC 
-TARGET_CFLAGS ?= 
+ifeq ($(TARGET),avx2)
+TARGET_CFLAGS ?= -mavx2 -mfma
+else
+TARGET_CFLAGS ?=
+endif
 CXXFLAGS      := -std=c++17 -I$(INC_DIR) $(TARGET_CFLAGS)
 
 # Shared-library object groups
