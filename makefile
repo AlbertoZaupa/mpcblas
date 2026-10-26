@@ -9,6 +9,7 @@
 # Target architecture and compiler
 TARGET    ?= armv8
 TOOLCHAIN ?= clang_macos
+SYSTEM := $(shell uname -s)
 
 # Directories
 C_SRC_DIR        := src
@@ -164,9 +165,15 @@ libocp: $(OCP_OBJS) $(LINALG_OBJS)
 	$(CC) -shared -o $(LIB_DIR)/libocp.so $^
 
 # Rule 16: shared library for linear algebra + OCP routines
+ifeq ($(SYSTEM),Darwin)
+LINALG_SHARED_FLAGS := -Wl,-install_name,@rpath/liblinalg.so
+else
+LINALG_SHARED_FLAGS := -Wl,-soname,liblinalg.so
+endif
+
 linalg.so: $(LINALG_OBJS) $(OCP_OBJS)
 	@mkdir -p $(LIB_DIR)
-	$(CC) -shared -o $(LIB_DIR)/liblinalg.so $^
+	$(CC) $(LDFLAGS) $(LINALG_SHARED_FLAGS) -shared -o $(LIB_DIR)/liblinalg.so $^
 
 # Rule 17: static library for linear algebra + OCP routines
 linalg.a: $(LINALG_OBJS) $(OCP_OBJS)
