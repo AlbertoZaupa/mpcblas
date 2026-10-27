@@ -60,8 +60,8 @@ s_fma_mv_n_th16_c4:
     .p2align 4
 .L_s_n_th16_c4_Rloop:
     movq %rsi, %r9
-    vmovaps   (%r10), %ymm3
-    vmovaps 32(%r10), %ymm7
+    vmovups   (%r10), %ymm3
+    vmovups 32(%r10), %ymm7
     vxorps %ymm0, %ymm0, %ymm0
     vxorps %ymm1, %ymm1, %ymm1
     vxorps %ymm2, %ymm2, %ymm2
@@ -123,8 +123,8 @@ s_fma_mv_n_th16_c4:
     vaddps %ymm6, %ymm4, %ymm4
 
     # Store rows 0..15
-    vmovaps %ymm0,    (%rdi)
-    vmovaps %ymm4,  32(%rdi)
+    vmovups %ymm0,    (%rdi)
+    vmovups %ymm4,  32(%rdi)
 
     addq $64, %rdi
     addq $64, %r10
@@ -286,8 +286,8 @@ s_fma_mv_t_th16:
 
     .p2align 4
 .L_s_t_th16_Cloop:
-    vmovaps   (%r11), %ymm8
-    vmovaps 32(%r11), %ymm9
+    vmovups   (%r11), %ymm8
+    vmovups 32(%r11), %ymm9
 
     # Low half FMAs (x[k..k+7] with rows 0-7 of each column)
     vfmadd231ps    (%r9), %ymm8, %ymm0
@@ -416,7 +416,7 @@ s_fma_mv_t_th16:
     vinsertf128 $1, %xmm13, %ymm12, %ymm14
 
     vaddps (%r13), %ymm14, %ymm14
-    vmovaps %ymm14, (%rdi)
+    vmovups %ymm14, (%rdi)
     addq $32, %rdi
     addq $32, %r13
     addq $512, %rsi
@@ -443,8 +443,8 @@ s_fma_mv_t_th16:
 
     .p2align 4
 .L_s_t_th16_ColTail4Cloop:
-    vmovaps   (%r11), %ymm8
-    vmovaps 32(%r11), %ymm9
+    vmovups   (%r11), %ymm8
+    vmovups 32(%r11), %ymm9
     vfmadd231ps    (%r9), %ymm8, %ymm0
     vfmadd231ps  32(%r9), %ymm9, %ymm0
     vfmadd231ps  64(%r9), %ymm8, %ymm1
@@ -544,8 +544,8 @@ s_fma_mv_t_th16:
 
     .p2align 4
 .L_s_t_th16_ColTailCloop:
-    vmovaps   (%r11), %ymm8
-    vmovaps 32(%r11), %ymm9
+    vmovups   (%r11), %ymm8
+    vmovups 32(%r11), %ymm9
     vfmadd231ps   (%r9), %ymm8, %ymm0
     vfmadd231ps 32(%r9), %ymm9, %ymm0
 
@@ -661,8 +661,8 @@ d_fma_mv_t_th8:
 
     .p2align 4
 .L_d_t_th8_Cloop:
-    vmovapd   (%r11), %ymm8
-    vmovapd 32(%r11), %ymm9
+    vmovupd   (%r11), %ymm8
+    vmovupd 32(%r11), %ymm9
 
     vfmadd231pd    (%r9), %ymm8, %ymm0
     vfmadd231pd  32(%r9), %ymm9, %ymm0
@@ -808,8 +808,8 @@ d_fma_mv_t_th8:
 
     .p2align 4
 .L_d_t_th8_ColTail4Cloop:
-    vmovapd   (%r11), %ymm8
-    vmovapd 32(%r11), %ymm9
+    vmovupd   (%r11), %ymm8
+    vmovupd 32(%r11), %ymm9
     vfmadd231pd    (%r9), %ymm8, %ymm0
     vfmadd231pd  32(%r9), %ymm9, %ymm0
     vfmadd231pd  64(%r9), %ymm8, %ymm1
@@ -901,8 +901,8 @@ d_fma_mv_t_th8:
 
     .p2align 4
 .L_d_t_th8_ColTailCloop:
-    vmovapd   (%r11), %ymm8
-    vmovapd 32(%r11), %ymm9
+    vmovupd   (%r11), %ymm8
+    vmovupd 32(%r11), %ymm9
     vfmadd231pd   (%r9), %ymm8, %ymm0
     vfmadd231pd 32(%r9), %ymm9, %ymm0
 
@@ -1000,14 +1000,14 @@ d_fma_mv_n_th8_c4:
     leaq (%rcx, %r11), %r13
     leaq (%r13, %r11), %rax
 
-    vmovapd     (%r10), %ymm0
-    vmovapd   32(%r10), %ymm1
-    vmovapd   64(%r10), %ymm2
-    vmovapd   96(%r10), %ymm3
-    vmovapd  128(%r10), %ymm4
-    vmovapd  160(%r10), %ymm5
-    vmovapd  192(%r10), %ymm6
-    vmovapd  224(%r10), %ymm7
+    vmovupd     (%r10), %ymm0
+    vmovupd   32(%r10), %ymm1
+    vmovupd   64(%r10), %ymm2
+    vmovupd   96(%r10), %ymm3
+    vmovupd  128(%r10), %ymm4
+    vmovupd  160(%r10), %ymm5
+    vmovupd  192(%r10), %ymm6
+    vmovupd  224(%r10), %ymm7
 
     xorq %rbp, %rbp
 
@@ -1065,14 +1065,14 @@ d_fma_mv_n_th8_c4:
     cmpq %r8, %rbp
     jl .L_d_n_th8_c4_Cloop32
 
-    vmovapd %ymm0,    (%rdi)
-    vmovapd %ymm1,  32(%rdi)
-    vmovapd %ymm2,  64(%rdi)
-    vmovapd %ymm3,  96(%rdi)
-    vmovapd %ymm4, 128(%rdi)
-    vmovapd %ymm5, 160(%rdi)
-    vmovapd %ymm6, 192(%rdi)
-    vmovapd %ymm7, 224(%rdi)
+    vmovupd %ymm0,    (%rdi)
+    vmovupd %ymm1,  32(%rdi)
+    vmovupd %ymm2,  64(%rdi)
+    vmovupd %ymm3,  96(%rdi)
+    vmovupd %ymm4, 128(%rdi)
+    vmovupd %ymm5, 160(%rdi)
+    vmovupd %ymm6, 192(%rdi)
+    vmovupd %ymm7, 224(%rdi)
 
     addq $256, %rdi
     addq $256, %r10
@@ -1098,10 +1098,10 @@ d_fma_mv_n_th8_c4:
     vxorpd %ymm1, %ymm1, %ymm1
     vxorpd %ymm4, %ymm4, %ymm4
     vxorpd %ymm5, %ymm5, %ymm5
-    vmovapd    (%r10), %ymm2
-    vmovapd  32(%r10), %ymm3
-    vmovapd  64(%r10), %ymm6
-    vmovapd  96(%r10), %ymm7
+    vmovupd    (%r10), %ymm2
+    vmovupd  32(%r10), %ymm3
+    vmovupd  64(%r10), %ymm6
+    vmovupd  96(%r10), %ymm7
 
     xorq %rbp, %rbp
 
@@ -1132,10 +1132,10 @@ d_fma_mv_n_th8_c4:
     vaddpd %ymm4, %ymm6, %ymm6
     vaddpd %ymm5, %ymm7, %ymm7
 
-    vmovapd %ymm2,    (%rdi)
-    vmovapd %ymm3,  32(%rdi)
-    vmovapd %ymm6,  64(%rdi)
-    vmovapd %ymm7,  96(%rdi)
+    vmovupd %ymm2,    (%rdi)
+    vmovupd %ymm3,  32(%rdi)
+    vmovupd %ymm6,  64(%rdi)
+    vmovupd %ymm7,  96(%rdi)
 
     addq $128, %rdi
     addq $128, %r10
@@ -1154,11 +1154,11 @@ d_fma_mv_n_th8_c4:
     vxorpd %ymm0, %ymm0, %ymm0
     vxorpd %ymm1, %ymm1, %ymm1
     vxorpd %ymm2, %ymm2, %ymm2
-    vmovapd   (%r10), %ymm3
+    vmovupd   (%r10), %ymm3
     vxorpd %ymm4, %ymm4, %ymm4
     vxorpd %ymm5, %ymm5, %ymm5
     vxorpd %ymm6, %ymm6, %ymm6
-    vmovapd 32(%r10), %ymm7
+    vmovupd 32(%r10), %ymm7
 
     xorq %rbp, %rbp
 
@@ -1195,8 +1195,8 @@ d_fma_mv_n_th8_c4:
     vaddpd %ymm7, %ymm6, %ymm6
     vaddpd %ymm6, %ymm4, %ymm4
 
-    vmovapd %ymm0,   (%rdi)
-    vmovapd %ymm4, 32(%rdi)
+    vmovupd %ymm0,   (%rdi)
+    vmovupd %ymm4, 32(%rdi)
     jmp .L_d_n_th8_c4_Done
 
 .L_d_n_th8_c4_Edge:
@@ -1217,11 +1217,11 @@ d_fma_mv_n_th8_c4:
     vxorpd %ymm0, %ymm0, %ymm0
     vxorpd %ymm1, %ymm1, %ymm1
     vxorpd %ymm2, %ymm2, %ymm2
-    vmovapd   (%r10), %ymm3
+    vmovupd   (%r10), %ymm3
     vxorpd %ymm4, %ymm4, %ymm4
     vxorpd %ymm5, %ymm5, %ymm5
     vxorpd %ymm6, %ymm6, %ymm6
-    vmovapd 32(%r10), %ymm7
+    vmovupd 32(%r10), %ymm7
     xorq %rbp, %rbp
 
     testq %r15, %r15
@@ -1275,8 +1275,8 @@ d_fma_mv_n_th8_c4:
     vaddpd %ymm7, %ymm6, %ymm6
     vaddpd %ymm6, %ymm4, %ymm4
 
-    vmovapd %ymm0,   (%rdi)
-    vmovapd %ymm4, 32(%rdi)
+    vmovupd %ymm0,   (%rdi)
+    vmovupd %ymm4, 32(%rdi)
 
     addq $64, %rdi
     addq $64, %r10

@@ -215,18 +215,18 @@ s_cholesky_rank8_update:
     jg .End_k
 
     # Load 8x8 block of P_j,k
-    vmovaps (%rdi), %ymm0
-    vmovaps 32(%rdi), %ymm1
-    vmovaps 64(%rdi), %ymm2
-    vmovaps 96(%rdi), %ymm3
-    vmovaps 128(%rdi), %ymm4
-    vmovaps 160(%rdi), %ymm5
-    vmovaps 192(%rdi), %ymm6
-    vmovaps 224(%rdi), %ymm7
+    vmovups (%rdi), %ymm0
+    vmovups 32(%rdi), %ymm1
+    vmovups 64(%rdi), %ymm2
+    vmovups 96(%rdi), %ymm3
+    vmovups 128(%rdi), %ymm4
+    vmovups 160(%rdi), %ymm5
+    vmovups 192(%rdi), %ymm6
+    vmovups 224(%rdi), %ymm7
 
     # Rank-8 Update Loop
     # z = 0
-    vmovaps (%r10), %ymm8
+    vmovups (%r10), %ymm8
     vbroadcastss (%rsi), %ymm9;      vfnmadd231ps %ymm8, %ymm9, %ymm0
     vbroadcastss 4(%rsi), %ymm9;     vfnmadd231ps %ymm8, %ymm9, %ymm1
     vbroadcastss 8(%rsi), %ymm9;     vfnmadd231ps %ymm8, %ymm9, %ymm2
@@ -237,7 +237,7 @@ s_cholesky_rank8_update:
     vbroadcastss 28(%rsi), %ymm9;    vfnmadd231ps %ymm8, %ymm9, %ymm7
 
     # z = 1 (offset 32)
-    vmovaps 32(%r10), %ymm8
+    vmovups 32(%r10), %ymm8
     vbroadcastss 32(%rsi), %ymm9;    vfnmadd231ps %ymm8, %ymm9, %ymm0
     vbroadcastss 36(%rsi), %ymm9;    vfnmadd231ps %ymm8, %ymm9, %ymm1
     vbroadcastss 40(%rsi), %ymm9;    vfnmadd231ps %ymm8, %ymm9, %ymm2
@@ -248,7 +248,7 @@ s_cholesky_rank8_update:
     vbroadcastss 60(%rsi), %ymm9;    vfnmadd231ps %ymm8, %ymm9, %ymm7
 
     # z = 2
-    vmovaps 64(%r10), %ymm8
+    vmovups 64(%r10), %ymm8
     vbroadcastss 64(%rsi), %ymm9;    vfnmadd231ps %ymm8, %ymm9, %ymm0
     vbroadcastss 68(%rsi), %ymm9;    vfnmadd231ps %ymm8, %ymm9, %ymm1
     vbroadcastss 72(%rsi), %ymm9;    vfnmadd231ps %ymm8, %ymm9, %ymm2
@@ -259,7 +259,7 @@ s_cholesky_rank8_update:
     vbroadcastss 92(%rsi), %ymm9;    vfnmadd231ps %ymm8, %ymm9, %ymm7
 
     # z = 3
-    vmovaps 96(%r10), %ymm8
+    vmovups 96(%r10), %ymm8
     vbroadcastss 96(%rsi), %ymm9;    vfnmadd231ps %ymm8, %ymm9, %ymm0
     vbroadcastss 100(%rsi), %ymm9;   vfnmadd231ps %ymm8, %ymm9, %ymm1
     vbroadcastss 104(%rsi), %ymm9;   vfnmadd231ps %ymm8, %ymm9, %ymm2
@@ -270,7 +270,7 @@ s_cholesky_rank8_update:
     vbroadcastss 124(%rsi), %ymm9;   vfnmadd231ps %ymm8, %ymm9, %ymm7
 
     # z = 4
-    vmovaps 128(%r10), %ymm8
+    vmovups 128(%r10), %ymm8
     vbroadcastss 128(%rsi), %ymm9;   vfnmadd231ps %ymm8, %ymm9, %ymm0
     vbroadcastss 132(%rsi), %ymm9;   vfnmadd231ps %ymm8, %ymm9, %ymm1
     vbroadcastss 136(%rsi), %ymm9;   vfnmadd231ps %ymm8, %ymm9, %ymm2
@@ -281,7 +281,7 @@ s_cholesky_rank8_update:
     vbroadcastss 156(%rsi), %ymm9;   vfnmadd231ps %ymm8, %ymm9, %ymm7
 
     # z = 5
-    vmovaps 160(%r10), %ymm8
+    vmovups 160(%r10), %ymm8
     vbroadcastss 160(%rsi), %ymm9;   vfnmadd231ps %ymm8, %ymm9, %ymm0
     vbroadcastss 164(%rsi), %ymm9;   vfnmadd231ps %ymm8, %ymm9, %ymm1
     vbroadcastss 168(%rsi), %ymm9;   vfnmadd231ps %ymm8, %ymm9, %ymm2
@@ -292,7 +292,7 @@ s_cholesky_rank8_update:
     vbroadcastss 188(%rsi), %ymm9;   vfnmadd231ps %ymm8, %ymm9, %ymm7
 
     # z = 6
-    vmovaps 192(%r10), %ymm8
+    vmovups 192(%r10), %ymm8
     vbroadcastss 192(%rsi), %ymm9;   vfnmadd231ps %ymm8, %ymm9, %ymm0
     vbroadcastss 196(%rsi), %ymm9;   vfnmadd231ps %ymm8, %ymm9, %ymm1
     vbroadcastss 200(%rsi), %ymm9;   vfnmadd231ps %ymm8, %ymm9, %ymm2
@@ -303,7 +303,7 @@ s_cholesky_rank8_update:
     vbroadcastss 220(%rsi), %ymm9;   vfnmadd231ps %ymm8, %ymm9, %ymm7
 
     # z = 7
-    vmovaps 224(%r10), %ymm8
+    vmovups 224(%r10), %ymm8
     vbroadcastss 224(%rsi), %ymm9;   vfnmadd231ps %ymm8, %ymm9, %ymm0
     vbroadcastss 228(%rsi), %ymm9;   vfnmadd231ps %ymm8, %ymm9, %ymm1
     vbroadcastss 232(%rsi), %ymm9;   vfnmadd231ps %ymm8, %ymm9, %ymm2
@@ -314,14 +314,14 @@ s_cholesky_rank8_update:
     vbroadcastss 252(%rsi), %ymm9;   vfnmadd231ps %ymm8, %ymm9, %ymm7
 
     # Store updated P block
-    vmovaps %ymm0, (%rdi)
-    vmovaps %ymm1, 32(%rdi)
-    vmovaps %ymm2, 64(%rdi)
-    vmovaps %ymm3, 96(%rdi)
-    vmovaps %ymm4, 128(%rdi)
-    vmovaps %ymm5, 160(%rdi)
-    vmovaps %ymm6, 192(%rdi)
-    vmovaps %ymm7, 224(%rdi)
+    vmovups %ymm0, (%rdi)
+    vmovups %ymm1, 32(%rdi)
+    vmovups %ymm2, 64(%rdi)
+    vmovups %ymm3, 96(%rdi)
+    vmovups %ymm4, 128(%rdi)
+    vmovups %ymm5, 160(%rdi)
+    vmovups %ymm6, 192(%rdi)
+    vmovups %ymm7, 224(%rdi)
 
     # Advance
     add %rcx, %rsi
@@ -391,22 +391,22 @@ s_cholesky_rank16_update:
     shl $6, %rax
     leaq (%r12, %rax, 1), %rdi
     
-    vmovaps (%rdi), %ymm0
-    vmovaps 32(%rdi), %ymm4
-    vmovaps 64(%rdi), %ymm1
-    vmovaps 96(%rdi), %ymm5
-    vmovaps 128(%rdi), %ymm2
-    vmovaps 160(%rdi), %ymm6
-    vmovaps 192(%rdi), %ymm3
-    vmovaps 224(%rdi), %ymm7
+    vmovups (%rdi), %ymm0
+    vmovups 32(%rdi), %ymm4
+    vmovups 64(%rdi), %ymm1
+    vmovups 96(%rdi), %ymm5
+    vmovups 128(%rdi), %ymm2
+    vmovups 160(%rdi), %ymm6
+    vmovups 192(%rdi), %ymm3
+    vmovups 224(%rdi), %ymm7
     
     # Precompute c*4 for broadcast offsets
     movq %r13, %rsi
     shl $2, %rsi              # c * 4 bytes
     
     # k=0: A at 0, B at rsi
-    vmovaps (%r11), %ymm8
-    vmovaps 32(%r11), %ymm9
+    vmovups (%r11), %ymm8
+    vmovups 32(%r11), %ymm9
     vbroadcastss (%r10, %rsi, 1), %ymm10
     vfnmadd231ps %ymm8, %ymm10, %ymm0
     vfnmadd231ps %ymm9, %ymm10, %ymm4
@@ -421,8 +421,8 @@ s_cholesky_rank16_update:
     vfnmadd231ps %ymm9, %ymm10, %ymm7
     
     # k=1: A at 64, B at rsi+64
-    vmovaps 64(%r11), %ymm8
-    vmovaps 96(%r11), %ymm9
+    vmovups 64(%r11), %ymm8
+    vmovups 96(%r11), %ymm9
     vbroadcastss 64(%r10, %rsi, 1), %ymm10
     vfnmadd231ps %ymm8, %ymm10, %ymm0
     vfnmadd231ps %ymm9, %ymm10, %ymm4
@@ -437,8 +437,8 @@ s_cholesky_rank16_update:
     vfnmadd231ps %ymm9, %ymm10, %ymm7
     
     # k=2
-    vmovaps 128(%r11), %ymm8
-    vmovaps 160(%r11), %ymm9
+    vmovups 128(%r11), %ymm8
+    vmovups 160(%r11), %ymm9
     vbroadcastss 128(%r10, %rsi, 1), %ymm10
     vfnmadd231ps %ymm8, %ymm10, %ymm0
     vfnmadd231ps %ymm9, %ymm10, %ymm4
@@ -453,8 +453,8 @@ s_cholesky_rank16_update:
     vfnmadd231ps %ymm9, %ymm10, %ymm7
     
     # k=3
-    vmovaps 192(%r11), %ymm8
-    vmovaps 224(%r11), %ymm9
+    vmovups 192(%r11), %ymm8
+    vmovups 224(%r11), %ymm9
     vbroadcastss 192(%r10, %rsi, 1), %ymm10
     vfnmadd231ps %ymm8, %ymm10, %ymm0
     vfnmadd231ps %ymm9, %ymm10, %ymm4
@@ -469,8 +469,8 @@ s_cholesky_rank16_update:
     vfnmadd231ps %ymm9, %ymm10, %ymm7
     
     # k=4
-    vmovaps 256(%r11), %ymm8
-    vmovaps 288(%r11), %ymm9
+    vmovups 256(%r11), %ymm8
+    vmovups 288(%r11), %ymm9
     vbroadcastss 256(%r10, %rsi, 1), %ymm10
     vfnmadd231ps %ymm8, %ymm10, %ymm0
     vfnmadd231ps %ymm9, %ymm10, %ymm4
@@ -485,8 +485,8 @@ s_cholesky_rank16_update:
     vfnmadd231ps %ymm9, %ymm10, %ymm7
     
     # k=5
-    vmovaps 320(%r11), %ymm8
-    vmovaps 352(%r11), %ymm9
+    vmovups 320(%r11), %ymm8
+    vmovups 352(%r11), %ymm9
     vbroadcastss 320(%r10, %rsi, 1), %ymm10
     vfnmadd231ps %ymm8, %ymm10, %ymm0
     vfnmadd231ps %ymm9, %ymm10, %ymm4
@@ -501,8 +501,8 @@ s_cholesky_rank16_update:
     vfnmadd231ps %ymm9, %ymm10, %ymm7
     
     # k=6
-    vmovaps 384(%r11), %ymm8
-    vmovaps 416(%r11), %ymm9
+    vmovups 384(%r11), %ymm8
+    vmovups 416(%r11), %ymm9
     vbroadcastss 384(%r10, %rsi, 1), %ymm10
     vfnmadd231ps %ymm8, %ymm10, %ymm0
     vfnmadd231ps %ymm9, %ymm10, %ymm4
@@ -517,8 +517,8 @@ s_cholesky_rank16_update:
     vfnmadd231ps %ymm9, %ymm10, %ymm7
     
     # k=7
-    vmovaps 448(%r11), %ymm8
-    vmovaps 480(%r11), %ymm9
+    vmovups 448(%r11), %ymm8
+    vmovups 480(%r11), %ymm9
     vbroadcastss 448(%r10, %rsi, 1), %ymm10
     vfnmadd231ps %ymm8, %ymm10, %ymm0
     vfnmadd231ps %ymm9, %ymm10, %ymm4
@@ -533,8 +533,8 @@ s_cholesky_rank16_update:
     vfnmadd231ps %ymm9, %ymm10, %ymm7
     
     # k=8
-    vmovaps 512(%r11), %ymm8
-    vmovaps 544(%r11), %ymm9
+    vmovups 512(%r11), %ymm8
+    vmovups 544(%r11), %ymm9
     vbroadcastss 512(%r10, %rsi, 1), %ymm10
     vfnmadd231ps %ymm8, %ymm10, %ymm0
     vfnmadd231ps %ymm9, %ymm10, %ymm4
@@ -549,8 +549,8 @@ s_cholesky_rank16_update:
     vfnmadd231ps %ymm9, %ymm10, %ymm7
     
     # k=9
-    vmovaps 576(%r11), %ymm8
-    vmovaps 608(%r11), %ymm9
+    vmovups 576(%r11), %ymm8
+    vmovups 608(%r11), %ymm9
     vbroadcastss 576(%r10, %rsi, 1), %ymm10
     vfnmadd231ps %ymm8, %ymm10, %ymm0
     vfnmadd231ps %ymm9, %ymm10, %ymm4
@@ -565,8 +565,8 @@ s_cholesky_rank16_update:
     vfnmadd231ps %ymm9, %ymm10, %ymm7
     
     # k=10
-    vmovaps 640(%r11), %ymm8
-    vmovaps 672(%r11), %ymm9
+    vmovups 640(%r11), %ymm8
+    vmovups 672(%r11), %ymm9
     vbroadcastss 640(%r10, %rsi, 1), %ymm10
     vfnmadd231ps %ymm8, %ymm10, %ymm0
     vfnmadd231ps %ymm9, %ymm10, %ymm4
@@ -581,8 +581,8 @@ s_cholesky_rank16_update:
     vfnmadd231ps %ymm9, %ymm10, %ymm7
     
     # k=11
-    vmovaps 704(%r11), %ymm8
-    vmovaps 736(%r11), %ymm9
+    vmovups 704(%r11), %ymm8
+    vmovups 736(%r11), %ymm9
     vbroadcastss 704(%r10, %rsi, 1), %ymm10
     vfnmadd231ps %ymm8, %ymm10, %ymm0
     vfnmadd231ps %ymm9, %ymm10, %ymm4
@@ -597,8 +597,8 @@ s_cholesky_rank16_update:
     vfnmadd231ps %ymm9, %ymm10, %ymm7
     
     # k=12
-    vmovaps 768(%r11), %ymm8
-    vmovaps 800(%r11), %ymm9
+    vmovups 768(%r11), %ymm8
+    vmovups 800(%r11), %ymm9
     vbroadcastss 768(%r10, %rsi, 1), %ymm10
     vfnmadd231ps %ymm8, %ymm10, %ymm0
     vfnmadd231ps %ymm9, %ymm10, %ymm4
@@ -613,8 +613,8 @@ s_cholesky_rank16_update:
     vfnmadd231ps %ymm9, %ymm10, %ymm7
     
     # k=13
-    vmovaps 832(%r11), %ymm8
-    vmovaps 864(%r11), %ymm9
+    vmovups 832(%r11), %ymm8
+    vmovups 864(%r11), %ymm9
     vbroadcastss 832(%r10, %rsi, 1), %ymm10
     vfnmadd231ps %ymm8, %ymm10, %ymm0
     vfnmadd231ps %ymm9, %ymm10, %ymm4
@@ -629,8 +629,8 @@ s_cholesky_rank16_update:
     vfnmadd231ps %ymm9, %ymm10, %ymm7
     
     # k=14
-    vmovaps 896(%r11), %ymm8
-    vmovaps 928(%r11), %ymm9
+    vmovups 896(%r11), %ymm8
+    vmovups 928(%r11), %ymm9
     vbroadcastss 896(%r10, %rsi, 1), %ymm10
     vfnmadd231ps %ymm8, %ymm10, %ymm0
     vfnmadd231ps %ymm9, %ymm10, %ymm4
@@ -645,8 +645,8 @@ s_cholesky_rank16_update:
     vfnmadd231ps %ymm9, %ymm10, %ymm7
     
     # k=15
-    vmovaps 960(%r11), %ymm8
-    vmovaps 992(%r11), %ymm9
+    vmovups 960(%r11), %ymm8
+    vmovups 992(%r11), %ymm9
     vbroadcastss 960(%r10, %rsi, 1), %ymm10
     vfnmadd231ps %ymm8, %ymm10, %ymm0
     vfnmadd231ps %ymm9, %ymm10, %ymm4
@@ -660,14 +660,14 @@ s_cholesky_rank16_update:
     vfnmadd231ps %ymm8, %ymm10, %ymm3
     vfnmadd231ps %ymm9, %ymm10, %ymm7
     
-    vmovaps %ymm0, (%rdi)
-    vmovaps %ymm4, 32(%rdi)
-    vmovaps %ymm1, 64(%rdi)
-    vmovaps %ymm5, 96(%rdi)
-    vmovaps %ymm2, 128(%rdi)
-    vmovaps %ymm6, 160(%rdi)
-    vmovaps %ymm3, 192(%rdi)
-    vmovaps %ymm7, 224(%rdi)
+    vmovups %ymm0, (%rdi)
+    vmovups %ymm4, 32(%rdi)
+    vmovups %ymm1, 64(%rdi)
+    vmovups %ymm5, 96(%rdi)
+    vmovups %ymm2, 128(%rdi)
+    vmovups %ymm6, 160(%rdi)
+    vmovups %ymm3, 192(%rdi)
+    vmovups %ymm7, 224(%rdi)
     
     addq $4, %r13
     jmp .Loop_c_16
@@ -692,17 +692,17 @@ s_cholesky_rank16_update:
 .size s_cholesky_rank16_update, .-s_cholesky_rank16_update
 
 .macro DCHOL_RANK8_UPDATE_4COLS coff, boff
-    vmovapd \coff(%rsi), %ymm0
-    vmovapd \coff+32(%rsi), %ymm1
-    vmovapd \coff+64(%rsi), %ymm2
-    vmovapd \coff+96(%rsi), %ymm3
-    vmovapd \coff+128(%rsi), %ymm4
-    vmovapd \coff+160(%rsi), %ymm5
-    vmovapd \coff+192(%rsi), %ymm6
-    vmovapd \coff+224(%rsi), %ymm7
+    vmovupd \coff(%rsi), %ymm0
+    vmovupd \coff+32(%rsi), %ymm1
+    vmovupd \coff+64(%rsi), %ymm2
+    vmovupd \coff+96(%rsi), %ymm3
+    vmovupd \coff+128(%rsi), %ymm4
+    vmovupd \coff+160(%rsi), %ymm5
+    vmovupd \coff+192(%rsi), %ymm6
+    vmovupd \coff+224(%rsi), %ymm7
 
-    vmovapd 0(%r8), %ymm8
-    vmovapd 32(%r8), %ymm9
+    vmovupd 0(%r8), %ymm8
+    vmovupd 32(%r8), %ymm9
     vbroadcastsd \boff(%r11), %ymm10
     vfnmadd231pd %ymm8, %ymm10, %ymm0
     vfnmadd231pd %ymm9, %ymm10, %ymm1
@@ -716,8 +716,8 @@ s_cholesky_rank16_update:
     vfnmadd231pd %ymm8, %ymm10, %ymm6
     vfnmadd231pd %ymm9, %ymm10, %ymm7
 
-    vmovapd 64(%r8), %ymm8
-    vmovapd 96(%r8), %ymm9
+    vmovupd 64(%r8), %ymm8
+    vmovupd 96(%r8), %ymm9
     vbroadcastsd \boff+64(%r11), %ymm10
     vfnmadd231pd %ymm8, %ymm10, %ymm0
     vfnmadd231pd %ymm9, %ymm10, %ymm1
@@ -731,8 +731,8 @@ s_cholesky_rank16_update:
     vfnmadd231pd %ymm8, %ymm10, %ymm6
     vfnmadd231pd %ymm9, %ymm10, %ymm7
 
-    vmovapd 128(%r8), %ymm8
-    vmovapd 160(%r8), %ymm9
+    vmovupd 128(%r8), %ymm8
+    vmovupd 160(%r8), %ymm9
     vbroadcastsd \boff+128(%r11), %ymm10
     vfnmadd231pd %ymm8, %ymm10, %ymm0
     vfnmadd231pd %ymm9, %ymm10, %ymm1
@@ -746,8 +746,8 @@ s_cholesky_rank16_update:
     vfnmadd231pd %ymm8, %ymm10, %ymm6
     vfnmadd231pd %ymm9, %ymm10, %ymm7
 
-    vmovapd 192(%r8), %ymm8
-    vmovapd 224(%r8), %ymm9
+    vmovupd 192(%r8), %ymm8
+    vmovupd 224(%r8), %ymm9
     vbroadcastsd \boff+192(%r11), %ymm10
     vfnmadd231pd %ymm8, %ymm10, %ymm0
     vfnmadd231pd %ymm9, %ymm10, %ymm1
@@ -761,8 +761,8 @@ s_cholesky_rank16_update:
     vfnmadd231pd %ymm8, %ymm10, %ymm6
     vfnmadd231pd %ymm9, %ymm10, %ymm7
 
-    vmovapd 256(%r8), %ymm8
-    vmovapd 288(%r8), %ymm9
+    vmovupd 256(%r8), %ymm8
+    vmovupd 288(%r8), %ymm9
     vbroadcastsd \boff+256(%r11), %ymm10
     vfnmadd231pd %ymm8, %ymm10, %ymm0
     vfnmadd231pd %ymm9, %ymm10, %ymm1
@@ -776,8 +776,8 @@ s_cholesky_rank16_update:
     vfnmadd231pd %ymm8, %ymm10, %ymm6
     vfnmadd231pd %ymm9, %ymm10, %ymm7
 
-    vmovapd 320(%r8), %ymm8
-    vmovapd 352(%r8), %ymm9
+    vmovupd 320(%r8), %ymm8
+    vmovupd 352(%r8), %ymm9
     vbroadcastsd \boff+320(%r11), %ymm10
     vfnmadd231pd %ymm8, %ymm10, %ymm0
     vfnmadd231pd %ymm9, %ymm10, %ymm1
@@ -791,8 +791,8 @@ s_cholesky_rank16_update:
     vfnmadd231pd %ymm8, %ymm10, %ymm6
     vfnmadd231pd %ymm9, %ymm10, %ymm7
 
-    vmovapd 384(%r8), %ymm8
-    vmovapd 416(%r8), %ymm9
+    vmovupd 384(%r8), %ymm8
+    vmovupd 416(%r8), %ymm9
     vbroadcastsd \boff+384(%r11), %ymm10
     vfnmadd231pd %ymm8, %ymm10, %ymm0
     vfnmadd231pd %ymm9, %ymm10, %ymm1
@@ -806,8 +806,8 @@ s_cholesky_rank16_update:
     vfnmadd231pd %ymm8, %ymm10, %ymm6
     vfnmadd231pd %ymm9, %ymm10, %ymm7
 
-    vmovapd 448(%r8), %ymm8
-    vmovapd 480(%r8), %ymm9
+    vmovupd 448(%r8), %ymm8
+    vmovupd 480(%r8), %ymm9
     vbroadcastsd \boff+448(%r11), %ymm10
     vfnmadd231pd %ymm8, %ymm10, %ymm0
     vfnmadd231pd %ymm9, %ymm10, %ymm1
@@ -821,14 +821,14 @@ s_cholesky_rank16_update:
     vfnmadd231pd %ymm8, %ymm10, %ymm6
     vfnmadd231pd %ymm9, %ymm10, %ymm7
 
-    vmovapd %ymm0, \coff(%rsi)
-    vmovapd %ymm1, \coff+32(%rsi)
-    vmovapd %ymm2, \coff+64(%rsi)
-    vmovapd %ymm3, \coff+96(%rsi)
-    vmovapd %ymm4, \coff+128(%rsi)
-    vmovapd %ymm5, \coff+160(%rsi)
-    vmovapd %ymm6, \coff+192(%rsi)
-    vmovapd %ymm7, \coff+224(%rsi)
+    vmovupd %ymm0, \coff(%rsi)
+    vmovupd %ymm1, \coff+32(%rsi)
+    vmovupd %ymm2, \coff+64(%rsi)
+    vmovupd %ymm3, \coff+96(%rsi)
+    vmovupd %ymm4, \coff+128(%rsi)
+    vmovupd %ymm5, \coff+160(%rsi)
+    vmovupd %ymm6, \coff+192(%rsi)
+    vmovupd %ymm7, \coff+224(%rsi)
 .endm
 
     .global d_cholesky_rank8_update

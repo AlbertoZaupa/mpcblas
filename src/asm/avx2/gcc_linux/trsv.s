@@ -655,16 +655,16 @@
 
         vxorps %ymm14, %ymm14, %ymm14
 
-        vmovaps 0(%r11), %ymm12
+        vmovups 0(%r11), %ymm12
         vblendps $0x01, %ymm14, %ymm12, %ymm12
-        vmovaps 64(%r11), %ymm13
+        vmovups 64(%r11), %ymm13
         vblendps $0x03, %ymm14, %ymm13, %ymm13
         vunpcklps %ymm13, %ymm12, %ymm8
         vunpckhps %ymm13, %ymm12, %ymm9
 
-        vmovaps 128(%r11), %ymm12
+        vmovups 128(%r11), %ymm12
         vblendps $0x07, %ymm14, %ymm12, %ymm12
-        vmovaps 192(%r11), %ymm13
+        vmovups 192(%r11), %ymm13
         vblendps $0x0f, %ymm14, %ymm13, %ymm13
         vunpcklps %ymm13, %ymm12, %ymm10
         vunpckhps %ymm13, %ymm12, %ymm11
@@ -678,16 +678,16 @@
         vextractf128 $0x1, %ymm5, %xmm9
         vextractf128 $0x1, %ymm6, %xmm10
 
-        vmovaps 272(%r11), %xmm12
+        vmovups 272(%r11), %xmm12
         vblendps $0x01, %xmm14, %xmm12, %xmm12
-        vmovaps 336(%r11), %xmm13
+        vmovups 336(%r11), %xmm13
         vblendps $0x03, %xmm14, %xmm13, %xmm13
         vunpcklps %xmm13, %xmm12, %xmm1
         vunpckhps %xmm13, %xmm12, %xmm2
 
-        vmovaps 400(%r11), %xmm12
+        vmovups 400(%r11), %xmm12
         vblendps $0x07, %xmm14, %xmm12, %xmm12
-        vmovaps 464(%r11), %xmm13
+        vmovups 464(%r11), %xmm13
         vblendps $0x0f, %xmm14, %xmm13, %xmm13
         vunpcklps %xmm13, %xmm12, %xmm3
         vunpckhps %xmm13, %xmm12, %xmm15
@@ -1268,13 +1268,13 @@ kernel_strsv_lt_inv_8_noedge:
     #   rcx = z (also x and y, in-place)
 
     vxorps %ymm0, %ymm0, %ymm0
-    vmovaps %ymm0, %ymm1
-    vmovaps %ymm0, %ymm2
-    vmovaps %ymm0, %ymm3
-    vmovaps %ymm0, %ymm4
-    vmovaps %ymm0, %ymm5
-    vmovaps %ymm0, %ymm6
-    vmovaps %ymm0, %ymm7
+    vmovups %ymm0, %ymm1
+    vmovups %ymm0, %ymm2
+    vmovups %ymm0, %ymm3
+    vmovups %ymm0, %ymm4
+    vmovups %ymm0, %ymm5
+    vmovups %ymm0, %ymm6
+    vmovups %ymm0, %ymm7
 
     # inner_kernel_gemv_add_t_8_lib8 (no edge)
     movq %rdi, %r10
@@ -1292,35 +1292,35 @@ kernel_strsv_lt_inv_8_noedge:
 .Lk8i_gemv_loop:
     vmovups 0(%rax), %ymm12
 
-    vmovaps 0(%r11), %ymm8
+    vmovups 0(%r11), %ymm8
     vmulps %ymm8, %ymm12, %ymm15
     vaddps %ymm0, %ymm15, %ymm0
 
-    vmovaps 32(%r11), %ymm8
+    vmovups 32(%r11), %ymm8
     vmulps %ymm8, %ymm12, %ymm15
     vaddps %ymm1, %ymm15, %ymm1
 
-    vmovaps 64(%r11), %ymm8
+    vmovups 64(%r11), %ymm8
     vmulps %ymm8, %ymm12, %ymm15
     vaddps %ymm2, %ymm15, %ymm2
 
-    vmovaps 96(%r11), %ymm8
+    vmovups 96(%r11), %ymm8
     vmulps %ymm8, %ymm12, %ymm15
     vaddps %ymm3, %ymm15, %ymm3
 
-    vmovaps 128(%r11), %ymm8
+    vmovups 128(%r11), %ymm8
     vmulps %ymm8, %ymm12, %ymm15
     vaddps %ymm4, %ymm15, %ymm4
 
-    vmovaps 160(%r11), %ymm8
+    vmovups 160(%r11), %ymm8
     vmulps %ymm8, %ymm12, %ymm15
     vaddps %ymm5, %ymm15, %ymm5
 
-    vmovaps 192(%r11), %ymm8
+    vmovups 192(%r11), %ymm8
     vmulps %ymm8, %ymm12, %ymm15
     vaddps %ymm6, %ymm15, %ymm6
 
-    vmovaps 224(%r11), %ymm8
+    vmovups 224(%r11), %ymm8
     vmulps %ymm8, %ymm12, %ymm15
     vaddps %ymm7, %ymm15, %ymm7
 
@@ -1352,16 +1352,16 @@ kernel_strsv_lt_inv_8_noedge:
 
     vxorps %ymm14, %ymm14, %ymm14
 
-    vmovaps 0(%r10), %ymm12
+    vmovups 0(%r10), %ymm12
     vblendps $0x01, %ymm14, %ymm12, %ymm12
-    vmovaps 32(%r10), %ymm13
+    vmovups 32(%r10), %ymm13
     vblendps $0x03, %ymm14, %ymm13, %ymm13
     vunpcklps %ymm13, %ymm12, %ymm8
     vunpckhps %ymm13, %ymm12, %ymm9
 
-    vmovaps 64(%r10), %ymm12
+    vmovups 64(%r10), %ymm12
     vblendps $0x07, %ymm14, %ymm12, %ymm12
-    vmovaps 96(%r10), %ymm13
+    vmovups 96(%r10), %ymm13
     vblendps $0x0f, %ymm14, %ymm13, %ymm13
     vunpcklps %ymm13, %ymm12, %ymm10
     vunpckhps %ymm13, %ymm12, %ymm11
@@ -1375,16 +1375,16 @@ kernel_strsv_lt_inv_8_noedge:
     vextractf128 $0x1, %ymm5, %xmm9
     vextractf128 $0x1, %ymm6, %xmm10
 
-    vmovaps 144(%r10), %xmm12
+    vmovups 144(%r10), %xmm12
     vblendps $0x01, %xmm14, %xmm12, %xmm12
-    vmovaps 176(%r10), %xmm13
+    vmovups 176(%r10), %xmm13
     vblendps $0x03, %xmm14, %xmm13, %xmm13
     vunpcklps %xmm13, %xmm12, %xmm1
     vunpckhps %xmm13, %xmm12, %xmm2
 
-    vmovaps 208(%r10), %xmm12
+    vmovups 208(%r10), %xmm12
     vblendps $0x07, %xmm14, %xmm12, %xmm12
-    vmovaps 240(%r10), %xmm13
+    vmovups 240(%r10), %xmm13
     vblendps $0x0f, %xmm14, %xmm13, %xmm13
     vunpcklps %xmm13, %xmm12, %xmm3
     vunpckhps %xmm13, %xmm12, %xmm15
@@ -1836,13 +1836,13 @@ kernel_dtrsv_lt_inv_8_noedge:
     #   rcx = z (also x and y, in-place)
 
     vxorpd %ymm0, %ymm0, %ymm0
-    vmovapd %ymm0, %ymm1
-    vmovapd %ymm0, %ymm2
-    vmovapd %ymm0, %ymm3
-    vmovapd %ymm0, %ymm4
-    vmovapd %ymm0, %ymm5
-    vmovapd %ymm0, %ymm6
-    vmovapd %ymm0, %ymm7
+    vmovupd %ymm0, %ymm1
+    vmovupd %ymm0, %ymm2
+    vmovupd %ymm0, %ymm3
+    vmovupd %ymm0, %ymm4
+    vmovupd %ymm0, %ymm5
+    vmovupd %ymm0, %ymm6
+    vmovupd %ymm0, %ymm7
 
     # Accumulate the contribution from already solved trailing blocks.
     movq %rdi, %r10

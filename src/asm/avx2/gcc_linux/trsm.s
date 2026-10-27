@@ -54,11 +54,11 @@ s_trsm_cholesky_32x8_reuse_Lii:
 
     movq %r9, %r10
     # Store the results to memory (while keeping values in registers)
-    vmovaps %ymm8, (%r10)
+    vmovups %ymm8, (%r10)
     addq %rcx, %r10
-    vmovaps %ymm9, (%r10)
+    vmovups %ymm9, (%r10)
     addq %rcx, %r10
-    vmovaps %ymm10, (%r10)
+    vmovups %ymm10, (%r10)
     
     # Increment P and L pointers
     addq $32, %rsi
@@ -80,21 +80,21 @@ s_trsm_cholesky_32x8_reuse_Lii:
     movq %r11, %rax
     
     # First row
-    vmovaps (%rax), %ymm1
+    vmovups (%rax), %ymm1
     vfnmadd231ps %ymm0, %ymm8, %ymm1
-    vmovaps %ymm1, (%rax)
+    vmovups %ymm1, (%rax)
     addq %rcx, %rax
 
     # Second row
-    vmovaps (%rax), %ymm2
+    vmovups (%rax), %ymm2
     vfnmadd231ps %ymm0, %ymm9, %ymm2
-    vmovaps %ymm2, (%rax)
+    vmovups %ymm2, (%rax)
     addq %rcx, %rax
 
     # Third row
-    vmovaps (%rax), %ymm3
+    vmovups (%rax), %ymm3
     vfnmadd231ps %ymm0, %ymm10, %ymm3
-    vmovaps %ymm3, (%rax)
+    vmovups %ymm3, (%rax)
 
     # Increment base column pointer to P
     addq $32, %r11
@@ -124,9 +124,9 @@ s_trsm_cholesky_32x8_reuse_Lii:
     vmulps (%r10), %ymm0, %ymm9
 
     movq %r9, %r10
-    vmovaps %ymm8, (%r10)
+    vmovups %ymm8, (%r10)
     addq %rcx, %r10
-    vmovaps %ymm9, (%r10)
+    vmovups %ymm9, (%r10)
     
     addq $32, %rsi
     addq $32, %r9
@@ -142,14 +142,14 @@ s_trsm_cholesky_32x8_reuse_Lii:
     vbroadcastss (%rdi), %ymm0
     movq %r11, %rax
     
-    vmovaps (%rax), %ymm1
+    vmovups (%rax), %ymm1
     vfnmadd231ps %ymm0, %ymm8, %ymm1
-    vmovaps %ymm1, (%rax)
+    vmovups %ymm1, (%rax)
     addq %rcx, %rax
 
-    vmovaps (%rax), %ymm2
+    vmovups (%rax), %ymm2
     vfnmadd231ps %ymm0, %ymm9, %ymm2
-    vmovaps %ymm2, (%rax)
+    vmovups %ymm2, (%rax)
 
     addq $32, %r11
     addq $1, %r10
@@ -172,7 +172,7 @@ s_trsm_cholesky_32x8_reuse_Lii:
     vmulps (%r10), %ymm0, %ymm8
 
     movq %r9, %r10
-    vmovaps %ymm8, (%r10)
+    vmovups %ymm8, (%r10)
     
     addq $32, %rsi
     addq $32, %r9
@@ -187,9 +187,9 @@ s_trsm_cholesky_32x8_reuse_Lii:
 
 .Cloop_innerm1:
     vbroadcastss (%rdi), %ymm0
-    vmovaps (%r11), %ymm1
+    vmovups (%r11), %ymm1
     vfnmadd231ps %ymm0, %ymm8, %ymm1
-    vmovaps %ymm1, (%r11)
+    vmovups %ymm1, (%r11)
 
     addq $32, %r11
     addq $1, %r10
@@ -219,14 +219,14 @@ s_trsm_cholesky_th8:
     movq $0, %rax
 .Walk_down_cols:
     # Load into registers the current block of P
-    vmovaps (%rsi), %ymm0
-    vmovaps 32(%rsi), %ymm1
-    vmovaps 64(%rsi), %ymm2
-    vmovaps 96(%rsi), %ymm3
-    vmovaps 128(%rsi), %ymm4
-    vmovaps 160(%rsi), %ymm5
-    vmovaps 192(%rsi), %ymm6
-    vmovaps 224(%rsi), %ymm7
+    vmovups (%rsi), %ymm0
+    vmovups 32(%rsi), %ymm1
+    vmovups 64(%rsi), %ymm2
+    vmovups 96(%rsi), %ymm3
+    vmovups 128(%rsi), %ymm4
+    vmovups 160(%rsi), %ymm5
+    vmovups 192(%rsi), %ymm6
+    vmovups 224(%rsi), %ymm7
 
     # Pointer to the beginning of Lii.
     movq %rdi, %r9
@@ -240,7 +240,7 @@ s_trsm_cholesky_th8:
     # Solve
     vbroadcastss (%r9), %ymm8
     vmulps %ymm0, %ymm8, %ymm15
-    vmovaps %ymm15, (%r8) # store
+    vmovups %ymm15, (%r8) # store
 
     # Update "right-hand side"
     vbroadcastss 4(%r9), %ymm8
@@ -268,7 +268,7 @@ s_trsm_cholesky_th8:
     # Solve
     vbroadcastss (%r9), %ymm8
     vmulps %ymm1, %ymm8, %ymm15
-    vmovaps %ymm15, 32(%r8) # store
+    vmovups %ymm15, 32(%r8) # store
 
     # Update "right-hand side"
     vbroadcastss 4(%r9), %ymm8
@@ -294,7 +294,7 @@ s_trsm_cholesky_th8:
     # Solve
     vbroadcastss (%r9), %ymm8
     vmulps %ymm2, %ymm8, %ymm15
-    vmovaps %ymm15, 64(%r8) # store
+    vmovups %ymm15, 64(%r8) # store
 
     # Update "right-hand side"
     vbroadcastss 4(%r9), %ymm8
@@ -318,7 +318,7 @@ s_trsm_cholesky_th8:
     # Solve
     vbroadcastss (%r9), %ymm8
     vmulps %ymm3, %ymm8, %ymm15
-    vmovaps %ymm15, 96(%r8) # store
+    vmovups %ymm15, 96(%r8) # store
 
     # Update "right-hand side"
     vbroadcastss 4(%r9), %ymm8
@@ -340,7 +340,7 @@ s_trsm_cholesky_th8:
     # Solve
     vbroadcastss (%r9), %ymm8
     vmulps %ymm4, %ymm8, %ymm15
-    vmovaps %ymm15, 128(%r8) # store
+    vmovups %ymm15, 128(%r8) # store
 
     # Update "right-hand side"
     vbroadcastss 4(%r9), %ymm8
@@ -360,7 +360,7 @@ s_trsm_cholesky_th8:
     # Solve
     vbroadcastss (%r9), %ymm8
     vmulps %ymm5, %ymm8, %ymm15
-    vmovaps %ymm15, 160(%r8) # store
+    vmovups %ymm15, 160(%r8) # store
 
     # Update "right-hand side"
     vbroadcastss 4(%r9), %ymm8
@@ -378,7 +378,7 @@ s_trsm_cholesky_th8:
     # Solve
     vbroadcastss (%r9), %ymm8
     vmulps %ymm6, %ymm8, %ymm15
-    vmovaps %ymm15, 192(%r8) # store
+    vmovups %ymm15, 192(%r8) # store
 
     # Update "right-hand side"
     vbroadcastss 4(%r9), %ymm8
@@ -394,7 +394,7 @@ s_trsm_cholesky_th8:
     # Solve
     vbroadcastss (%r9), %ymm8
     vmulps %ymm7, %ymm8, %ymm15
-    vmovaps %ymm15, 224(%r8) # store
+    vmovups %ymm15, 224(%r8) # store
 
     # Increment r9 to move to next column (+32) and to skip s_zero (+4)
     addq $36, %r9
@@ -1163,14 +1163,14 @@ d_trsm_rlt_8x8_th8:
     addq %rsi, %r11
 
 .Ldtrsm8_blk:
-    vmovapd 0(%rsi), %ymm0
-    vmovapd 32(%rsi), %ymm1
-    vmovapd 64(%rsi), %ymm2
-    vmovapd 96(%rsi), %ymm3
-    vmovapd 128(%rsi), %ymm4
-    vmovapd 160(%rsi), %ymm5
-    vmovapd 192(%rsi), %ymm6
-    vmovapd 224(%rsi), %ymm7
+    vmovupd 0(%rsi), %ymm0
+    vmovupd 32(%rsi), %ymm1
+    vmovupd 64(%rsi), %ymm2
+    vmovupd 96(%rsi), %ymm3
+    vmovupd 128(%rsi), %ymm4
+    vmovupd 160(%rsi), %ymm5
+    vmovupd 192(%rsi), %ymm6
+    vmovupd 224(%rsi), %ymm7
 
     vbroadcastsd 0(%rdi), %ymm15
     vmulpd %ymm15, %ymm0, %ymm0
@@ -1206,23 +1206,23 @@ d_trsm_rlt_8x8_th8:
     vmulpd %ymm15, %ymm6, %ymm6
     vmulpd %ymm15, %ymm7, %ymm7
 
-    vmovapd %ymm0, 0(%rdx)
-    vmovapd %ymm1, 32(%rdx)
-    vmovapd %ymm2, 64(%rdx)
-    vmovapd %ymm3, 96(%rdx)
-    vmovapd %ymm4, 128(%rdx)
-    vmovapd %ymm5, 160(%rdx)
-    vmovapd %ymm6, 192(%rdx)
-    vmovapd %ymm7, 224(%rdx)
+    vmovupd %ymm0, 0(%rdx)
+    vmovupd %ymm1, 32(%rdx)
+    vmovupd %ymm2, 64(%rdx)
+    vmovupd %ymm3, 96(%rdx)
+    vmovupd %ymm4, 128(%rdx)
+    vmovupd %ymm5, 160(%rdx)
+    vmovupd %ymm6, 192(%rdx)
+    vmovupd %ymm7, 224(%rdx)
 
-    vmovapd 256(%rsi), %ymm8
-    vmovapd 288(%rsi), %ymm9
-    vmovapd 320(%rsi), %ymm10
-    vmovapd 352(%rsi), %ymm11
-    vmovapd 384(%rsi), %ymm12
-    vmovapd 416(%rsi), %ymm13
-    vmovapd 448(%rsi), %ymm14
-    vmovapd 480(%rsi), %ymm15
+    vmovupd 256(%rsi), %ymm8
+    vmovupd 288(%rsi), %ymm9
+    vmovupd 320(%rsi), %ymm10
+    vmovupd 352(%rsi), %ymm11
+    vmovupd 384(%rsi), %ymm12
+    vmovupd 416(%rsi), %ymm13
+    vmovupd 448(%rsi), %ymm14
+    vmovupd 480(%rsi), %ymm15
 
     vbroadcastsd 32(%rdi), %ymm0
     vfnmadd231pd 0(%rdx), %ymm0, %ymm8
@@ -1310,14 +1310,14 @@ d_trsm_rlt_8x8_th8:
     vmulpd %ymm0, %ymm14, %ymm14
     vmulpd %ymm0, %ymm15, %ymm15
 
-    vmovapd %ymm8, 256(%rdx)
-    vmovapd %ymm9, 288(%rdx)
-    vmovapd %ymm10, 320(%rdx)
-    vmovapd %ymm11, 352(%rdx)
-    vmovapd %ymm12, 384(%rdx)
-    vmovapd %ymm13, 416(%rdx)
-    vmovapd %ymm14, 448(%rdx)
-    vmovapd %ymm15, 480(%rdx)
+    vmovupd %ymm8, 256(%rdx)
+    vmovupd %ymm9, 288(%rdx)
+    vmovupd %ymm10, 320(%rdx)
+    vmovupd %ymm11, 352(%rdx)
+    vmovupd %ymm12, 384(%rdx)
+    vmovupd %ymm13, 416(%rdx)
+    vmovupd %ymm14, 448(%rdx)
+    vmovupd %ymm15, 480(%rdx)
 
     addq %r9, %rsi
     addq %r9, %rdx
@@ -1329,19 +1329,19 @@ d_trsm_rlt_8x8_th8:
     .size d_trsm_rlt_8x8_th8, .-d_trsm_rlt_8x8_th8
 
 .macro DRANK8_LOAD_4COLS coff
-    vmovapd \coff(%rdi), %ymm0
-    vmovapd \coff+32(%rdi), %ymm1
-    vmovapd \coff+64(%rdi), %ymm2
-    vmovapd \coff+96(%rdi), %ymm3
-    vmovapd \coff+128(%rdi), %ymm4
-    vmovapd \coff+160(%rdi), %ymm5
-    vmovapd \coff+192(%rdi), %ymm6
-    vmovapd \coff+224(%rdi), %ymm7
+    vmovupd \coff(%rdi), %ymm0
+    vmovupd \coff+32(%rdi), %ymm1
+    vmovupd \coff+64(%rdi), %ymm2
+    vmovupd \coff+96(%rdi), %ymm3
+    vmovupd \coff+128(%rdi), %ymm4
+    vmovupd \coff+160(%rdi), %ymm5
+    vmovupd \coff+192(%rdi), %ymm6
+    vmovupd \coff+224(%rdi), %ymm7
 .endm
 
 .macro DRANK8_FMA_4COLS xbase, lbase, boff
-    vmovapd 0(\xbase), %ymm8
-    vmovapd 32(\xbase), %ymm9
+    vmovupd 0(\xbase), %ymm8
+    vmovupd 32(\xbase), %ymm9
     vbroadcastsd \boff(\lbase), %ymm10
     vfnmadd231pd %ymm8, %ymm10, %ymm0
     vfnmadd231pd %ymm9, %ymm10, %ymm1
@@ -1355,8 +1355,8 @@ d_trsm_rlt_8x8_th8:
     vfnmadd231pd %ymm8, %ymm10, %ymm6
     vfnmadd231pd %ymm9, %ymm10, %ymm7
 
-    vmovapd 64(\xbase), %ymm8
-    vmovapd 96(\xbase), %ymm9
+    vmovupd 64(\xbase), %ymm8
+    vmovupd 96(\xbase), %ymm9
     vbroadcastsd \boff+64(\lbase), %ymm10
     vfnmadd231pd %ymm8, %ymm10, %ymm0
     vfnmadd231pd %ymm9, %ymm10, %ymm1
@@ -1370,8 +1370,8 @@ d_trsm_rlt_8x8_th8:
     vfnmadd231pd %ymm8, %ymm10, %ymm6
     vfnmadd231pd %ymm9, %ymm10, %ymm7
 
-    vmovapd 128(\xbase), %ymm8
-    vmovapd 160(\xbase), %ymm9
+    vmovupd 128(\xbase), %ymm8
+    vmovupd 160(\xbase), %ymm9
     vbroadcastsd \boff+128(\lbase), %ymm10
     vfnmadd231pd %ymm8, %ymm10, %ymm0
     vfnmadd231pd %ymm9, %ymm10, %ymm1
@@ -1385,8 +1385,8 @@ d_trsm_rlt_8x8_th8:
     vfnmadd231pd %ymm8, %ymm10, %ymm6
     vfnmadd231pd %ymm9, %ymm10, %ymm7
 
-    vmovapd 192(\xbase), %ymm8
-    vmovapd 224(\xbase), %ymm9
+    vmovupd 192(\xbase), %ymm8
+    vmovupd 224(\xbase), %ymm9
     vbroadcastsd \boff+192(\lbase), %ymm10
     vfnmadd231pd %ymm8, %ymm10, %ymm0
     vfnmadd231pd %ymm9, %ymm10, %ymm1
@@ -1400,8 +1400,8 @@ d_trsm_rlt_8x8_th8:
     vfnmadd231pd %ymm8, %ymm10, %ymm6
     vfnmadd231pd %ymm9, %ymm10, %ymm7
 
-    vmovapd 256(\xbase), %ymm8
-    vmovapd 288(\xbase), %ymm9
+    vmovupd 256(\xbase), %ymm8
+    vmovupd 288(\xbase), %ymm9
     vbroadcastsd \boff+256(\lbase), %ymm10
     vfnmadd231pd %ymm8, %ymm10, %ymm0
     vfnmadd231pd %ymm9, %ymm10, %ymm1
@@ -1415,8 +1415,8 @@ d_trsm_rlt_8x8_th8:
     vfnmadd231pd %ymm8, %ymm10, %ymm6
     vfnmadd231pd %ymm9, %ymm10, %ymm7
 
-    vmovapd 320(\xbase), %ymm8
-    vmovapd 352(\xbase), %ymm9
+    vmovupd 320(\xbase), %ymm8
+    vmovupd 352(\xbase), %ymm9
     vbroadcastsd \boff+320(\lbase), %ymm10
     vfnmadd231pd %ymm8, %ymm10, %ymm0
     vfnmadd231pd %ymm9, %ymm10, %ymm1
@@ -1430,8 +1430,8 @@ d_trsm_rlt_8x8_th8:
     vfnmadd231pd %ymm8, %ymm10, %ymm6
     vfnmadd231pd %ymm9, %ymm10, %ymm7
 
-    vmovapd 384(\xbase), %ymm8
-    vmovapd 416(\xbase), %ymm9
+    vmovupd 384(\xbase), %ymm8
+    vmovupd 416(\xbase), %ymm9
     vbroadcastsd \boff+384(\lbase), %ymm10
     vfnmadd231pd %ymm8, %ymm10, %ymm0
     vfnmadd231pd %ymm9, %ymm10, %ymm1
@@ -1445,8 +1445,8 @@ d_trsm_rlt_8x8_th8:
     vfnmadd231pd %ymm8, %ymm10, %ymm6
     vfnmadd231pd %ymm9, %ymm10, %ymm7
 
-    vmovapd 448(\xbase), %ymm8
-    vmovapd 480(\xbase), %ymm9
+    vmovupd 448(\xbase), %ymm8
+    vmovupd 480(\xbase), %ymm9
     vbroadcastsd \boff+448(\lbase), %ymm10
     vfnmadd231pd %ymm8, %ymm10, %ymm0
     vfnmadd231pd %ymm9, %ymm10, %ymm1
@@ -1462,19 +1462,19 @@ d_trsm_rlt_8x8_th8:
 .endm
 
 .macro DRANK8_STORE_4COLS coff
-    vmovapd %ymm0, \coff(%rdi)
-    vmovapd %ymm1, \coff+32(%rdi)
-    vmovapd %ymm2, \coff+64(%rdi)
-    vmovapd %ymm3, \coff+96(%rdi)
-    vmovapd %ymm4, \coff+128(%rdi)
-    vmovapd %ymm5, \coff+160(%rdi)
-    vmovapd %ymm6, \coff+192(%rdi)
-    vmovapd %ymm7, \coff+224(%rdi)
+    vmovupd %ymm0, \coff(%rdi)
+    vmovupd %ymm1, \coff+32(%rdi)
+    vmovupd %ymm2, \coff+64(%rdi)
+    vmovupd %ymm3, \coff+96(%rdi)
+    vmovupd %ymm4, \coff+128(%rdi)
+    vmovupd %ymm5, \coff+160(%rdi)
+    vmovupd %ymm6, \coff+192(%rdi)
+    vmovupd %ymm7, \coff+224(%rdi)
 .endm
 
 .macro DRANK8_3J_FMA_K xoff, loff
-    vmovapd \xoff(%rsi), %ymm12
-    vmovapd \xoff+32(%rsi), %ymm13
+    vmovupd \xoff(%rsi), %ymm12
+    vmovupd \xoff+32(%rsi), %ymm13
 
     vbroadcastsd \loff(%rdx), %ymm14
     vfnmadd231pd %ymm12, %ymm14, %ymm0
@@ -1499,18 +1499,18 @@ d_trsm_rlt_8x8_th8:
 .endm
 
 .macro DRANK8_3J_2COLS coff, boff
-    vmovapd \coff(%rdi), %ymm0
-    vmovapd \coff+32(%rdi), %ymm1
-    vmovapd \coff+64(%rdi), %ymm2
-    vmovapd \coff+96(%rdi), %ymm3
-    vmovapd \coff+512(%rdi), %ymm4
-    vmovapd \coff+544(%rdi), %ymm5
-    vmovapd \coff+576(%rdi), %ymm6
-    vmovapd \coff+608(%rdi), %ymm7
-    vmovapd \coff+1024(%rdi), %ymm8
-    vmovapd \coff+1056(%rdi), %ymm9
-    vmovapd \coff+1088(%rdi), %ymm10
-    vmovapd \coff+1120(%rdi), %ymm11
+    vmovupd \coff(%rdi), %ymm0
+    vmovupd \coff+32(%rdi), %ymm1
+    vmovupd \coff+64(%rdi), %ymm2
+    vmovupd \coff+96(%rdi), %ymm3
+    vmovupd \coff+512(%rdi), %ymm4
+    vmovupd \coff+544(%rdi), %ymm5
+    vmovupd \coff+576(%rdi), %ymm6
+    vmovupd \coff+608(%rdi), %ymm7
+    vmovupd \coff+1024(%rdi), %ymm8
+    vmovupd \coff+1056(%rdi), %ymm9
+    vmovupd \coff+1088(%rdi), %ymm10
+    vmovupd \coff+1120(%rdi), %ymm11
 
     DRANK8_3J_FMA_K 0, \boff
     DRANK8_3J_FMA_K 64, \boff+64
@@ -1521,23 +1521,23 @@ d_trsm_rlt_8x8_th8:
     DRANK8_3J_FMA_K 384, \boff+384
     DRANK8_3J_FMA_K 448, \boff+448
 
-    vmovapd %ymm0, \coff(%rdi)
-    vmovapd %ymm1, \coff+32(%rdi)
-    vmovapd %ymm2, \coff+64(%rdi)
-    vmovapd %ymm3, \coff+96(%rdi)
-    vmovapd %ymm4, \coff+512(%rdi)
-    vmovapd %ymm5, \coff+544(%rdi)
-    vmovapd %ymm6, \coff+576(%rdi)
-    vmovapd %ymm7, \coff+608(%rdi)
-    vmovapd %ymm8, \coff+1024(%rdi)
-    vmovapd %ymm9, \coff+1056(%rdi)
-    vmovapd %ymm10, \coff+1088(%rdi)
-    vmovapd %ymm11, \coff+1120(%rdi)
+    vmovupd %ymm0, \coff(%rdi)
+    vmovupd %ymm1, \coff+32(%rdi)
+    vmovupd %ymm2, \coff+64(%rdi)
+    vmovupd %ymm3, \coff+96(%rdi)
+    vmovupd %ymm4, \coff+512(%rdi)
+    vmovupd %ymm5, \coff+544(%rdi)
+    vmovupd %ymm6, \coff+576(%rdi)
+    vmovupd %ymm7, \coff+608(%rdi)
+    vmovupd %ymm8, \coff+1024(%rdi)
+    vmovupd %ymm9, \coff+1056(%rdi)
+    vmovupd %ymm10, \coff+1088(%rdi)
+    vmovupd %ymm11, \coff+1120(%rdi)
 .endm
 
 .macro DRANK8_2J_FMA_K xoff, loff
-    vmovapd \xoff(%rsi), %ymm12
-    vmovapd \xoff+32(%rsi), %ymm13
+    vmovupd \xoff(%rsi), %ymm12
+    vmovupd \xoff+32(%rsi), %ymm13
 
     vbroadcastsd \loff(%rdx), %ymm14
     vfnmadd231pd %ymm12, %ymm14, %ymm0
@@ -1561,18 +1561,18 @@ d_trsm_rlt_8x8_th8:
 .endm
 
 .macro DRANK8_2J_3COLS coff, boff
-    vmovapd \coff(%rdi), %ymm0
-    vmovapd \coff+32(%rdi), %ymm1
-    vmovapd \coff+64(%rdi), %ymm2
-    vmovapd \coff+96(%rdi), %ymm3
-    vmovapd \coff+128(%rdi), %ymm4
-    vmovapd \coff+160(%rdi), %ymm5
-    vmovapd \coff+512(%rdi), %ymm6
-    vmovapd \coff+544(%rdi), %ymm7
-    vmovapd \coff+576(%rdi), %ymm8
-    vmovapd \coff+608(%rdi), %ymm9
-    vmovapd \coff+640(%rdi), %ymm10
-    vmovapd \coff+672(%rdi), %ymm11
+    vmovupd \coff(%rdi), %ymm0
+    vmovupd \coff+32(%rdi), %ymm1
+    vmovupd \coff+64(%rdi), %ymm2
+    vmovupd \coff+96(%rdi), %ymm3
+    vmovupd \coff+128(%rdi), %ymm4
+    vmovupd \coff+160(%rdi), %ymm5
+    vmovupd \coff+512(%rdi), %ymm6
+    vmovupd \coff+544(%rdi), %ymm7
+    vmovupd \coff+576(%rdi), %ymm8
+    vmovupd \coff+608(%rdi), %ymm9
+    vmovupd \coff+640(%rdi), %ymm10
+    vmovupd \coff+672(%rdi), %ymm11
 
     DRANK8_2J_FMA_K 0, \boff
     DRANK8_2J_FMA_K 64, \boff+64
@@ -1583,23 +1583,23 @@ d_trsm_rlt_8x8_th8:
     DRANK8_2J_FMA_K 384, \boff+384
     DRANK8_2J_FMA_K 448, \boff+448
 
-    vmovapd %ymm0, \coff(%rdi)
-    vmovapd %ymm1, \coff+32(%rdi)
-    vmovapd %ymm2, \coff+64(%rdi)
-    vmovapd %ymm3, \coff+96(%rdi)
-    vmovapd %ymm4, \coff+128(%rdi)
-    vmovapd %ymm5, \coff+160(%rdi)
-    vmovapd %ymm6, \coff+512(%rdi)
-    vmovapd %ymm7, \coff+544(%rdi)
-    vmovapd %ymm8, \coff+576(%rdi)
-    vmovapd %ymm9, \coff+608(%rdi)
-    vmovapd %ymm10, \coff+640(%rdi)
-    vmovapd %ymm11, \coff+672(%rdi)
+    vmovupd %ymm0, \coff(%rdi)
+    vmovupd %ymm1, \coff+32(%rdi)
+    vmovupd %ymm2, \coff+64(%rdi)
+    vmovupd %ymm3, \coff+96(%rdi)
+    vmovupd %ymm4, \coff+128(%rdi)
+    vmovupd %ymm5, \coff+160(%rdi)
+    vmovupd %ymm6, \coff+512(%rdi)
+    vmovupd %ymm7, \coff+544(%rdi)
+    vmovupd %ymm8, \coff+576(%rdi)
+    vmovupd %ymm9, \coff+608(%rdi)
+    vmovupd %ymm10, \coff+640(%rdi)
+    vmovupd %ymm11, \coff+672(%rdi)
 .endm
 
 .macro DRANK8_2J_FMA2_K xoff, loff
-    vmovapd \xoff(%rsi), %ymm8
-    vmovapd \xoff+32(%rsi), %ymm9
+    vmovupd \xoff(%rsi), %ymm8
+    vmovupd \xoff+32(%rsi), %ymm9
 
     vbroadcastsd \loff(%rdx), %ymm10
     vfnmadd231pd %ymm8, %ymm10, %ymm0
@@ -1617,14 +1617,14 @@ d_trsm_rlt_8x8_th8:
 .endm
 
 .macro DRANK8_2J_2COLS coff, boff
-    vmovapd \coff(%rdi), %ymm0
-    vmovapd \coff+32(%rdi), %ymm1
-    vmovapd \coff+64(%rdi), %ymm2
-    vmovapd \coff+96(%rdi), %ymm3
-    vmovapd \coff+512(%rdi), %ymm4
-    vmovapd \coff+544(%rdi), %ymm5
-    vmovapd \coff+576(%rdi), %ymm6
-    vmovapd \coff+608(%rdi), %ymm7
+    vmovupd \coff(%rdi), %ymm0
+    vmovupd \coff+32(%rdi), %ymm1
+    vmovupd \coff+64(%rdi), %ymm2
+    vmovupd \coff+96(%rdi), %ymm3
+    vmovupd \coff+512(%rdi), %ymm4
+    vmovupd \coff+544(%rdi), %ymm5
+    vmovupd \coff+576(%rdi), %ymm6
+    vmovupd \coff+608(%rdi), %ymm7
 
     DRANK8_2J_FMA2_K 0, \boff
     DRANK8_2J_FMA2_K 64, \boff+64
@@ -1635,14 +1635,14 @@ d_trsm_rlt_8x8_th8:
     DRANK8_2J_FMA2_K 384, \boff+384
     DRANK8_2J_FMA2_K 448, \boff+448
 
-    vmovapd %ymm0, \coff(%rdi)
-    vmovapd %ymm1, \coff+32(%rdi)
-    vmovapd %ymm2, \coff+64(%rdi)
-    vmovapd %ymm3, \coff+96(%rdi)
-    vmovapd %ymm4, \coff+512(%rdi)
-    vmovapd %ymm5, \coff+544(%rdi)
-    vmovapd %ymm6, \coff+576(%rdi)
-    vmovapd %ymm7, \coff+608(%rdi)
+    vmovupd %ymm0, \coff(%rdi)
+    vmovupd %ymm1, \coff+32(%rdi)
+    vmovupd %ymm2, \coff+64(%rdi)
+    vmovupd %ymm3, \coff+96(%rdi)
+    vmovupd %ymm4, \coff+512(%rdi)
+    vmovupd %ymm5, \coff+544(%rdi)
+    vmovupd %ymm6, \coff+576(%rdi)
+    vmovupd %ymm7, \coff+608(%rdi)
 .endm
 
 # d_rank8_update(B_slice, X_slice, L_slice, nbx, ncols, TS)
@@ -1780,15 +1780,15 @@ d_rank8_update:
     shlq $3, %rdx
     leaq (%r10, %rdx), %rbp       # L column coefficients
 
-    vmovapd (%rax), %ymm0
-    vmovapd 32(%rax), %ymm1
+    vmovupd (%rax), %ymm0
+    vmovupd 32(%rax), %ymm1
 
     xorq %r14, %r14
 .Ldrank8_tail_k:
     movq %r14, %rdx
     shlq $6, %rdx
-    vmovapd (%rsi, %rdx), %ymm2
-    vmovapd 32(%rsi, %rdx), %ymm3
+    vmovupd (%rsi, %rdx), %ymm2
+    vmovupd 32(%rsi, %rdx), %ymm3
     vbroadcastsd (%rbp, %rdx), %ymm4
     vfnmadd231pd %ymm2, %ymm4, %ymm0
     vfnmadd231pd %ymm3, %ymm4, %ymm1
@@ -1796,8 +1796,8 @@ d_rank8_update:
     cmpq $8, %r14
     jl .Ldrank8_tail_k
 
-    vmovapd %ymm0, (%rax)
-    vmovapd %ymm1, 32(%rax)
+    vmovupd %ymm0, (%rax)
+    vmovupd %ymm1, 32(%rax)
     incq %r8
     jmp .Ldrank8_tail_col
 

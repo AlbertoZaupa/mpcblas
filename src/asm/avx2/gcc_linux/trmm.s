@@ -129,15 +129,15 @@ s_trmm_rl_16x4_th16:
     # ------------------------------------------------------------
 
     # row 0 of A block
-    vmovaps   0(%rsi), %ymm8
-    vmovaps  32(%rsi), %ymm9
+    vmovups   0(%rsi), %ymm8
+    vmovups  32(%rsi), %ymm9
     vbroadcastss   0(%rdx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm1
 
     # row 1 of A block
-    vmovaps  64(%rsi), %ymm8
-    vmovaps  96(%rsi), %ymm9
+    vmovups  64(%rsi), %ymm8
+    vmovups  96(%rsi), %ymm9
     vbroadcastss   4(%rdx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm1
@@ -146,8 +146,8 @@ s_trmm_rl_16x4_th16:
     vfmadd231ps %ymm9, %ymm10, %ymm3
 
     # row 2 of A block
-    vmovaps 128(%rsi), %ymm8
-    vmovaps 160(%rsi), %ymm9
+    vmovups 128(%rsi), %ymm8
+    vmovups 160(%rsi), %ymm9
     vbroadcastss   8(%rdx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm1
@@ -159,8 +159,8 @@ s_trmm_rl_16x4_th16:
     vfmadd231ps %ymm9, %ymm10, %ymm5
 
     # row 3 of A block
-    vmovaps 192(%rsi), %ymm8
-    vmovaps 224(%rsi), %ymm9
+    vmovups 192(%rsi), %ymm8
+    vmovups 224(%rsi), %ymm9
     vbroadcastss  12(%rdx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm1
@@ -204,8 +204,8 @@ s_trmm_rl_16x4_th16:
 
 .Ltrmm_unroll4_loop:
     # ===== Dense block step #0 =====
-    vmovaps   0(%rsi), %ymm8
-    vmovaps  32(%rsi), %ymm9
+    vmovups   0(%rsi), %ymm8
+    vmovups  32(%rsi), %ymm9
     vbroadcastss   0(%rdx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm1
@@ -219,8 +219,8 @@ s_trmm_rl_16x4_th16:
     vfmadd231ps %ymm8, %ymm10, %ymm6
     vfmadd231ps %ymm9, %ymm10, %ymm7
 
-    vmovaps  64(%rsi), %ymm8
-    vmovaps  96(%rsi), %ymm9
+    vmovups  64(%rsi), %ymm8
+    vmovups  96(%rsi), %ymm9
     vbroadcastss   4(%rdx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm1
@@ -234,8 +234,8 @@ s_trmm_rl_16x4_th16:
     vfmadd231ps %ymm8, %ymm10, %ymm6
     vfmadd231ps %ymm9, %ymm10, %ymm7
 
-    vmovaps 128(%rsi), %ymm8
-    vmovaps 160(%rsi), %ymm9
+    vmovups 128(%rsi), %ymm8
+    vmovups 160(%rsi), %ymm9
     vbroadcastss   8(%rdx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm1
@@ -249,8 +249,8 @@ s_trmm_rl_16x4_th16:
     vfmadd231ps %ymm8, %ymm10, %ymm6
     vfmadd231ps %ymm9, %ymm10, %ymm7
 
-    vmovaps 192(%rsi), %ymm8
-    vmovaps 224(%rsi), %ymm9
+    vmovups 192(%rsi), %ymm8
+    vmovups 224(%rsi), %ymm9
     vbroadcastss  12(%rdx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm1
@@ -276,8 +276,8 @@ s_trmm_rl_16x4_th16:
 .Ltrmm_adv0_done:
 
     # ===== Dense block step #1 =====
-    vmovaps   0(%rsi), %ymm8
-    vmovaps  32(%rsi), %ymm9
+    vmovups   0(%rsi), %ymm8
+    vmovups  32(%rsi), %ymm9
     vbroadcastss   0(%rdx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm1
@@ -291,8 +291,8 @@ s_trmm_rl_16x4_th16:
     vfmadd231ps %ymm8, %ymm10, %ymm6
     vfmadd231ps %ymm9, %ymm10, %ymm7
 
-    vmovaps  64(%rsi), %ymm8
-    vmovaps  96(%rsi), %ymm9
+    vmovups  64(%rsi), %ymm8
+    vmovups  96(%rsi), %ymm9
     vbroadcastss   4(%rdx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm1
@@ -306,8 +306,8 @@ s_trmm_rl_16x4_th16:
     vfmadd231ps %ymm8, %ymm10, %ymm6
     vfmadd231ps %ymm9, %ymm10, %ymm7
 
-    vmovaps 128(%rsi), %ymm8
-    vmovaps 160(%rsi), %ymm9
+    vmovups 128(%rsi), %ymm8
+    vmovups 160(%rsi), %ymm9
     vbroadcastss   8(%rdx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm1
@@ -321,8 +321,8 @@ s_trmm_rl_16x4_th16:
     vfmadd231ps %ymm8, %ymm10, %ymm6
     vfmadd231ps %ymm9, %ymm10, %ymm7
 
-    vmovaps 192(%rsi), %ymm8
-    vmovaps 224(%rsi), %ymm9
+    vmovups 192(%rsi), %ymm8
+    vmovups 224(%rsi), %ymm9
     vbroadcastss  12(%rdx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm1
@@ -348,8 +348,8 @@ s_trmm_rl_16x4_th16:
 .Ltrmm_adv1_done:
 
     # ===== Dense block step #2 =====
-    vmovaps   0(%rsi), %ymm8
-    vmovaps  32(%rsi), %ymm9
+    vmovups   0(%rsi), %ymm8
+    vmovups  32(%rsi), %ymm9
     vbroadcastss   0(%rdx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm1
@@ -363,8 +363,8 @@ s_trmm_rl_16x4_th16:
     vfmadd231ps %ymm8, %ymm10, %ymm6
     vfmadd231ps %ymm9, %ymm10, %ymm7
 
-    vmovaps  64(%rsi), %ymm8
-    vmovaps  96(%rsi), %ymm9
+    vmovups  64(%rsi), %ymm8
+    vmovups  96(%rsi), %ymm9
     vbroadcastss   4(%rdx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm1
@@ -378,8 +378,8 @@ s_trmm_rl_16x4_th16:
     vfmadd231ps %ymm8, %ymm10, %ymm6
     vfmadd231ps %ymm9, %ymm10, %ymm7
 
-    vmovaps 128(%rsi), %ymm8
-    vmovaps 160(%rsi), %ymm9
+    vmovups 128(%rsi), %ymm8
+    vmovups 160(%rsi), %ymm9
     vbroadcastss   8(%rdx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm1
@@ -393,8 +393,8 @@ s_trmm_rl_16x4_th16:
     vfmadd231ps %ymm8, %ymm10, %ymm6
     vfmadd231ps %ymm9, %ymm10, %ymm7
 
-    vmovaps 192(%rsi), %ymm8
-    vmovaps 224(%rsi), %ymm9
+    vmovups 192(%rsi), %ymm8
+    vmovups 224(%rsi), %ymm9
     vbroadcastss  12(%rdx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm1
@@ -420,8 +420,8 @@ s_trmm_rl_16x4_th16:
 .Ltrmm_adv2_done:
 
     # ===== Dense block step #3 =====
-    vmovaps   0(%rsi), %ymm8
-    vmovaps  32(%rsi), %ymm9
+    vmovups   0(%rsi), %ymm8
+    vmovups  32(%rsi), %ymm9
     vbroadcastss   0(%rdx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm1
@@ -435,8 +435,8 @@ s_trmm_rl_16x4_th16:
     vfmadd231ps %ymm8, %ymm10, %ymm6
     vfmadd231ps %ymm9, %ymm10, %ymm7
 
-    vmovaps  64(%rsi), %ymm8
-    vmovaps  96(%rsi), %ymm9
+    vmovups  64(%rsi), %ymm8
+    vmovups  96(%rsi), %ymm9
     vbroadcastss   4(%rdx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm1
@@ -450,8 +450,8 @@ s_trmm_rl_16x4_th16:
     vfmadd231ps %ymm8, %ymm10, %ymm6
     vfmadd231ps %ymm9, %ymm10, %ymm7
 
-    vmovaps 128(%rsi), %ymm8
-    vmovaps 160(%rsi), %ymm9
+    vmovups 128(%rsi), %ymm8
+    vmovups 160(%rsi), %ymm9
     vbroadcastss   8(%rdx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm1
@@ -465,8 +465,8 @@ s_trmm_rl_16x4_th16:
     vfmadd231ps %ymm8, %ymm10, %ymm6
     vfmadd231ps %ymm9, %ymm10, %ymm7
 
-    vmovaps 192(%rsi), %ymm8
-    vmovaps 224(%rsi), %ymm9
+    vmovups 192(%rsi), %ymm8
+    vmovups 224(%rsi), %ymm9
     vbroadcastss  12(%rdx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm1
@@ -500,8 +500,8 @@ s_trmm_rl_16x4_th16:
 
 .Ltrmm_tail_iter:
     # one dense block
-    vmovaps   0(%rsi), %ymm8
-    vmovaps  32(%rsi), %ymm9
+    vmovups   0(%rsi), %ymm8
+    vmovups  32(%rsi), %ymm9
     vbroadcastss   0(%rdx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm1
@@ -515,8 +515,8 @@ s_trmm_rl_16x4_th16:
     vfmadd231ps %ymm8, %ymm10, %ymm6
     vfmadd231ps %ymm9, %ymm10, %ymm7
 
-    vmovaps  64(%rsi), %ymm8
-    vmovaps  96(%rsi), %ymm9
+    vmovups  64(%rsi), %ymm8
+    vmovups  96(%rsi), %ymm9
     vbroadcastss   4(%rdx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm1
@@ -530,8 +530,8 @@ s_trmm_rl_16x4_th16:
     vfmadd231ps %ymm8, %ymm10, %ymm6
     vfmadd231ps %ymm9, %ymm10, %ymm7
 
-    vmovaps 128(%rsi), %ymm8
-    vmovaps 160(%rsi), %ymm9
+    vmovups 128(%rsi), %ymm8
+    vmovups 160(%rsi), %ymm9
     vbroadcastss   8(%rdx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm1
@@ -545,8 +545,8 @@ s_trmm_rl_16x4_th16:
     vfmadd231ps %ymm8, %ymm10, %ymm6
     vfmadd231ps %ymm9, %ymm10, %ymm7
 
-    vmovaps 192(%rsi), %ymm8
-    vmovaps 224(%rsi), %ymm9
+    vmovups 192(%rsi), %ymm8
+    vmovups 224(%rsi), %ymm9
     vbroadcastss  12(%rdx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm1
@@ -599,8 +599,8 @@ s_trmm_rl_16x4_th16:
 
     movq 16(%rsp), %r9
 
-    vmovaps   0(%rsi), %ymm8
-    vmovaps  32(%rsi), %ymm9
+    vmovups   0(%rsi), %ymm8
+    vmovups  32(%rsi), %ymm9
     vbroadcastss   0(%rdx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm1
@@ -616,8 +616,8 @@ s_trmm_rl_16x4_th16:
     cmpq $1, %r9
     je .Ltrmm_store_block
 
-    vmovaps  64(%rsi), %ymm8
-    vmovaps  96(%rsi), %ymm9
+    vmovups  64(%rsi), %ymm8
+    vmovups  96(%rsi), %ymm9
     vbroadcastss   4(%rdx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm1
@@ -633,8 +633,8 @@ s_trmm_rl_16x4_th16:
     cmpq $2, %r9
     je .Ltrmm_store_block
 
-    vmovaps 128(%rsi), %ymm8
-    vmovaps 160(%rsi), %ymm9
+    vmovups 128(%rsi), %ymm8
+    vmovups 160(%rsi), %ymm9
     vbroadcastss   8(%rdx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm1
@@ -649,14 +649,14 @@ s_trmm_rl_16x4_th16:
     vfmadd231ps %ymm9, %ymm10, %ymm7
 
 .Ltrmm_store_block:
-    vmovaps %ymm0,   0(%rdi)
-    vmovaps %ymm1,  32(%rdi)
-    vmovaps %ymm2,  64(%rdi)
-    vmovaps %ymm3,  96(%rdi)
-    vmovaps %ymm4, 128(%rdi)
-    vmovaps %ymm5, 160(%rdi)
-    vmovaps %ymm6, 192(%rdi)
-    vmovaps %ymm7, 224(%rdi)
+    vmovups %ymm0,   0(%rdi)
+    vmovups %ymm1,  32(%rdi)
+    vmovups %ymm2,  64(%rdi)
+    vmovups %ymm3,  96(%rdi)
+    vmovups %ymm4, 128(%rdi)
+    vmovups %ymm5, 160(%rdi)
+    vmovups %ymm6, 192(%rdi)
+    vmovups %ymm7, 224(%rdi)
 
     incq %rcx
     jmp .Ltrmm_j_loop
@@ -694,16 +694,16 @@ s_trmm_rl_16x4_th16:
 
     movq 16(%rsp), %r9
 
-    vmovaps   0(%rsi), %ymm8
-    vmovaps  32(%rsi), %ymm9
+    vmovups   0(%rsi), %ymm8
+    vmovups  32(%rsi), %ymm9
     vbroadcastss   0(%rdx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm1
     cmpq $1, %r9
     je .Ltrmm_store_final_tail1
 
-    vmovaps  64(%rsi), %ymm8
-    vmovaps  96(%rsi), %ymm9
+    vmovups  64(%rsi), %ymm8
+    vmovups  96(%rsi), %ymm9
     vbroadcastss   4(%rdx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm1
@@ -713,8 +713,8 @@ s_trmm_rl_16x4_th16:
     cmpq $2, %r9
     je .Ltrmm_store_final_tail2
 
-    vmovaps 128(%rsi), %ymm8
-    vmovaps 160(%rsi), %ymm9
+    vmovups 128(%rsi), %ymm8
+    vmovups 160(%rsi), %ymm9
     vbroadcastss   8(%rdx), %ymm10
     vfmadd231ps %ymm8, %ymm10, %ymm0
     vfmadd231ps %ymm9, %ymm10, %ymm1
@@ -726,14 +726,14 @@ s_trmm_rl_16x4_th16:
     vfmadd231ps %ymm9, %ymm10, %ymm5
 
 .Ltrmm_store_final_tail3:
-    vmovaps %ymm4, 128(%rdi)
-    vmovaps %ymm5, 160(%rdi)
+    vmovups %ymm4, 128(%rdi)
+    vmovups %ymm5, 160(%rdi)
 .Ltrmm_store_final_tail2:
-    vmovaps %ymm2,  64(%rdi)
-    vmovaps %ymm3,  96(%rdi)
+    vmovups %ymm2,  64(%rdi)
+    vmovups %ymm3,  96(%rdi)
 .Ltrmm_store_final_tail1:
-    vmovaps %ymm0,   0(%rdi)
-    vmovaps %ymm1,  32(%rdi)
+    vmovups %ymm0,   0(%rdi)
+    vmovups %ymm1,  32(%rdi)
 
 .Ltrmm_next_bi:
     incq %rbp
@@ -790,8 +790,8 @@ s_trmm_rl_16x4_th16:
 #   [rsp+16] = k_tail = k % 4
 
     .macro DTRMM_8X4_DENSE_BODY
-    vmovapd   0(%rsi), %ymm8
-    vmovapd  32(%rsi), %ymm9
+    vmovupd   0(%rsi), %ymm8
+    vmovupd  32(%rsi), %ymm9
     vbroadcastsd   0(%rdx), %ymm10
     vbroadcastsd  64(%rdx), %ymm11
     vbroadcastsd 128(%rdx), %ymm12
@@ -805,8 +805,8 @@ s_trmm_rl_16x4_th16:
     vfmadd231pd %ymm8, %ymm13, %ymm6
     vfmadd231pd %ymm9, %ymm13, %ymm7
 
-    vmovapd  64(%rsi), %ymm8
-    vmovapd  96(%rsi), %ymm9
+    vmovupd  64(%rsi), %ymm8
+    vmovupd  96(%rsi), %ymm9
     vbroadcastsd   8(%rdx), %ymm10
     vbroadcastsd  72(%rdx), %ymm11
     vbroadcastsd 136(%rdx), %ymm12
@@ -820,8 +820,8 @@ s_trmm_rl_16x4_th16:
     vfmadd231pd %ymm8, %ymm13, %ymm6
     vfmadd231pd %ymm9, %ymm13, %ymm7
 
-    vmovapd 128(%rsi), %ymm8
-    vmovapd 160(%rsi), %ymm9
+    vmovupd 128(%rsi), %ymm8
+    vmovupd 160(%rsi), %ymm9
     vbroadcastsd  16(%rdx), %ymm10
     vbroadcastsd  80(%rdx), %ymm11
     vbroadcastsd 144(%rdx), %ymm12
@@ -835,8 +835,8 @@ s_trmm_rl_16x4_th16:
     vfmadd231pd %ymm8, %ymm13, %ymm6
     vfmadd231pd %ymm9, %ymm13, %ymm7
 
-    vmovapd 192(%rsi), %ymm8
-    vmovapd 224(%rsi), %ymm9
+    vmovupd 192(%rsi), %ymm8
+    vmovupd 224(%rsi), %ymm9
     vbroadcastsd  24(%rdx), %ymm10
     vbroadcastsd  88(%rdx), %ymm11
     vbroadcastsd 152(%rdx), %ymm12
@@ -963,15 +963,15 @@ d_trmm_rl_8x4_th8:
     # ------------------------------------------------------------
 
     # row 0 of A block
-    vmovapd   0(%rsi), %ymm8
-    vmovapd  32(%rsi), %ymm9
+    vmovupd   0(%rsi), %ymm8
+    vmovupd  32(%rsi), %ymm9
     vbroadcastsd   0(%rdx), %ymm10
     vfmadd231pd %ymm8, %ymm10, %ymm0
     vfmadd231pd %ymm9, %ymm10, %ymm1
 
     # row 1 of A block
-    vmovapd  64(%rsi), %ymm8
-    vmovapd  96(%rsi), %ymm9
+    vmovupd  64(%rsi), %ymm8
+    vmovupd  96(%rsi), %ymm9
     vbroadcastsd   8(%rdx), %ymm10
     vfmadd231pd %ymm8, %ymm10, %ymm0
     vfmadd231pd %ymm9, %ymm10, %ymm1
@@ -980,8 +980,8 @@ d_trmm_rl_8x4_th8:
     vfmadd231pd %ymm9, %ymm10, %ymm3
 
     # row 2 of A block
-    vmovapd 128(%rsi), %ymm8
-    vmovapd 160(%rsi), %ymm9
+    vmovupd 128(%rsi), %ymm8
+    vmovupd 160(%rsi), %ymm9
     vbroadcastsd  16(%rdx), %ymm10
     vfmadd231pd %ymm8, %ymm10, %ymm0
     vfmadd231pd %ymm9, %ymm10, %ymm1
@@ -993,8 +993,8 @@ d_trmm_rl_8x4_th8:
     vfmadd231pd %ymm9, %ymm10, %ymm5
 
     # row 3 of A block
-    vmovapd 192(%rsi), %ymm8
-    vmovapd 224(%rsi), %ymm9
+    vmovupd 192(%rsi), %ymm8
+    vmovupd 224(%rsi), %ymm9
     vbroadcastsd  24(%rdx), %ymm10
     vfmadd231pd %ymm8, %ymm10, %ymm0
     vfmadd231pd %ymm9, %ymm10, %ymm1
@@ -1116,8 +1116,8 @@ d_trmm_rl_8x4_th8:
 
     movq 16(%rsp), %r9
 
-    vmovapd   0(%rsi), %ymm8
-    vmovapd  32(%rsi), %ymm9
+    vmovupd   0(%rsi), %ymm8
+    vmovupd  32(%rsi), %ymm9
     vbroadcastsd   0(%rdx), %ymm10
     vbroadcastsd  64(%rdx), %ymm11
     vbroadcastsd 128(%rdx), %ymm12
@@ -1133,8 +1133,8 @@ d_trmm_rl_8x4_th8:
     cmpq $1, %r9
     je .Ldtrmm_store_block
 
-    vmovapd  64(%rsi), %ymm8
-    vmovapd  96(%rsi), %ymm9
+    vmovupd  64(%rsi), %ymm8
+    vmovupd  96(%rsi), %ymm9
     vbroadcastsd   8(%rdx), %ymm10
     vbroadcastsd  72(%rdx), %ymm11
     vbroadcastsd 136(%rdx), %ymm12
@@ -1150,8 +1150,8 @@ d_trmm_rl_8x4_th8:
     cmpq $2, %r9
     je .Ldtrmm_store_block
 
-    vmovapd 128(%rsi), %ymm8
-    vmovapd 160(%rsi), %ymm9
+    vmovupd 128(%rsi), %ymm8
+    vmovupd 160(%rsi), %ymm9
     vbroadcastsd  16(%rdx), %ymm10
     vbroadcastsd  80(%rdx), %ymm11
     vbroadcastsd 144(%rdx), %ymm12
@@ -1166,14 +1166,14 @@ d_trmm_rl_8x4_th8:
     vfmadd231pd %ymm9, %ymm13, %ymm7
 
 .Ldtrmm_store_block:
-    vmovapd %ymm0,   0(%rdi)
-    vmovapd %ymm1,  32(%rdi)
-    vmovapd %ymm2,  64(%rdi)
-    vmovapd %ymm3,  96(%rdi)
-    vmovapd %ymm4, 128(%rdi)
-    vmovapd %ymm5, 160(%rdi)
-    vmovapd %ymm6, 192(%rdi)
-    vmovapd %ymm7, 224(%rdi)
+    vmovupd %ymm0,   0(%rdi)
+    vmovupd %ymm1,  32(%rdi)
+    vmovupd %ymm2,  64(%rdi)
+    vmovupd %ymm3,  96(%rdi)
+    vmovupd %ymm4, 128(%rdi)
+    vmovupd %ymm5, 160(%rdi)
+    vmovupd %ymm6, 192(%rdi)
+    vmovupd %ymm7, 224(%rdi)
 
     incq %rcx
     jmp .Ldtrmm_j_loop
@@ -1211,16 +1211,16 @@ d_trmm_rl_8x4_th8:
 
     movq 16(%rsp), %r9
 
-    vmovapd   0(%rsi), %ymm8
-    vmovapd  32(%rsi), %ymm9
+    vmovupd   0(%rsi), %ymm8
+    vmovupd  32(%rsi), %ymm9
     vbroadcastsd   0(%rdx), %ymm10
     vfmadd231pd %ymm8, %ymm10, %ymm0
     vfmadd231pd %ymm9, %ymm10, %ymm1
     cmpq $1, %r9
     je .Ldtrmm_store_final_tail1
 
-    vmovapd  64(%rsi), %ymm8
-    vmovapd  96(%rsi), %ymm9
+    vmovupd  64(%rsi), %ymm8
+    vmovupd  96(%rsi), %ymm9
     vbroadcastsd   8(%rdx), %ymm10
     vfmadd231pd %ymm8, %ymm10, %ymm0
     vfmadd231pd %ymm9, %ymm10, %ymm1
@@ -1230,8 +1230,8 @@ d_trmm_rl_8x4_th8:
     cmpq $2, %r9
     je .Ldtrmm_store_final_tail2
 
-    vmovapd 128(%rsi), %ymm8
-    vmovapd 160(%rsi), %ymm9
+    vmovupd 128(%rsi), %ymm8
+    vmovupd 160(%rsi), %ymm9
     vbroadcastsd  16(%rdx), %ymm10
     vfmadd231pd %ymm8, %ymm10, %ymm0
     vfmadd231pd %ymm9, %ymm10, %ymm1
@@ -1243,14 +1243,14 @@ d_trmm_rl_8x4_th8:
     vfmadd231pd %ymm9, %ymm10, %ymm5
 
 .Ldtrmm_store_final_tail3:
-    vmovapd %ymm4, 128(%rdi)
-    vmovapd %ymm5, 160(%rdi)
+    vmovupd %ymm4, 128(%rdi)
+    vmovupd %ymm5, 160(%rdi)
 .Ldtrmm_store_final_tail2:
-    vmovapd %ymm2,  64(%rdi)
-    vmovapd %ymm3,  96(%rdi)
+    vmovupd %ymm2,  64(%rdi)
+    vmovupd %ymm3,  96(%rdi)
 .Ldtrmm_store_final_tail1:
-    vmovapd %ymm0,   0(%rdi)
-    vmovapd %ymm1,  32(%rdi)
+    vmovupd %ymm0,   0(%rdi)
+    vmovupd %ymm1,  32(%rdi)
 
 .Ldtrmm_next_bi:
     incq %rbp
