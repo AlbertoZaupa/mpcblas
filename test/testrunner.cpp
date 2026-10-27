@@ -369,6 +369,10 @@ template<class T> void test_syrk(const std::string& name,u64 th,int sign,
     // with zero, short, unrolled, and remainder iterations of the inner loop.
     for (u64 n : std::initializer_list<u64>{th-3,th-2,th-1,2*th-3,2*th-2,2*th-1,4*th-1})
         for (u64 k : {0u,1u,2u,3u,4u,5u,7u,16u,17u,32u}) cases.emplace_back(n,k);
+    // The generic driver must preserve its row-tile index across mirroring,
+    // including when that index exceeds eight. Also cover the full-tile path.
+    for (u64 n : {73u,75u,80u,100u})
+        for (u64 k : {1u,17u,32u}) cases.emplace_back(n,k);
     for (auto dims : cases) {
         u64 n=dims.first,k=dims.second;
         Buffer<T> a(storage(th,n,k)), b(storage(th,n,n)), dst(storage(th,n,n));

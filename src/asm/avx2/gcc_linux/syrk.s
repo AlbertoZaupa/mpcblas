@@ -3840,6 +3840,7 @@ d_synrk_nt_8x4_th8:
     jge .d_generic_done
     movq $0, 8(%rsp)
 .d_generic_bj:
+    movq (%rsp), %r9             # restore bi after off-diagonal mirroring
     movq 8(%rsp), %r10
     cmpq %r9, %r10
     jg .d_generic_next_bi
