@@ -13,6 +13,11 @@
 #include <utility>
 #include <vector>
 
+extern "C" {
+void d_cholesky_blocked_8x8(f64*, f64*);
+void d_cholesky_rank8_update(f64*, f64*, u64, u64);
+}
+
 namespace {
 unsigned tests_run = 0, tests_failed = 0;
 
@@ -280,6 +285,50 @@ template<class T> std::vector<long double> make_spd(Buffer<T>& p,u64 n,u64 th,bo
     }
     return l;
 }
+void test_double_cholesky_microkernels() {
+    for (bool diagonal : {false, true}) for (double scale : {0.125, 1.0, 8.0}) {
+        Buffer<double> p(64), l(64);
+        auto expected = make_spd(p, 8, 8, diagonal);
+        for (u64 i = 0; i < 8; ++i) for (u64 j = 0; j < 8; ++j) {
+            p[index(8, 8, i, j)] *= scale * scale;
+            if (j > i) p[index(8, 8, i, j)] = std::numeric_limits<double>::quiet_NaN();
+            expected[i*8+j] *= scale;
+        }
+        for (u64 i = 0; i < 8; ++i) expected[i*8+i] = 1 / expected[i*8+i];
+        auto original = snapshot(p);
+        std::string label = "d_cholesky_blocked_8x8 " +
+            std::string(diagonal ? "diagonal" : "dense") + " scale=" + std::to_string(scale);
+        l.fill(std::numeric_limits<double>::quiet_NaN());
+        d_cholesky_blocked_8x8(l.data, p.data);
+        // Check all 64 outputs, including zeroed upper-triangular entries.
+        check(label, l, expected, 8, 8);
+        report(label + " input preserved", unchanged(p, original));
+        d_cholesky_blocked_8x8(p.data, p.data);
+        check(label + " in place", p, expected, 8, 8);
+    }
+
+    for (u64 nb : {0u, 1u, 2u, 3u, 8u}) {
+        // Leave padding columns after the trailing blocks to test the stride.
+        u64 ts = 8 * (8 * nb + 16);
+        Buffer<double> panel(nb * ts), p(nb * ts);
+        populate(panel, 9); populate(p, 10);
+        auto original_panel = snapshot(panel);
+        std::vector<long double> expected(p.data, p.data + p.size);
+        for (u64 j = 0; j < nb; ++j) for (u64 k = 0; k <= j; ++k)
+            for (u64 c = 0; c < 8; ++c) for (u64 r = 0; r < 8; ++r) {
+                u64 at = j * ts + k * 64 + c * 8 + r;
+                for (u64 z = 0; z < 8; ++z)
+                    expected[at] -= static_cast<long double>(panel[j * ts + z * 8 + r]) *
+                                    panel[k * ts + z * 8 + c];
+            }
+        d_cholesky_rank8_update(panel.data, p.data, nb, ts);
+        std::string label = "d_cholesky_rank8_update nb=" + std::to_string(nb);
+        // Diagonal blocks are dense; upper blocks and padding stay untouched.
+        check(label, p, expected);
+        report(label + " panel preserved", unchanged(panel, original_panel));
+    }
+}
+
 template<class T> void test_cholesky(const std::string& name,u64 th,
                                     void (*fn)(T*,T*,u64),bool reciprocal) {
     for (u64 n : std::initializer_list<u64>{1ul,th-1,th,th+1,2*th-1,2*th+1,32ul,64ul,128ul})
@@ -519,6 +568,7 @@ int main() {
         test_mm("s_fma_mm_16x6",16,s_fma_mm_nt_16x6_th16);
         test_mm("d_fma_mm_8x6",8,d_fma_mm_nt_8x6_th8);
 #endif
+        test_double_cholesky_microkernels();
         test_cholesky("s_cholesky_th8",8,s_cholesky_th8,true);
         test_cholesky("s_cholesky_th16",16,s_cholesky_th16,true);
         test_cholesky("d_cholesky_th8",8,d_cholesky_th8,true);

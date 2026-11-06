@@ -541,105 +541,176 @@ void s_cholesky_blocked_16x16(f32* L, f32* P) {
 }
 
 void d_cholesky_blocked_8x8(f64* L, f64* P) {
-    // Blocked 8x8 Cholesky:
-    // [A11  A21^T] = [L11   0 ][L11^T  L21^T]
-    // [A21   A22 ]   [L21  L22][  0      L22^T]
-    // with 4x4 blocks and inverse-diagonal convention on L11/L22.
-    f64 a11[4][4];
-    f64 a21[4][4];
-    f64 a22[4][4];
+    // Right-looking Cholesky of one 8x8 tile. Only the lower triangle
+    // is live: 4+4+3+3+2+2+1+1 = 20 NEON vectors, including four
+    // unused upper-triangular lanes. Load before storing so L == P works.
+    // cJ_R holds rows 2*R and 2*R+1 of column J.
+    float64x2_t c0_0 = vld1q_f64(P + 0*8 + 0);
+    float64x2_t c0_1 = vld1q_f64(P + 0*8 + 2);
+    float64x2_t c0_2 = vld1q_f64(P + 0*8 + 4);
+    float64x2_t c0_3 = vld1q_f64(P + 0*8 + 6);
+    float64x2_t c1_0 = vld1q_f64(P + 1*8 + 0);
+    float64x2_t c1_1 = vld1q_f64(P + 1*8 + 2);
+    float64x2_t c1_2 = vld1q_f64(P + 1*8 + 4);
+    float64x2_t c1_3 = vld1q_f64(P + 1*8 + 6);
+    float64x2_t c2_1 = vld1q_f64(P + 2*8 + 2);
+    float64x2_t c2_2 = vld1q_f64(P + 2*8 + 4);
+    float64x2_t c2_3 = vld1q_f64(P + 2*8 + 6);
+    float64x2_t c3_1 = vld1q_f64(P + 3*8 + 2);
+    float64x2_t c3_2 = vld1q_f64(P + 3*8 + 4);
+    float64x2_t c3_3 = vld1q_f64(P + 3*8 + 6);
+    float64x2_t c4_2 = vld1q_f64(P + 4*8 + 4);
+    float64x2_t c4_3 = vld1q_f64(P + 4*8 + 6);
+    float64x2_t c5_2 = vld1q_f64(P + 5*8 + 4);
+    float64x2_t c5_3 = vld1q_f64(P + 5*8 + 6);
+    float64x2_t c6_3 = vld1q_f64(P + 6*8 + 6);
+    float64x2_t c7_3 = vld1q_f64(P + 7*8 + 6);
 
-    // Load A11 and A21 from first 4 columns.
-    for (u64 c = 0; c < 4; ++c) {
-        u64 base = c << 3; // c * 8
-        a11[0][c] = P[base + 0];
-        a11[1][c] = P[base + 1];
-        a11[2][c] = P[base + 2];
-        a11[3][c] = P[base + 3];
-        a21[0][c] = P[base + 4];
-        a21[1][c] = P[base + 5];
-        a21[2][c] = P[base + 6];
-        a21[3][c] = P[base + 7];
-    }
+    f64 invd;
 
-    // Load A22 from columns 4..7, rows 4..7.
-    for (u64 c = 0; c < 4; ++c) {
-        u64 base = (c + 4) << 3; // (c+4) * 8
-        a22[0][c] = P[base + 4];
-        a22[1][c] = P[base + 5];
-        a22[2][c] = P[base + 6];
-        a22[3][c] = P[base + 7];
-    }
+    // Pivot 0: scale the column and store its reciprocal diagonal.
+    invd = 1.0 / sqrt(vgetq_lane_f64(c0_0, 0));
+    c0_0 = vmulq_n_f64(c0_0, invd);
+    c0_1 = vmulq_n_f64(c0_1, invd);
+    c0_2 = vmulq_n_f64(c0_2, invd);
+    c0_3 = vmulq_n_f64(c0_3, invd);
+    c0_0 = vsetq_lane_f64(invd, c0_0, 0);
+    // Apply column 0 to the remaining lower-triangular columns.
+    c1_0 = vfmsq_laneq_f64(c1_0, c0_0, c0_0, 1);
+    c1_1 = vfmsq_laneq_f64(c1_1, c0_1, c0_0, 1);
+    c1_2 = vfmsq_laneq_f64(c1_2, c0_2, c0_0, 1);
+    c1_3 = vfmsq_laneq_f64(c1_3, c0_3, c0_0, 1);
+    c2_1 = vfmsq_laneq_f64(c2_1, c0_1, c0_1, 0);
+    c2_2 = vfmsq_laneq_f64(c2_2, c0_2, c0_1, 0);
+    c2_3 = vfmsq_laneq_f64(c2_3, c0_3, c0_1, 0);
+    c3_1 = vfmsq_laneq_f64(c3_1, c0_1, c0_1, 1);
+    c3_2 = vfmsq_laneq_f64(c3_2, c0_2, c0_1, 1);
+    c3_3 = vfmsq_laneq_f64(c3_3, c0_3, c0_1, 1);
+    c4_2 = vfmsq_laneq_f64(c4_2, c0_2, c0_2, 0);
+    c4_3 = vfmsq_laneq_f64(c4_3, c0_3, c0_2, 0);
+    c5_2 = vfmsq_laneq_f64(c5_2, c0_2, c0_2, 1);
+    c5_3 = vfmsq_laneq_f64(c5_3, c0_3, c0_2, 1);
+    c6_3 = vfmsq_laneq_f64(c6_3, c0_3, c0_3, 0);
+    c7_3 = vfmsq_laneq_f64(c7_3, c0_3, c0_3, 1);
 
-    // 1) Cholesky on A11 -> L11 (inverse diagonal stored on diag).
-    for (u64 j = 0; j < 4; ++j) {
-        for (u64 k = 0; k < j; ++k) {
-            f64 ljk = a11[j][k];
-            for (u64 i = j; i < 4; ++i) a11[i][j] -= a11[i][k] * ljk;
-        }
-        f64 invd = 1.0 / sqrt(a11[j][j]);
-        a11[j][j] = invd;
-        for (u64 i = j + 1; i < 4; ++i) a11[i][j] *= invd;
-    }
+    // Pivot 1: scale the column and store its reciprocal diagonal.
+    invd = 1.0 / sqrt(vgetq_lane_f64(c1_0, 1));
+    c1_0 = vmulq_n_f64(c1_0, invd);
+    c1_1 = vmulq_n_f64(c1_1, invd);
+    c1_2 = vmulq_n_f64(c1_2, invd);
+    c1_3 = vmulq_n_f64(c1_3, invd);
+    c1_0 = vsetq_lane_f64(invd, c1_0, 1);
+    // Apply column 1 to the remaining lower-triangular columns.
+    c2_1 = vfmsq_laneq_f64(c2_1, c1_1, c1_1, 0);
+    c2_2 = vfmsq_laneq_f64(c2_2, c1_2, c1_1, 0);
+    c2_3 = vfmsq_laneq_f64(c2_3, c1_3, c1_1, 0);
+    c3_1 = vfmsq_laneq_f64(c3_1, c1_1, c1_1, 1);
+    c3_2 = vfmsq_laneq_f64(c3_2, c1_2, c1_1, 1);
+    c3_3 = vfmsq_laneq_f64(c3_3, c1_3, c1_1, 1);
+    c4_2 = vfmsq_laneq_f64(c4_2, c1_2, c1_2, 0);
+    c4_3 = vfmsq_laneq_f64(c4_3, c1_3, c1_2, 0);
+    c5_2 = vfmsq_laneq_f64(c5_2, c1_2, c1_2, 1);
+    c5_3 = vfmsq_laneq_f64(c5_3, c1_3, c1_2, 1);
+    c6_3 = vfmsq_laneq_f64(c6_3, c1_3, c1_3, 0);
+    c7_3 = vfmsq_laneq_f64(c7_3, c1_3, c1_3, 1);
 
-    // 2) TRSM: L21 = A21 * L11^{-T}.
-    for (u64 j = 0; j < 4; ++j) {
-        for (u64 k = 0; k < j; ++k) {
-            f64 ljk = a11[j][k];
-            for (u64 i = 0; i < 4; ++i) a21[i][j] -= a21[i][k] * ljk;
-        }
-        f64 invd = a11[j][j];
-        for (u64 i = 0; i < 4; ++i) a21[i][j] *= invd;
-    }
+    // Pivot 2: scale the column and store its reciprocal diagonal.
+    invd = 1.0 / sqrt(vgetq_lane_f64(c2_1, 0));
+    c2_1 = vmulq_n_f64(c2_1, invd);
+    c2_2 = vmulq_n_f64(c2_2, invd);
+    c2_3 = vmulq_n_f64(c2_3, invd);
+    c2_1 = vsetq_lane_f64(invd, c2_1, 0);
+    // Apply column 2 to the remaining lower-triangular columns.
+    c3_1 = vfmsq_laneq_f64(c3_1, c2_1, c2_1, 1);
+    c3_2 = vfmsq_laneq_f64(c3_2, c2_2, c2_1, 1);
+    c3_3 = vfmsq_laneq_f64(c3_3, c2_3, c2_1, 1);
+    c4_2 = vfmsq_laneq_f64(c4_2, c2_2, c2_2, 0);
+    c4_3 = vfmsq_laneq_f64(c4_3, c2_3, c2_2, 0);
+    c5_2 = vfmsq_laneq_f64(c5_2, c2_2, c2_2, 1);
+    c5_3 = vfmsq_laneq_f64(c5_3, c2_3, c2_2, 1);
+    c6_3 = vfmsq_laneq_f64(c6_3, c2_3, c2_3, 0);
+    c7_3 = vfmsq_laneq_f64(c7_3, c2_3, c2_3, 1);
 
-    // 3) Schur complement: A22 -= L21 * L21^T (lower triangle only).
-    for (u64 j = 0; j < 4; ++j) {
-        for (u64 i = j; i < 4; ++i) {
-            f64 v = a22[i][j];
-            v -= a21[i][0] * a21[j][0];
-            v -= a21[i][1] * a21[j][1];
-            v -= a21[i][2] * a21[j][2];
-            v -= a21[i][3] * a21[j][3];
-            a22[i][j] = v;
-        }
-    }
+    // Pivot 3: scale the column and store its reciprocal diagonal.
+    invd = 1.0 / sqrt(vgetq_lane_f64(c3_1, 1));
+    c3_1 = vmulq_n_f64(c3_1, invd);
+    c3_2 = vmulq_n_f64(c3_2, invd);
+    c3_3 = vmulq_n_f64(c3_3, invd);
+    c3_1 = vsetq_lane_f64(invd, c3_1, 1);
+    // Apply column 3 to the remaining lower-triangular columns.
+    c4_2 = vfmsq_laneq_f64(c4_2, c3_2, c3_2, 0);
+    c4_3 = vfmsq_laneq_f64(c4_3, c3_3, c3_2, 0);
+    c5_2 = vfmsq_laneq_f64(c5_2, c3_2, c3_2, 1);
+    c5_3 = vfmsq_laneq_f64(c5_3, c3_3, c3_2, 1);
+    c6_3 = vfmsq_laneq_f64(c6_3, c3_3, c3_3, 0);
+    c7_3 = vfmsq_laneq_f64(c7_3, c3_3, c3_3, 1);
 
-    // 4) Cholesky on updated A22 -> L22 (inverse diagonal stored on diag).
-    for (u64 j = 0; j < 4; ++j) {
-        for (u64 k = 0; k < j; ++k) {
-            f64 ljk = a22[j][k];
-            for (u64 i = j; i < 4; ++i) a22[i][j] -= a22[i][k] * ljk;
-        }
-        f64 invd = 1.0 / sqrt(a22[j][j]);
-        a22[j][j] = invd;
-        for (u64 i = j + 1; i < 4; ++i) a22[i][j] *= invd;
-    }
+    // Pivot 4: scale the column and store its reciprocal diagonal.
+    invd = 1.0 / sqrt(vgetq_lane_f64(c4_2, 0));
+    c4_2 = vmulq_n_f64(c4_2, invd);
+    c4_3 = vmulq_n_f64(c4_3, invd);
+    c4_2 = vsetq_lane_f64(invd, c4_2, 0);
+    // Apply column 4 to the remaining lower-triangular columns.
+    c5_2 = vfmsq_laneq_f64(c5_2, c4_2, c4_2, 1);
+    c5_3 = vfmsq_laneq_f64(c5_3, c4_3, c4_2, 1);
+    c6_3 = vfmsq_laneq_f64(c6_3, c4_3, c4_3, 0);
+    c7_3 = vfmsq_laneq_f64(c7_3, c4_3, c4_3, 1);
 
-    // Store [L11; L21] into columns 0..3.
-    for (u64 c = 0; c < 4; ++c) {
-        u64 base = c << 3;
-        L[base + 0] = (0 >= c) ? a11[0][c] : 0.0;
-        L[base + 1] = (1 >= c) ? a11[1][c] : 0.0;
-        L[base + 2] = (2 >= c) ? a11[2][c] : 0.0;
-        L[base + 3] = (3 >= c) ? a11[3][c] : 0.0;
-        L[base + 4] = a21[0][c];
-        L[base + 5] = a21[1][c];
-        L[base + 6] = a21[2][c];
-        L[base + 7] = a21[3][c];
-    }
+    // Pivot 5: scale the column and store its reciprocal diagonal.
+    invd = 1.0 / sqrt(vgetq_lane_f64(c5_2, 1));
+    c5_2 = vmulq_n_f64(c5_2, invd);
+    c5_3 = vmulq_n_f64(c5_3, invd);
+    c5_2 = vsetq_lane_f64(invd, c5_2, 1);
+    // Apply column 5 to the remaining lower-triangular columns.
+    c6_3 = vfmsq_laneq_f64(c6_3, c5_3, c5_3, 0);
+    c7_3 = vfmsq_laneq_f64(c7_3, c5_3, c5_3, 1);
 
-    // Store L22 into columns 4..7. Top half is structurally zero.
-    for (u64 c = 0; c < 4; ++c) {
-        u64 base = (c + 4) << 3;
-        L[base + 0] = 0.0;
-        L[base + 1] = 0.0;
-        L[base + 2] = 0.0;
-        L[base + 3] = 0.0;
-        L[base + 4] = (0 >= c) ? a22[0][c] : 0.0;
-        L[base + 5] = (1 >= c) ? a22[1][c] : 0.0;
-        L[base + 6] = (2 >= c) ? a22[2][c] : 0.0;
-        L[base + 7] = (3 >= c) ? a22[3][c] : 0.0;
-    }
+    // Pivot 6: scale the column and store its reciprocal diagonal.
+    invd = 1.0 / sqrt(vgetq_lane_f64(c6_3, 0));
+    c6_3 = vmulq_n_f64(c6_3, invd);
+    c6_3 = vsetq_lane_f64(invd, c6_3, 0);
+    // Apply column 6 to the remaining lower-triangular columns.
+    c7_3 = vfmsq_laneq_f64(c7_3, c6_3, c6_3, 1);
+
+    // Pivot 7: scale the column and store its reciprocal diagonal.
+    invd = 1.0 / sqrt(vgetq_lane_f64(c7_3, 1));
+    c7_3 = vmulq_n_f64(c7_3, invd);
+    c7_3 = vsetq_lane_f64(invd, c7_3, 1);
+
+    // Preserve the existing convention of zeroing the upper triangle.
+    const float64x2_t zero = vdupq_n_f64(0.0);
+    vst1q_f64(L + 0*8 + 0, c0_0);
+    vst1q_f64(L + 0*8 + 2, c0_1);
+    vst1q_f64(L + 0*8 + 4, c0_2);
+    vst1q_f64(L + 0*8 + 6, c0_3);
+    vst1q_f64(L + 1*8 + 0, vsetq_lane_f64(0.0, c1_0, 0));
+    vst1q_f64(L + 1*8 + 2, c1_1);
+    vst1q_f64(L + 1*8 + 4, c1_2);
+    vst1q_f64(L + 1*8 + 6, c1_3);
+    vst1q_f64(L + 2*8 + 0, zero);
+    vst1q_f64(L + 2*8 + 2, c2_1);
+    vst1q_f64(L + 2*8 + 4, c2_2);
+    vst1q_f64(L + 2*8 + 6, c2_3);
+    vst1q_f64(L + 3*8 + 0, zero);
+    vst1q_f64(L + 3*8 + 2, vsetq_lane_f64(0.0, c3_1, 0));
+    vst1q_f64(L + 3*8 + 4, c3_2);
+    vst1q_f64(L + 3*8 + 6, c3_3);
+    vst1q_f64(L + 4*8 + 0, zero);
+    vst1q_f64(L + 4*8 + 2, zero);
+    vst1q_f64(L + 4*8 + 4, c4_2);
+    vst1q_f64(L + 4*8 + 6, c4_3);
+    vst1q_f64(L + 5*8 + 0, zero);
+    vst1q_f64(L + 5*8 + 2, zero);
+    vst1q_f64(L + 5*8 + 4, vsetq_lane_f64(0.0, c5_2, 0));
+    vst1q_f64(L + 5*8 + 6, c5_3);
+    vst1q_f64(L + 6*8 + 0, zero);
+    vst1q_f64(L + 6*8 + 2, zero);
+    vst1q_f64(L + 6*8 + 4, zero);
+    vst1q_f64(L + 6*8 + 6, c6_3);
+    vst1q_f64(L + 7*8 + 0, zero);
+    vst1q_f64(L + 7*8 + 2, zero);
+    vst1q_f64(L + 7*8 + 4, zero);
+    vst1q_f64(L + 7*8 + 6, vsetq_lane_f64(0.0, c7_3, 0));
 }
 
 static inline float32x4_t fmsq_n_f32(float32x4_t acc, float32x4_t x, f32 a) {

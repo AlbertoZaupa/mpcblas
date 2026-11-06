@@ -611,27 +611,33 @@ L_dchol8_k:
     cmp x10, x7
     b.gt L_dchol8_end_k
 
-    mov x11, xzr                 // c in {0,2,4,6}
+    mov x11, xzr                 // c in {0,4}
 L_dchol8_c:
     cmp x11, #8
     b.ge L_dchol8_next_k
 
     lsl x12, x11, #6
-    add x13, x9, x12             // C(:, c:c+1)
+    add x13, x9, x12             // C(:, c:c+3)
 
     lsl x14, x11, #3
-    add x15, x8, x14             // B(c:c+1, :)
+    add x15, x8, x14             // B(c:c+3, :)
 
-    // Load 2 columns of C (each 8 doubles = 4 q-regs)
+    // 8x4 microtile: 16 accumulators in v0-v7/v16-v23, plus six
+    // operand vectors in v24-v29. Avoid callee-saved v8-v15 entirely.
+    // Load four columns of C; the reduction has 16 independent FMA chains.
     ldp q0, q1, [x13]
     ldp q2, q3, [x13, #32]
     ldp q4, q5, [x13, #64]
     ldp q6, q7, [x13, #96]
+    ldp q16, q17, [x13, #128]
+    ldp q18, q19, [x13, #160]
+    ldp q20, q21, [x13, #192]
+    ldp q22, q23, [x13, #224]
 
     // z = 0
     ldp q24, q25, [x5]
     ldp q26, q27, [x5, #32]
-    ldr q28, [x15]
+    ldp q28, q29, [x15]
     fmls v0.2d, v24.2d, v28.d[0]
     fmls v1.2d, v25.2d, v28.d[0]
     fmls v2.2d, v26.2d, v28.d[0]
@@ -640,11 +646,19 @@ L_dchol8_c:
     fmls v5.2d, v25.2d, v28.d[1]
     fmls v6.2d, v26.2d, v28.d[1]
     fmls v7.2d, v27.2d, v28.d[1]
+    fmls v16.2d, v24.2d, v29.d[0]
+    fmls v17.2d, v25.2d, v29.d[0]
+    fmls v18.2d, v26.2d, v29.d[0]
+    fmls v19.2d, v27.2d, v29.d[0]
+    fmls v20.2d, v24.2d, v29.d[1]
+    fmls v21.2d, v25.2d, v29.d[1]
+    fmls v22.2d, v26.2d, v29.d[1]
+    fmls v23.2d, v27.2d, v29.d[1]
 
     // z = 1
     ldp q24, q25, [x5, #64]
     ldp q26, q27, [x5, #96]
-    ldr q28, [x15, #64]
+    ldp q28, q29, [x15, #64]
     fmls v0.2d, v24.2d, v28.d[0]
     fmls v1.2d, v25.2d, v28.d[0]
     fmls v2.2d, v26.2d, v28.d[0]
@@ -653,11 +667,19 @@ L_dchol8_c:
     fmls v5.2d, v25.2d, v28.d[1]
     fmls v6.2d, v26.2d, v28.d[1]
     fmls v7.2d, v27.2d, v28.d[1]
+    fmls v16.2d, v24.2d, v29.d[0]
+    fmls v17.2d, v25.2d, v29.d[0]
+    fmls v18.2d, v26.2d, v29.d[0]
+    fmls v19.2d, v27.2d, v29.d[0]
+    fmls v20.2d, v24.2d, v29.d[1]
+    fmls v21.2d, v25.2d, v29.d[1]
+    fmls v22.2d, v26.2d, v29.d[1]
+    fmls v23.2d, v27.2d, v29.d[1]
 
     // z = 2
     ldp q24, q25, [x5, #128]
     ldp q26, q27, [x5, #160]
-    ldr q28, [x15, #128]
+    ldp q28, q29, [x15, #128]
     fmls v0.2d, v24.2d, v28.d[0]
     fmls v1.2d, v25.2d, v28.d[0]
     fmls v2.2d, v26.2d, v28.d[0]
@@ -666,11 +688,19 @@ L_dchol8_c:
     fmls v5.2d, v25.2d, v28.d[1]
     fmls v6.2d, v26.2d, v28.d[1]
     fmls v7.2d, v27.2d, v28.d[1]
+    fmls v16.2d, v24.2d, v29.d[0]
+    fmls v17.2d, v25.2d, v29.d[0]
+    fmls v18.2d, v26.2d, v29.d[0]
+    fmls v19.2d, v27.2d, v29.d[0]
+    fmls v20.2d, v24.2d, v29.d[1]
+    fmls v21.2d, v25.2d, v29.d[1]
+    fmls v22.2d, v26.2d, v29.d[1]
+    fmls v23.2d, v27.2d, v29.d[1]
 
     // z = 3
     ldp q24, q25, [x5, #192]
     ldp q26, q27, [x5, #224]
-    ldr q28, [x15, #192]
+    ldp q28, q29, [x15, #192]
     fmls v0.2d, v24.2d, v28.d[0]
     fmls v1.2d, v25.2d, v28.d[0]
     fmls v2.2d, v26.2d, v28.d[0]
@@ -679,11 +709,19 @@ L_dchol8_c:
     fmls v5.2d, v25.2d, v28.d[1]
     fmls v6.2d, v26.2d, v28.d[1]
     fmls v7.2d, v27.2d, v28.d[1]
+    fmls v16.2d, v24.2d, v29.d[0]
+    fmls v17.2d, v25.2d, v29.d[0]
+    fmls v18.2d, v26.2d, v29.d[0]
+    fmls v19.2d, v27.2d, v29.d[0]
+    fmls v20.2d, v24.2d, v29.d[1]
+    fmls v21.2d, v25.2d, v29.d[1]
+    fmls v22.2d, v26.2d, v29.d[1]
+    fmls v23.2d, v27.2d, v29.d[1]
 
     // z = 4
     ldp q24, q25, [x5, #256]
     ldp q26, q27, [x5, #288]
-    ldr q28, [x15, #256]
+    ldp q28, q29, [x15, #256]
     fmls v0.2d, v24.2d, v28.d[0]
     fmls v1.2d, v25.2d, v28.d[0]
     fmls v2.2d, v26.2d, v28.d[0]
@@ -692,11 +730,19 @@ L_dchol8_c:
     fmls v5.2d, v25.2d, v28.d[1]
     fmls v6.2d, v26.2d, v28.d[1]
     fmls v7.2d, v27.2d, v28.d[1]
+    fmls v16.2d, v24.2d, v29.d[0]
+    fmls v17.2d, v25.2d, v29.d[0]
+    fmls v18.2d, v26.2d, v29.d[0]
+    fmls v19.2d, v27.2d, v29.d[0]
+    fmls v20.2d, v24.2d, v29.d[1]
+    fmls v21.2d, v25.2d, v29.d[1]
+    fmls v22.2d, v26.2d, v29.d[1]
+    fmls v23.2d, v27.2d, v29.d[1]
 
     // z = 5
     ldp q24, q25, [x5, #320]
     ldp q26, q27, [x5, #352]
-    ldr q28, [x15, #320]
+    ldp q28, q29, [x15, #320]
     fmls v0.2d, v24.2d, v28.d[0]
     fmls v1.2d, v25.2d, v28.d[0]
     fmls v2.2d, v26.2d, v28.d[0]
@@ -705,11 +751,19 @@ L_dchol8_c:
     fmls v5.2d, v25.2d, v28.d[1]
     fmls v6.2d, v26.2d, v28.d[1]
     fmls v7.2d, v27.2d, v28.d[1]
+    fmls v16.2d, v24.2d, v29.d[0]
+    fmls v17.2d, v25.2d, v29.d[0]
+    fmls v18.2d, v26.2d, v29.d[0]
+    fmls v19.2d, v27.2d, v29.d[0]
+    fmls v20.2d, v24.2d, v29.d[1]
+    fmls v21.2d, v25.2d, v29.d[1]
+    fmls v22.2d, v26.2d, v29.d[1]
+    fmls v23.2d, v27.2d, v29.d[1]
 
     // z = 6
     ldp q24, q25, [x5, #384]
     ldp q26, q27, [x5, #416]
-    ldr q28, [x15, #384]
+    ldp q28, q29, [x15, #384]
     fmls v0.2d, v24.2d, v28.d[0]
     fmls v1.2d, v25.2d, v28.d[0]
     fmls v2.2d, v26.2d, v28.d[0]
@@ -718,11 +772,19 @@ L_dchol8_c:
     fmls v5.2d, v25.2d, v28.d[1]
     fmls v6.2d, v26.2d, v28.d[1]
     fmls v7.2d, v27.2d, v28.d[1]
+    fmls v16.2d, v24.2d, v29.d[0]
+    fmls v17.2d, v25.2d, v29.d[0]
+    fmls v18.2d, v26.2d, v29.d[0]
+    fmls v19.2d, v27.2d, v29.d[0]
+    fmls v20.2d, v24.2d, v29.d[1]
+    fmls v21.2d, v25.2d, v29.d[1]
+    fmls v22.2d, v26.2d, v29.d[1]
+    fmls v23.2d, v27.2d, v29.d[1]
 
     // z = 7
     ldp q24, q25, [x5, #448]
     ldp q26, q27, [x5, #480]
-    ldr q28, [x15, #448]
+    ldp q28, q29, [x15, #448]
     fmls v0.2d, v24.2d, v28.d[0]
     fmls v1.2d, v25.2d, v28.d[0]
     fmls v2.2d, v26.2d, v28.d[0]
@@ -731,13 +793,25 @@ L_dchol8_c:
     fmls v5.2d, v25.2d, v28.d[1]
     fmls v6.2d, v26.2d, v28.d[1]
     fmls v7.2d, v27.2d, v28.d[1]
+    fmls v16.2d, v24.2d, v29.d[0]
+    fmls v17.2d, v25.2d, v29.d[0]
+    fmls v18.2d, v26.2d, v29.d[0]
+    fmls v19.2d, v27.2d, v29.d[0]
+    fmls v20.2d, v24.2d, v29.d[1]
+    fmls v21.2d, v25.2d, v29.d[1]
+    fmls v22.2d, v26.2d, v29.d[1]
+    fmls v23.2d, v27.2d, v29.d[1]
 
     stp q0, q1, [x13]
     stp q2, q3, [x13, #32]
     stp q4, q5, [x13, #64]
     stp q6, q7, [x13, #96]
+    stp q16, q17, [x13, #128]
+    stp q18, q19, [x13, #160]
+    stp q20, q21, [x13, #192]
+    stp q22, q23, [x13, #224]
 
-    add x11, x11, #2
+    add x11, x11, #4
     b L_dchol8_c
 
 L_dchol8_next_k:
