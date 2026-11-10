@@ -21,6 +21,7 @@
     .global s_fma_mv_n_th16_c4
     .global s_fma_mv_t_th16
     .global d_fma_mv_n_th8_c4
+    .global d_fms_mv_n_th8_c4
     .global d_fma_mv_t_th8
 
 s_fma_mv_n_th16_c4:
@@ -1368,6 +1369,426 @@ d_fma_mv_n_th8_c4:
     vmaskmovpd %ymm4, %ymm13, 32(%rdi)
 
 .L_d_n_th8_c4_Done:
+
+    popq %r15
+    popq %r14
+    popq %r13
+    popq %r12
+    popq %rbx
+    popq %rbp
+    vzeroupper
+    ret
+
+d_fms_mv_n_th8_c4:
+    # dst = y - A * x. A is rows x cols, TH=8, f64.
+    # rdi=dst, rsi=y, rdx=A, rcx=x, r8=rows, r9=cols
+
+    pushq %rbp
+    pushq %rbx
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
+
+    movq %rsi, %r10
+    movq %rdx, %rsi
+    movq %rcx, %rdx
+    movq %r8, %r12
+    movq %r9, %r8
+
+    # Stride between row tiles = cols * TH * sizeof(f64).
+    movq %r8, %r11
+    shlq $6, %r11
+
+    testq %r12, %r12
+    je .L_d_fms_n_th8_c4_Done
+    testq %r8, %r8
+    je .L_d_fms_n_th8_c4_Edge
+    movq %r12, %rax
+    andq $7, %rax
+    jne .L_d_fms_n_th8_c4_Edge
+    movq %r8, %rax
+    andq $3, %rax
+    jne .L_d_fms_n_th8_c4_Edge
+
+    .p2align 4
+.L_d_fms_n_th8_c4_Rloop32_check:
+    cmpq $32, %r12
+    jb .L_d_fms_n_th8_c4_Rloop16_check
+
+    movq %rsi, %r9
+    leaq (%rsi, %r11), %rcx
+    leaq (%rcx, %r11), %r13
+    leaq (%r13, %r11), %rax
+
+    vmovupd     (%r10), %ymm0
+    vmovupd   32(%r10), %ymm1
+    vmovupd   64(%r10), %ymm2
+    vmovupd   96(%r10), %ymm3
+    vmovupd  128(%r10), %ymm4
+    vmovupd  160(%r10), %ymm5
+    vmovupd  192(%r10), %ymm6
+    vmovupd  224(%r10), %ymm7
+
+    xorq %rbp, %rbp
+
+    .p2align 4
+.L_d_fms_n_th8_c4_Cloop32:
+    vbroadcastsd   (%rdx, %rbp, 8), %ymm15
+
+    vfnmadd231pd   (%r9), %ymm15, %ymm0
+    vfnmadd231pd 32(%r9), %ymm15, %ymm1
+    vfnmadd231pd   (%rcx), %ymm15, %ymm2
+    vfnmadd231pd 32(%rcx), %ymm15, %ymm3
+    vfnmadd231pd   (%r13), %ymm15, %ymm4
+    vfnmadd231pd 32(%r13), %ymm15, %ymm5
+    vfnmadd231pd   (%rax), %ymm15, %ymm6
+    vfnmadd231pd 32(%rax), %ymm15, %ymm7
+
+    vbroadcastsd  8(%rdx, %rbp, 8), %ymm15
+
+    vfnmadd231pd  64(%r9), %ymm15, %ymm0
+    vfnmadd231pd  96(%r9), %ymm15, %ymm1
+    vfnmadd231pd  64(%rcx), %ymm15, %ymm2
+    vfnmadd231pd  96(%rcx), %ymm15, %ymm3
+    vfnmadd231pd  64(%r13), %ymm15, %ymm4
+    vfnmadd231pd  96(%r13), %ymm15, %ymm5
+    vfnmadd231pd  64(%rax), %ymm15, %ymm6
+    vfnmadd231pd  96(%rax), %ymm15, %ymm7
+
+    vbroadcastsd 16(%rdx, %rbp, 8), %ymm15
+
+    vfnmadd231pd 128(%r9), %ymm15, %ymm0
+    vfnmadd231pd 160(%r9), %ymm15, %ymm1
+    vfnmadd231pd 128(%rcx), %ymm15, %ymm2
+    vfnmadd231pd 160(%rcx), %ymm15, %ymm3
+    vfnmadd231pd 128(%r13), %ymm15, %ymm4
+    vfnmadd231pd 160(%r13), %ymm15, %ymm5
+    vfnmadd231pd 128(%rax), %ymm15, %ymm6
+    vfnmadd231pd 160(%rax), %ymm15, %ymm7
+
+    vbroadcastsd 24(%rdx, %rbp, 8), %ymm15
+
+    vfnmadd231pd 192(%r9), %ymm15, %ymm0
+    vfnmadd231pd 224(%r9), %ymm15, %ymm1
+    vfnmadd231pd 192(%rcx), %ymm15, %ymm2
+    vfnmadd231pd 224(%rcx), %ymm15, %ymm3
+    vfnmadd231pd 192(%r13), %ymm15, %ymm4
+    vfnmadd231pd 224(%r13), %ymm15, %ymm5
+    vfnmadd231pd 192(%rax), %ymm15, %ymm6
+    vfnmadd231pd 224(%rax), %ymm15, %ymm7
+
+    addq $256, %r9
+    addq $256, %rcx
+    addq $256, %r13
+    addq $256, %rax
+    addq $4, %rbp
+    cmpq %r8, %rbp
+    jl .L_d_fms_n_th8_c4_Cloop32
+
+    vmovupd %ymm0,    (%rdi)
+    vmovupd %ymm1,  32(%rdi)
+    vmovupd %ymm2,  64(%rdi)
+    vmovupd %ymm3,  96(%rdi)
+    vmovupd %ymm4, 128(%rdi)
+    vmovupd %ymm5, 160(%rdi)
+    vmovupd %ymm6, 192(%rdi)
+    vmovupd %ymm7, 224(%rdi)
+
+    addq $256, %rdi
+    addq $256, %r10
+    addq %r11, %rsi
+    addq %r11, %rsi
+    addq %r11, %rsi
+    addq %r11, %rsi
+    subq $32, %r12
+
+    jmp .L_d_fms_n_th8_c4_Rloop32_check
+
+    .p2align 4
+.L_d_fms_n_th8_c4_Rloop16_check:
+    cmpq $16, %r12
+    jb .L_d_fms_n_th8_c4_Tail8
+
+    .p2align 4
+.L_d_fms_n_th8_c4_Rloop16:
+    movq %rsi, %r9
+    leaq (%rsi, %r11), %rcx
+
+    vxorpd %ymm0, %ymm0, %ymm0
+    vxorpd %ymm1, %ymm1, %ymm1
+    vxorpd %ymm4, %ymm4, %ymm4
+    vxorpd %ymm5, %ymm5, %ymm5
+    vmovupd    (%r10), %ymm2
+    vmovupd  32(%r10), %ymm3
+    vmovupd  64(%r10), %ymm6
+    vmovupd  96(%r10), %ymm7
+
+    xorq %rbp, %rbp
+
+    .p2align 4
+.L_d_fms_n_th8_c4_Cloop16:
+    vbroadcastsd   (%rdx, %rbp, 8), %ymm15
+    vfnmadd231pd   (%r9), %ymm15, %ymm0
+    vfnmadd231pd 32(%r9), %ymm15, %ymm1
+    addq $64, %r9
+    vfnmadd231pd   (%rcx), %ymm15, %ymm4
+    vfnmadd231pd 32(%rcx), %ymm15, %ymm5
+    addq $64, %rcx
+
+    vbroadcastsd 8(%rdx, %rbp, 8), %ymm15
+    vfnmadd231pd   (%r9), %ymm15, %ymm2
+    vfnmadd231pd 32(%r9), %ymm15, %ymm3
+    addq $64, %r9
+    vfnmadd231pd   (%rcx), %ymm15, %ymm6
+    vfnmadd231pd 32(%rcx), %ymm15, %ymm7
+    addq $64, %rcx
+
+    addq $2, %rbp
+    cmpq %r8, %rbp
+    jl .L_d_fms_n_th8_c4_Cloop16
+
+    vaddpd %ymm0, %ymm2, %ymm2
+    vaddpd %ymm1, %ymm3, %ymm3
+    vaddpd %ymm4, %ymm6, %ymm6
+    vaddpd %ymm5, %ymm7, %ymm7
+
+    vmovupd %ymm2,    (%rdi)
+    vmovupd %ymm3,  32(%rdi)
+    vmovupd %ymm6,  64(%rdi)
+    vmovupd %ymm7,  96(%rdi)
+
+    addq $128, %rdi
+    addq $128, %r10
+    addq %r11, %rsi
+    addq %r11, %rsi
+    subq $16, %r12
+
+    jmp .L_d_fms_n_th8_c4_Rloop16_check
+
+.L_d_fms_n_th8_c4_Tail8:
+    testq %r12, %r12
+    je .L_d_fms_n_th8_c4_Done
+
+    movq %rsi, %r9
+
+    vxorpd %ymm0, %ymm0, %ymm0
+    vxorpd %ymm1, %ymm1, %ymm1
+    vxorpd %ymm2, %ymm2, %ymm2
+    vmovupd   (%r10), %ymm3
+    vxorpd %ymm4, %ymm4, %ymm4
+    vxorpd %ymm5, %ymm5, %ymm5
+    vxorpd %ymm6, %ymm6, %ymm6
+    vmovupd 32(%r10), %ymm7
+
+    xorq %rbp, %rbp
+
+    .p2align 4
+.L_d_fms_n_th8_c4_Cloop8:
+    vbroadcastsd   (%rdx, %rbp, 8), %ymm15
+    vfnmadd231pd   (%r9), %ymm15, %ymm0
+    vfnmadd231pd 32(%r9), %ymm15, %ymm4
+    addq $64, %r9
+
+    vbroadcastsd  8(%rdx, %rbp, 8), %ymm15
+    vfnmadd231pd   (%r9), %ymm15, %ymm1
+    vfnmadd231pd 32(%r9), %ymm15, %ymm5
+    addq $64, %r9
+
+    vbroadcastsd 16(%rdx, %rbp, 8), %ymm15
+    vfnmadd231pd   (%r9), %ymm15, %ymm2
+    vfnmadd231pd 32(%r9), %ymm15, %ymm6
+    addq $64, %r9
+
+    vbroadcastsd 24(%rdx, %rbp, 8), %ymm15
+    vfnmadd231pd   (%r9), %ymm15, %ymm3
+    vfnmadd231pd 32(%r9), %ymm15, %ymm7
+    addq $64, %r9
+
+    addq $4, %rbp
+    cmpq %r8, %rbp
+    jl .L_d_fms_n_th8_c4_Cloop8
+
+    vaddpd %ymm1, %ymm0, %ymm0
+    vaddpd %ymm3, %ymm2, %ymm2
+    vaddpd %ymm2, %ymm0, %ymm0
+    vaddpd %ymm5, %ymm4, %ymm4
+    vaddpd %ymm7, %ymm6, %ymm6
+    vaddpd %ymm6, %ymm4, %ymm4
+
+    vmovupd %ymm0,   (%rdi)
+    vmovupd %ymm4, 32(%rdi)
+    jmp .L_d_fms_n_th8_c4_Done
+
+.L_d_fms_n_th8_c4_Edge:
+    movq %r12, %rbx
+    andq $7, %rbx
+    movq %r12, %r14
+    subq %rbx, %r14
+    movq %r8, %r15
+    andq $-4, %r15
+
+    testq %r14, %r14
+    je .L_d_fms_n_th8_c4_EdgeTailRows
+
+    .p2align 4
+.L_d_fms_n_th8_c4_EdgeRloop:
+    movq %rsi, %r9
+
+    vxorpd %ymm0, %ymm0, %ymm0
+    vxorpd %ymm1, %ymm1, %ymm1
+    vxorpd %ymm2, %ymm2, %ymm2
+    vmovupd   (%r10), %ymm3
+    vxorpd %ymm4, %ymm4, %ymm4
+    vxorpd %ymm5, %ymm5, %ymm5
+    vxorpd %ymm6, %ymm6, %ymm6
+    vmovupd 32(%r10), %ymm7
+    xorq %rbp, %rbp
+
+    testq %r15, %r15
+    je .L_d_fms_n_th8_c4_EdgeColTail
+
+    .p2align 4
+.L_d_fms_n_th8_c4_EdgeCloop:
+    vbroadcastsd   (%rdx, %rbp, 8), %ymm15
+    vfnmadd231pd   (%r9), %ymm15, %ymm0
+    vfnmadd231pd 32(%r9), %ymm15, %ymm4
+    addq $64, %r9
+
+    vbroadcastsd  8(%rdx, %rbp, 8), %ymm15
+    vfnmadd231pd   (%r9), %ymm15, %ymm1
+    vfnmadd231pd 32(%r9), %ymm15, %ymm5
+    addq $64, %r9
+
+    vbroadcastsd 16(%rdx, %rbp, 8), %ymm15
+    vfnmadd231pd   (%r9), %ymm15, %ymm2
+    vfnmadd231pd 32(%r9), %ymm15, %ymm6
+    addq $64, %r9
+
+    vbroadcastsd 24(%rdx, %rbp, 8), %ymm15
+    vfnmadd231pd   (%r9), %ymm15, %ymm3
+    vfnmadd231pd 32(%r9), %ymm15, %ymm7
+    addq $64, %r9
+
+    addq $4, %rbp
+    cmpq %r15, %rbp
+    jl .L_d_fms_n_th8_c4_EdgeCloop
+
+.L_d_fms_n_th8_c4_EdgeColTail:
+    cmpq %r8, %rbp
+    jae .L_d_fms_n_th8_c4_EdgeReduce
+
+    .p2align 4
+.L_d_fms_n_th8_c4_EdgeColTailLoop:
+    vbroadcastsd (%rdx, %rbp, 8), %ymm15
+    vfnmadd231pd   (%r9), %ymm15, %ymm3
+    vfnmadd231pd 32(%r9), %ymm15, %ymm7
+    addq $64, %r9
+    incq %rbp
+    cmpq %r8, %rbp
+    jl .L_d_fms_n_th8_c4_EdgeColTailLoop
+
+.L_d_fms_n_th8_c4_EdgeReduce:
+    vaddpd %ymm1, %ymm0, %ymm0
+    vaddpd %ymm3, %ymm2, %ymm2
+    vaddpd %ymm2, %ymm0, %ymm0
+    vaddpd %ymm5, %ymm4, %ymm4
+    vaddpd %ymm7, %ymm6, %ymm6
+    vaddpd %ymm6, %ymm4, %ymm4
+
+    vmovupd %ymm0,   (%rdi)
+    vmovupd %ymm4, 32(%rdi)
+
+    addq $64, %rdi
+    addq $64, %r10
+    addq %r11, %rsi
+    subq $8, %r14
+    jne .L_d_fms_n_th8_c4_EdgeRloop
+
+.L_d_fms_n_th8_c4_EdgeTailRows:
+    testq %rbx, %rbx
+    je .L_d_fms_n_th8_c4_Done
+
+    leaq .L_avx2_f64_mask4(%rip), %r12
+    movq %rbx, %rax
+    xorq %r14, %r14
+    cmpq $4, %rax
+    jbe .L_d_fms_n_th8_c4_EdgeTailMasksReady
+    leaq -4(%rax), %r14
+    movq $4, %rax
+.L_d_fms_n_th8_c4_EdgeTailMasksReady:
+    shlq $5, %rax
+    vmovdqa (%r12, %rax), %ymm14
+    movq %r14, %rax
+    shlq $5, %rax
+    vmovdqa (%r12, %rax), %ymm13
+
+    movq %rsi, %r9
+    vxorpd %ymm0, %ymm0, %ymm0
+    vxorpd %ymm1, %ymm1, %ymm1
+    vxorpd %ymm2, %ymm2, %ymm2
+    vmaskmovpd   (%r10), %ymm14, %ymm3
+    vxorpd %ymm4, %ymm4, %ymm4
+    vxorpd %ymm5, %ymm5, %ymm5
+    vxorpd %ymm6, %ymm6, %ymm6
+    vmaskmovpd 32(%r10), %ymm13, %ymm7
+    xorq %rbp, %rbp
+
+    testq %r15, %r15
+    je .L_d_fms_n_th8_c4_EdgeTailColTail
+
+    .p2align 4
+.L_d_fms_n_th8_c4_EdgeTailCloop:
+    vbroadcastsd   (%rdx, %rbp, 8), %ymm15
+    vfnmadd231pd   (%r9), %ymm15, %ymm0
+    vfnmadd231pd 32(%r9), %ymm15, %ymm4
+    addq $64, %r9
+
+    vbroadcastsd  8(%rdx, %rbp, 8), %ymm15
+    vfnmadd231pd   (%r9), %ymm15, %ymm1
+    vfnmadd231pd 32(%r9), %ymm15, %ymm5
+    addq $64, %r9
+
+    vbroadcastsd 16(%rdx, %rbp, 8), %ymm15
+    vfnmadd231pd   (%r9), %ymm15, %ymm2
+    vfnmadd231pd 32(%r9), %ymm15, %ymm6
+    addq $64, %r9
+
+    vbroadcastsd 24(%rdx, %rbp, 8), %ymm15
+    vfnmadd231pd   (%r9), %ymm15, %ymm3
+    vfnmadd231pd 32(%r9), %ymm15, %ymm7
+    addq $64, %r9
+
+    addq $4, %rbp
+    cmpq %r15, %rbp
+    jl .L_d_fms_n_th8_c4_EdgeTailCloop
+
+.L_d_fms_n_th8_c4_EdgeTailColTail:
+    cmpq %r8, %rbp
+    jae .L_d_fms_n_th8_c4_EdgeTailReduce
+
+    .p2align 4
+.L_d_fms_n_th8_c4_EdgeTailColTailLoop:
+    vbroadcastsd (%rdx, %rbp, 8), %ymm15
+    vfnmadd231pd   (%r9), %ymm15, %ymm3
+    vfnmadd231pd 32(%r9), %ymm15, %ymm7
+    addq $64, %r9
+    incq %rbp
+    cmpq %r8, %rbp
+    jl .L_d_fms_n_th8_c4_EdgeTailColTailLoop
+
+.L_d_fms_n_th8_c4_EdgeTailReduce:
+    vaddpd %ymm1, %ymm0, %ymm0
+    vaddpd %ymm3, %ymm2, %ymm2
+    vaddpd %ymm2, %ymm0, %ymm0
+    vaddpd %ymm5, %ymm4, %ymm4
+    vaddpd %ymm7, %ymm6, %ymm6
+    vaddpd %ymm6, %ymm4, %ymm4
+
+    vmaskmovpd %ymm0, %ymm14,   (%rdi)
+    vmaskmovpd %ymm4, %ymm13, 32(%rdi)
+
+.L_d_fms_n_th8_c4_Done:
 
     popq %r15
     popq %r14
